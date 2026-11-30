@@ -179,6 +179,13 @@ const D = path.join(__dirname, "../gas/out");
     const pc = P.pg.locator(`[data-item-id="${ps[0].id}"]`); await pc.hover(); await P.pg.keyboard.press("Control+c"); await P.pg.waitForSelector("[data-clip-bar]");
     await P.pg.keyboard.press("Escape"); await P.pg.waitForTimeout(300);
     assert.strictEqual(await P.pg.locator("[data-clip-bar]").count(), 0, "Ctrl+C でコピー・Esc でやめる");
+    { // 2026-11-30 依頼者「Ctrl+C・Ctrl+V でできるように」：検索の欄に入力の場所が残っていても、マウスがコマ・マスの上なら効く
+      const sb = P.pg.locator('input[placeholder="🔍 検索(Ctrl+F)"]').first(); await sb.click();
+      await pc.hover(); await P.pg.keyboard.press("Control+c"); await P.pg.waitForSelector("[data-clip-bar]");
+      await P.pg.hover('[data-paste-cell="__hold__:720"]'); await P.pg.keyboard.press("Control+v"); await P.pg.waitForTimeout(3000);
+      ps = pasted(); assert.ok(ps.length === 3 && ps.some((b) => b.time === "12:00"), "文字の欄に入力の場所があっても Ctrl+C・Ctrl+V " + JSON.stringify(ps.map((b) => b.time)));
+      assert.strictEqual(await sb.inputValue(), "", "検索の欄には何も貼られない");
+      await P.pg.click("[data-clip-cancel]"); await P.pg.waitForTimeout(300); }
     // 片づけ（あとのテストに響かないように）
     for (const b0 of ps) { await P.pg.locator(`[data-item-id="${b0.id}"]`).click({ button: "right" }); await P.pg.click('button:has-text("🗑 削除")'); await P.pg.waitForTimeout(500); }
     await P.pg.waitForTimeout(2500); assert.strictEqual(pasted().length, 0, "貼ったコマは消せる");

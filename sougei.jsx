@@ -7013,25 +7013,50 @@ function TimeGrid({ master, data, deptFilter, weekday, sheetMode, gridHeight, se
   // コピー・貼り付け（2026-11-26）：パソコンはマウスを乗せたコマで Ctrl+C（⌘C）、乗せたマスで Ctrl+V（⌘V）。Esc でコピーをやめる
   const hoverItemRef = useRef(null), hoverCellRef = useRef(null);
   const keyRef = useRef({}); keyRef.current = { onCopy, onPaste, onClipCancel, clip };
+  // 2026-11-30 依頼者「Ctrl+C・Ctrl+V でできるようにしてほしい」：日付・検索などの文字の欄に入力の場所が残っていても、
+  // マウスが表のコマ・マスの上にあれば（上に入力画面が重なっていないこと＝elementFromPoint）コマのコピー・貼り付けにする。
+  // 右のカレンダーなど別の画面に入力の場所があるとキーが届かないので、コマ・マスにマウスが乗ったら入力の場所をこちらへ戻す
+  const mouseRef = useRef(null);
+  const overGrid = () => { const p = mouseRef.current, g = gridScrollRef.current; if (!p || !g || !document.elementFromPoint) return false; const el = document.elementFromPoint(p.x, p.y); return !!(el && g.contains(el)); };
+  const pullFocus = () => {
+    try {
+      const a = document.activeElement;
+      if (a && a.tagName === "IFRAME") a.blur();
+      if (!document.hasFocus()) window.focus();
+    } catch (_) {}
+  };
   useEffect(() => {
+    const onMove = (e) => { mouseRef.current = { x: e.clientX, y: e.clientY }; };
     const onKey = (e) => {
       const k = keyRef.current, a = document.activeElement, tag = a && a.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (a && a.isContentEditable)) return;
-      if (e.key === "Escape" && k.clip && k.onClipCancel) { k.onClipCancel(); return; }
-      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
-      const sel = window.getSelection && String(window.getSelection() || "");
-      if ((e.key === "c" || e.key === "C") && hoverItemRef.current && k.onCopy && !sel) { e.preventDefault(); k.onCopy(hoverItemRef.current.target, hoverItemRef.current.item); }
-      else if ((e.key === "v" || e.key === "V") && k.clip && hoverCellRef.current && k.onPaste) { e.preventDefault(); k.onPaste(hoverCellRef.current.col, hoverCellRef.current.m); }
+      const editing = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (a && a.isContentEditable);
+      if (e.key === "Escape" && k.clip && k.onClipCancel && !editing) { k.onClipCancel(); return; }
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.isComposing) return;
+      const key = (e.code === "KeyC" || e.key === "c" || e.key === "C") ? "c" : (e.code === "KeyV" || e.key === "v" || e.key === "V") ? "v" : "";
+      if (!key || !overGrid()) return;
+      let sel = "";
+      if (editing) { try { sel = (a.value || "").slice(a.selectionStart || 0, a.selectionEnd || 0); } catch (_) {} }
+      else sel = window.getSelection ? String(window.getSelection() || "") : "";
+      if (key === "c" && hoverItemRef.current && k.onCopy) {
+        if (editing && sel) return;   // 文字の欄で文字を選んでいるときは文字のコピー
+        e.preventDefault(); if (editing) a.blur();
+        try { const ws = window.getSelection && window.getSelection(); if (ws && sel && !editing) ws.removeAllRanges(); } catch (_) {}
+        k.onCopy(hoverItemRef.current.target, hoverItemRef.current.item);
+      } else if (key === "v" && k.clip && hoverCellRef.current && k.onPaste) {
+        e.preventDefault(); if (editing) a.blur();
+        k.onPaste(hoverCellRef.current.col, hoverCellRef.current.m);
+      }
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("mousemove", onMove, true);
+    window.addEventListener("keydown", onKey, true);
+    return () => { window.removeEventListener("mousemove", onMove, true); window.removeEventListener("keydown", onKey, true); };
   }, []);
   const canPasteAt = (col) => !!clip && onPaste && (col !== REQ_ID || clip.target === "runs");
   const pasteBtn = (col, m) => canPasteAt(col) ? (
     <button type="button" data-paste-cell={`${col}:${m}`} className="w-full text-[10px] leading-tight rounded border border-dashed border-violet-400 text-violet-700 bg-violet-50/80 opacity-40 group-hover:opacity-100 hover:bg-violet-100 font-bold"
       onClick={(e) => { e.stopPropagation(); onPaste(col, m); }} title="コピーしたコマをこのマスに貼り付けます">📋 ここに貼る</button>) : null;
-  const cellHover = (col, m) => ({ onMouseEnter: () => { hoverCellRef.current = { col, m }; }, onMouseLeave: () => { if (hoverCellRef.current && hoverCellRef.current.col === col && hoverCellRef.current.m === m) hoverCellRef.current = null; } });
-  const itemHover = (target, item) => ({ onMouseEnter: () => { hoverItemRef.current = { target, item }; }, onMouseLeave: () => { if (hoverItemRef.current && hoverItemRef.current.item.id === item.id) hoverItemRef.current = null; } });
+  const cellHover = (col, m) => ({ onMouseEnter: (e) => { hoverCellRef.current = { col, m }; mouseRef.current = { x: e.clientX, y: e.clientY }; if (keyRef.current.clip) pullFocus(); }, onMouseLeave: () => { if (hoverCellRef.current && hoverCellRef.current.col === col && hoverCellRef.current.m === m) hoverCellRef.current = null; } });
+  const itemHover = (target, item) => ({ onMouseEnter: (e) => { hoverItemRef.current = { target, item }; mouseRef.current = { x: e.clientX, y: e.clientY }; pullFocus(); }, onMouseLeave: () => { if (hoverItemRef.current && hoverItemRef.current.item.id === item.id) hoverItemRef.current = null; } });
   // 固定休の判定:休日出勤(workToday)がなければその日は非表示
   const fixedOff = (s) => weekday != null && (s.offDays || []).includes(weekday);
   const worksToday = (s) => s.emp !== "パート" && (!fixedOff(s) || !!((ovMap[s.id] || {}).workToday));
