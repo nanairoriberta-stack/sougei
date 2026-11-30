@@ -426,6 +426,15 @@ const ExcelJS = require("./pw/node_modules/exceljs");
     assert.ok(/休み：[^\n]*八壁/.test(oall), "先頭の休み：に八壁");
     assert.ok(!oall.split("\n").includes("八壁 休み"), "「八壁 休み」は出さない（二重にしない）");
     assert.ok(oall.includes("白戸 休み（通院）") && oall.includes("三島 PM休み"), "メモつき・PM休は出す"); }
+  { // 特別休暇（忌引・育休など。2026-11-30 依頼者）：送迎表は休み（列も出さない）、特記事項(職員)に「八壁 特別休暇（忌引）」を残す
+    const T = require("./calcore.js"), ov = [ev("t1", "八壁 特別休暇（忌引）", { sg: T.normSg({ type: "staff_off", staff: ["八壁"], toku: true, note: "忌引" }) })];
+    assert.ok(ov[0].sg.toku === true && ov[0].sg.note === "忌引", "特別休暇の印が残る");
+    const hk = m.staff.find((x) => x.name === "八壁"), os = C9.reconcile(m, E9.emptySheet(), ov, date);
+    assert.ok(os.staffOv[hk.id] && os.staffOv[hk.id].off, "送迎表は休み");
+    const on = E9.calNoteLines(m, ov, date, "v1"), ow = E9.buildWorkbook(ExcelJS, m, Object.assign({}, os, { calNotes: on }), date);
+    const ob = new ExcelJS.Workbook(); await ob.xlsx.load(await ow.xlsx.writeBuffer());
+    const ot = []; ob.getWorksheet("送迎表").eachRow((r) => r.eachCell((c) => ot.push(String(c.value || "")))); const oall = ot.join("\n");
+    assert.ok(oall.includes("八壁 特別休暇（忌引）"), "特記事項(職員)に特別休暇の行"); }
   if (!(mt.offDays || []).includes(1)) has("鳥屋尾"), assert.ok(/鳥屋尾 [^\n]*\(13:00〜15:00不在\)/.test(all), "中抜けはパート欄に（不在）");
   console.log("cal notes OK", cn.user.length, cn.staff.length, cn.biz.length, "/ パート:", (all.match(/三島 [^\n]*/) || [""])[0]);
 })().catch((e) => { console.error(e); process.exit(1); });

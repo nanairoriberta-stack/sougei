@@ -987,8 +987,12 @@ const D = path.join(__dirname, "../gas/out");
     await add("leave"); await setDay(); await pick("staff", "白戸"); await A.pg.locator('label:has(input[name="w-leave"][value="hours"])').click(); await A.pg.waitForTimeout(300);
     await A.pg.fill("#f-start", "13:00"); await A.pg.fill("#f-end", "15:00"); await save(1500);
     await add("leave"); await setDay(); await pick("staff", "安部"); await A.pg.locator('label:has(input[name="w-leave"][value="pm"])').click(); await A.pg.waitForTimeout(300); await save(1500);
+    // 特別休暇（忌引・育休など。2026-11-30 依頼者）
+    await add("leave"); await setDay(); await pick("staff", "春日"); assert.strictEqual(await A.pg.locator("#w-tokuk").count(), 0, "チェックするまで種類の欄は出ない");
+    await A.pg.check("#w-toku"); await A.pg.waitForSelector("#w-tokuk"); await A.pg.fill("#w-tokuk", "忌引"); await save(1500);
     const evs = Object.values(api(t, "docs.query", [{ col: "days", from: D20, to: D20 }]).data.reduce((a, d) => Object.assign(a, d.events), {}));
     const by = (tt) => evs.find((e) => e.title === tt);
+    { const tk = by("春日 特別休暇（忌引）"); assert.ok(tk && tk.sg.type === "staff_off" && tk.sg.toku === true && tk.sg.note === "忌引" && tk.allDay, "特別休暇の題名・印 " + evs.map((e) => e.title).join(",")); }
     assert.ok(by("八壁 早ﾏﾝｼｮﾝのみ") && by("八壁 早ﾏﾝｼｮﾝのみ").sg.noRide === true && by("八壁 早ﾏﾝｼｮﾝのみ").sg.wstart === "06:00", "題名・送迎なし " + evs.map((e) => e.title).join(","));
     const kb = by("窪田 早遅ﾏﾝｼｮﾝのみ");
     assert.ok(kb && kb.sg.noRide && kb.sg.wstart === "06:00" && kb.sg.wend === "22:00" && kb.sg.afrom === "09:00" && kb.sg.ato === "17:00", "早遅ﾏﾝｼｮﾝ：送迎なし・中抜け9:00〜17:00 " + JSON.stringify(kb && kb.sg));

@@ -98,7 +98,8 @@ function normSg(x) {
     meetPlace: x.type === "user_time" || x.type === "user_extra" ? str(x.meetPlace, 40) : "", sendPlace: x.type === "user_time" || x.type === "user_extra" ? str(x.sendPlace, 40) : "",
     ...(x.type === "shift" && x.noRide === true ? { noRide: true } : {}),
     ...((x.type === "shift" || x.type === "hwork") && x.libOnly === true ? { libOnly: true } : {}),
-    ...(x.type === "hwork" && x.shuku === true ? { shuku: true } : {}),   // 宿直（泊まり。送迎表は出勤した日だけ。2026-11-27 依頼者）   // その日はﾘﾍﾞﾙﾀのみ（2026-11-23 依頼者）
+    ...(x.type === "hwork" && x.shuku === true ? { shuku: true } : {}),
+    ...(x.type === "staff_off" && x.toku === true ? { toku: true } : {}),   // 特別休暇（忌引・育休など。種類は note。2026-11-30 依頼者）   // 宿直（泊まり。送迎表は出勤した日だけ。2026-11-27 依頼者）   // その日はﾘﾍﾞﾙﾀのみ（2026-11-23 依頼者）
     ...(x.type === "shift" && x.tbd === true ? { tbd: true } : {}),   // 遅刻の時刻未定（用事が済み次第出勤。用事は note。2026-11-16）
     ...((x.type === "shift" || x.type === "hwork") && TIME_RE.test(x.afrom) && TIME_RE.test(x.ato) ? { afrom: x.afrom, ato: x.ato } : {}),   // 休日出勤の中抜けも（2026-11-10）   // その日の中抜け（不在の時間。2026-11-05）
     ...((x.type === "shift" || x.type === "hwork") && x.noAway === true ? { noAway: true } : {}),

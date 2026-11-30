@@ -1503,7 +1503,7 @@ function calNoteLines(master, events, date, edition) {
     if (t === "user_time" || t === "user_extra" || t === "help_cancel" || t === "liberta") { if ((sg.users || []).some((n) => users.includes(n))) out.user.push(line); continue; }   // ヘルプキャンセルも特記事項(利用者)に
     if (t === "staff_off" || t === "hwork" || t === "shift") { if ((sg.staff || []).some((n) => staff.includes(n))) { out.staff.push(line);
       // 1日休み（メモなし）は Excel の特記事項(職員)の先頭「休み：八壁・…」と同じなので、そこに名前があれば出さない（2026-11-13 依頼者「ここ2重にならないように」）
-      if (t === "staff_off" && !sg.half && e.allDay && !memo1) (out.wholeOff = out.wholeOff || []).push({ line, staff: (sg.staff || []).slice() }); } continue; }
+      if (t === "staff_off" && !sg.half && e.allDay && !memo1 && !sg.toku) (out.wholeOff = out.wholeOff || []).push({ line, staff: (sg.staff || []).slice() }); } continue; }
     if (t) continue;
     // 利用者その他で時間があるものは保留の欄のコマになり、そこから特記事項に出る（二重にしない。2026-11-10）
     if ((e.label === "uother" || e.label === "ikiiki") && (e.users || []).some((n) => users.includes(n))) continue;   // 終日も（2026-11-10）。いきいきも 18:00 のコマから出る（2026-11-27）
