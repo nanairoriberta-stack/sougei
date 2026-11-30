@@ -465,6 +465,15 @@ console.log('extra OK');
   assert.deepStrictEqual(one.libertaOn[nk.id], { am: true }, '同じ日の朝だけ・あり');
   // パターン読込などで消えても入れ直す
   assert.deepStrictEqual(C.reconcile(m, Object.assign({}, r, { libertaOff: {} }), [ev], '2026-11-03').libertaOff[nk.id], { am: true, pm: true });
+  { // 2026-11-30 依頼者「4日夕〜6日朝まで無しと、6日夕からありが併用できない」：同じ人・同じ日に「なし（朝）」と「あり（夜）」
+    const a = { ...ev, id: 'evlib3', date: '2026-11-04', endDate: '2026-11-06', sg: T.normSg({ type: 'liberta', users: ['中村'], lib: 'off', lfrom: 'pm', lto: 'am' }) };
+    const b = { ...ev, id: 'evlib4', date: '2026-11-06', endDate: '2026-11-08', sg: T.normSg({ type: 'liberta', users: ['中村'], lib: 'on', lfrom: 'pm', lto: 'am' }) };
+    const d6 = C.reconcile(m, sheet, [a, b], '2026-11-06');
+    assert.deepStrictEqual([d6.libertaOff[nk.id], d6.libertaOn[nk.id]], [{ am: true }, { pm: true }], '6日は朝なし・夜あり ' + JSON.stringify([d6.libertaOff, d6.libertaOn]));
+    const d6b = C.reconcile(m, d6, [b], '2026-11-06');
+    assert.ok(!(d6b.libertaOff || {})[nk.id] && d6b.libertaOn[nk.id].pm, 'なしを消すとありだけ残る');
+    const d6c = C.reconcile(m, d6, [a], '2026-11-06');
+    assert.ok(!(d6c.libertaOn || {})[nk.id] && d6c.libertaOff[nk.id].am, 'ありを消すとなしだけ残る'); }
   console.log('liberta OK');
 }
 // 迎えなし（受診後来所など）・送りなしにしたら、その日の迎え／送りの便から外す・予定を消すと元の便の元の位置に戻る・パターン読込でまた入っても外す（2026-11-10 依頼者）

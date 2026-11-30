@@ -966,7 +966,14 @@ function dupOf(ev){
   const k=key(ev),w=who(ev);
   // 宿直は始まる日がちがえば別の予定（15日の宿直明けの16日の夜にまた宿直、など。2026-11-27 依頼者「2重で登録できるように」）
   const shk=e=>!!(e&&e.sg&&e.sg.type==="hwork"&&e.sg.shuku);
-  return allEvents().find(e=>!e.deleted&&e.date<=ev.endDate&&e.endDate>=ev.date&&key(e)===k&&!((shk(e)||shk(ev))&&e.date!==ev.date)&&(w.size?[...w].some(n=>who(e).has(n)):e.title===ev.title));
+  // リベルタ利用は朝・夜の単位で重なるときだけ（2026-11-30 依頼者「4日夕〜6日朝まで無しと、6日夕からありが併用できない」）
+  const lib=e=>!!(e&&e.sg&&e.sg.type==="liberta");
+  const libHalf=e=>{const o=new Set(),s=e.sg||{};let d=new Date(e.date+"T00:00:00");const end=new Date((e.endDate||e.date)+"T00:00:00");
+    for(let i=0;d<=end&&i<400;i++,d.setDate(d.getDate()+1)){const ds=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+      const first=ds===e.date,last=ds===(e.endDate||e.date);if(!(first&&s.lfrom==="pm"))o.add(ds+"a");if(!(last&&s.lto==="am"))o.add(ds+"p");if(first&&last&&s.lfrom==="am"&&s.lto==="am")o.add(ds+"a");}
+    return o;};
+  const libClash=e=>{if(!lib(e)||!lib(ev))return true;const a=libHalf(e);return[...libHalf(ev)].some(x=>a.has(x));};
+  return allEvents().find(e=>!e.deleted&&e.id!==ev.id&&e.date<=ev.endDate&&e.endDate>=ev.date&&key(e)===k&&!((shk(e)||shk(ev))&&e.date!==ev.date)&&libClash(e)&&(w.size?[...w].some(n=>who(e).has(n)):e.title===ev.title));
 }
 function save(){
   readForm();const d=ed.d;

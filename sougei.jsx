@@ -9318,110 +9318,100 @@ function trainWeekOf(ds) {
   t.setDate(t.getDate() - ((t.getDay() + 6) % 7)); // 月曜から
   return Array.from({ length: 7 }, (_, i) => { const x = new Date(t); x.setDate(t.getDate() + i); return trainYmd(x); });
 }
-function TrainTab({ master, date, sheet, onOpenDate }) {
-  const [mode, setMode] = useState("week"); // week=この週の送迎表 / pattern=週間パターン
-  const [start, setStart] = useState(() => trainWeekOf(date)[0]);
-  const [cols, setCols] = useState(null); // [{key,label,sub,date,data}]
-  const [err, setErr] = useState("");
-  useEffect(() => {
-    let alive = true;
-    setCols(null); setErr("");
-    (async () => {
-      try {
-        if (KV) KV.flushLocal(); // 直前の編集も含める
-        let list;
-        if (mode === "pattern") {
-          list = await Promise.all(DAY_ORDER.map(async (wd) => ({ key: "p" + wd, label: DAYS[wd] + "曜", sub: "", data: await sGet(`pattern:${wd}`) })));
-        } else {
-          const ds = trainWeekOf(start);
-          list = await Promise.all(ds.map(async (d) => {
-            const [, mm, dd] = d.split("-").map(Number);
-            const wd = new Date(d + "T00:00:00").getDay();
-            const data = d === date && sheet ? sheet : await sGet(`sheet:${d}`);
-            return { key: d, date: d, label: `${mm}/${dd}`, sub: DAYS[wd], wd, data };
-          }));
-        }
-        if (alive) { list.key = mode + ":" + start; setCols(list); }
-      } catch (e) { if (alive) setErr(String((e && e.message) || e)); }
-    })();
-    return () => { alive = false; };
-  }, [mode, start]);
-  const shift = (n) => { const [y, m, d] = start.split("-").map(Number); const t = new Date(y, m - 1, d + n * 7); setStart(trainYmd(t)); };
-  const byCol = (cols || []).map((c) => trainEntriesOf(master, c.data));
-  const uids = new Set(); byCol.forEach((l) => l.forEach((e) => uids.add(e.userId)));
-  const users = byBaseDept(master, (master.users || []).filter((u) => uids.has(u.id)));
-  const unknown = [...uids].filter((id) => !users.some((u) => u.id === id));
-  const memoOf = (c) => String((c.data && c.data.training) || "").trim();
-  const anyMemo = (cols || []).some((c) => memoOf(c));
+// 2026-11-30 依頼者「訓練のタブはこちらで記入したものを使いたいので、送迎パターンなどから拾わないように。追加・削除・変更を簡単に」「松本を訓練送り、訓練迎えを入れてほしい」
+// → 便からは集めない。master.trainList＝[{id, userId, days:[曜日0〜6], meetOn, meetTime, sendOn, sendTime, place, staff, note}]（ここで入れたものだけ）。上は利用者×月〜日の表、下で足す・直す・消す
+const TRAIN_SEED = ["松本"];
+function trainSeedList(master) {
+  return TRAIN_SEED.map((n) => (master.users || []).find((u) => u.name === n)).filter(Boolean)
+    .map((u) => ({ id: "tr_" + uid(), userId: u.id, days: (u.days || []).slice().sort(), meetOn: true, meetTime: "", sendOn: true, sendTime: "", place: "", staff: "", note: "" }));
+}
+function TrainTab({ master, update }) {
+  const list = Array.isArray(master.trainList) ? master.trainList : null;
+  useEffect(() => { if (!list && update) update((m) => (Array.isArray(m.trainList) ? m : { ...m, trainList: trainSeedList(m) })); }, [!!list]);
+  const rows = list || [];
+  const set = (id, patch) => update((m) => ({ ...m, trainList: (m.trainList || []).map((r) => (r.id === id ? { ...r, ...patch } : r)) }));
+  const add = () => update((m) => ({ ...m, trainList: [...(m.trainList || []), { id: "tr_" + uid(), userId: "", days: [], meetOn: true, meetTime: "", sendOn: true, sendTime: "", place: "", staff: "", note: "" }] }));
+  const del = async (r) => {
+    const nm = ((master.users || []).find((u) => u.id === r.userId) || {}).name || "この行";
+    if (!(await ask(`${nm} の訓練を一覧から消しますか？`))) return;
+    update((m) => ({ ...m, trainList: (m.trainList || []).filter((x) => x.id !== r.id) }));
+  };
+  const userOf = (id) => (master.users || []).find((u) => u.id === id);
+  const shown = rows.filter((r) => r.userId && (r.meetOn || r.sendOn));
+  const users = byBaseDept(master, (master.users || []).filter((u) => shown.some((r) => r.userId === u.id)));
   const deptName = (id) => { const d = (master.departments || []).find((x) => x.id === id); return d ? d.name : ""; };
-  const cell = (list) => list.length ? list.map((e, i) => (
-    <div key={i} className={`text-[11px] leading-tight rounded px-1 py-0.5 mb-0.5 ${e.kind === "meet" ? "bg-violet-50 border border-violet-200" : "bg-teal-50 border border-teal-200"}`} data-train-item={e.kind}>
-      <b>{e.label}</b> {e.time}
-      <div className="text-stone-600">{[e.staff || "担当未定", e.veh].filter(Boolean).join("・")}{e.same ? <span className="text-violet-700">（通常の{e.kind === "meet" ? "迎え" : "送り"}も兼ねる）</span> : null}</div>
+  const itemsAt = (u, wd) => shown.filter((r) => r.userId === u.id && (r.days || []).includes(wd));
+  const chip = (r, i) => (
+    <div key={i} className="text-[11px] leading-tight mb-0.5" data-train-item={r.id}>
+      {r.meetOn && <div className="rounded px-1 py-0.5 mb-0.5 bg-violet-50 border border-violet-200" data-train-kind="meet"><b>訓練迎</b> {r.meetTime}</div>}
+      {r.sendOn && <div className="rounded px-1 py-0.5 mb-0.5 bg-teal-50 border border-teal-200" data-train-kind="send"><b>訓練送</b> {r.sendTime}</div>}
+      {(r.place || r.staff) && <div className="text-stone-600">{[r.place, r.staff].filter(Boolean).join("・")}</div>}
     </div>
-  )) : null;
+  );
+  const inp = "border border-stone-300 rounded px-1.5 py-1 text-sm bg-white";
   return (
     <div className="p-3" data-train-tab>
-      <div className="flex items-center gap-2 flex-wrap mb-2">
+      <div className="flex items-center gap-2 flex-wrap mb-1">
         <b className="text-base">🏃 訓練に行く利用者</b>
-        <div className="flex rounded border border-stone-300 overflow-hidden text-sm">
-          <button className={`px-3 py-1 ${mode === "week" ? "bg-sky-600 text-white" : "bg-white"}`} onClick={() => setMode("week")} data-train-mode="week">送迎表（週ごと）</button>
-          <button className={`px-3 py-1 ${mode === "pattern" ? "bg-sky-600 text-white" : "bg-white"}`} onClick={() => setMode("pattern")} data-train-mode="pattern">週間パターン</button>
-        </div>
-        {mode === "week" && (
-          <div className="flex items-center gap-1 text-sm">
-            <button className="px-2 py-1 rounded border border-stone-300 bg-white" onClick={() => shift(-1)} data-train-prev>‹ 前の週</button>
-            <span className="px-1" data-train-week>{(() => { const ds = trainWeekOf(start); const f = (d) => d.slice(5).replace("-", "/").replace(/^0/, "").replace("/0", "/"); return `${f(ds[0])}〜${f(ds[6])}`; })()}</span>
-            <button className="px-2 py-1 rounded border border-stone-300 bg-white" onClick={() => shift(1)} data-train-next>次の週 ›</button>
-            <button className="px-2 py-1 rounded border border-stone-300 bg-white" onClick={() => setStart(trainWeekOf(date)[0])}>今の日の週</button>
-          </div>
-        )}
+        <span className="text-xs text-stone-500">下の一覧に入れた人だけを出します（送迎表・週間パターンの便からは集めません）</span>
       </div>
-      <div className="text-xs text-stone-500 mb-2">種別「訓練迎」「訓練送」の便と、通常の便で訓練の人として乗せている人を集めています（見るだけ）。直すときは{mode === "week" ? "その日の送迎表" : "週間パターン"}で。</div>
-      {err && <div className="text-sm text-rose-700 mb-2">読み込めませんでした：{err}</div>}
-      {!cols && !err && <div className="text-sm text-stone-500" data-train-loading>読み込み中…</div>}
-      {cols && (
-        <div className="overflow-x-auto">
-          <table className="border-collapse text-sm bg-white" data-train-table={cols.key}>
-            <thead>
-              <tr>
-                <th className="border border-stone-300 px-2 py-1 bg-stone-100 sticky left-0 z-10 text-left min-w-[7rem]">利用者</th>
-                {cols.map((c) => (
-                  <th key={c.key} className={`border border-stone-300 px-2 py-1 bg-stone-100 min-w-[8.5rem] ${c.wd === 0 ? "text-rose-600" : c.wd === 6 ? "text-sky-700" : ""} ${c.date === date ? "bg-amber-100" : ""}`}>
-                    {c.date && onOpenDate ? <button className="underline decoration-dotted" onClick={() => onOpenDate(c.date)} title="この日の送迎表を開く">{c.label}({c.sub})</button> : <>{c.label}{c.sub ? `(${c.sub})` : ""}</>}
-                    {c.date && !c.data && <div className="text-[10px] font-normal text-stone-400">表なし</div>}
-                  </th>
-                ))}
+      <div className="overflow-x-auto mb-4">
+        <table className="border-collapse text-sm bg-white" data-train-table>
+          <thead>
+            <tr>
+              <th className="border border-stone-300 px-2 py-1 bg-stone-100 sticky left-0 z-10 text-left min-w-[7rem]">利用者</th>
+              {DAY_ORDER.map((wd) => <th key={wd} className={`border border-stone-300 px-2 py-1 bg-stone-100 min-w-[7.5rem] ${wd === 0 ? "text-rose-600" : wd === 6 ? "text-sky-700" : ""}`}>{DAYS[wd]}曜</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {users.map((u, ri) => (
+              <tr key={u.id} style={deptRowStyle(master, users, ri)} data-train-user={u.name}>
+                <td className="border border-stone-300 px-2 py-1 sticky left-0 bg-white z-10 whitespace-nowrap"><b>{u.name}</b><div className="text-[10px] text-stone-500">{deptName(u.deptId)}</div></td>
+                {DAY_ORDER.map((wd) => <td key={wd} className="border border-stone-300 px-1 py-1 align-top" data-train-cell={`${u.name}:${wd}`}>{itemsAt(u, wd).map(chip)}</td>)}
               </tr>
-            </thead>
-            <tbody>
-              {users.map((u, ri) => (
-                <tr key={u.id} style={deptRowStyle(master, users, ri)} data-train-user={u.name}>
-                  <td className="border border-stone-300 px-2 py-1 sticky left-0 bg-white z-10 whitespace-nowrap"><b>{u.name}</b><div className="text-[10px] text-stone-500">{deptName(u.deptId)}</div></td>
-                  {cols.map((c, ci) => <td key={c.key} className="border border-stone-300 px-1 py-1 align-top">{cell(byCol[ci].filter((e) => e.userId === u.id))}</td>)}
-                </tr>
-              ))}
-              {unknown.length > 0 && unknown.map((id) => (
-                <tr key={id}>
-                  <td className="border border-stone-300 px-2 py-1 sticky left-0 bg-white z-10 text-stone-400">（利用者の一覧にいない人）</td>
-                  {cols.map((c, ci) => <td key={c.key} className="border border-stone-300 px-1 py-1 align-top">{cell(byCol[ci].filter((e) => e.userId === id))}</td>)}
-                </tr>
-              ))}
-              <tr className="bg-stone-50">
-                <td className="border border-stone-300 px-2 py-1 sticky left-0 bg-stone-50 z-10 font-bold">人数</td>
-                {cols.map((c, ci) => <td key={c.key} className="border border-stone-300 px-2 py-1 text-center" data-train-count={c.key}>{new Set(byCol[ci].map((e) => e.userId)).size}人</td>)}
-              </tr>
-              {anyMemo && (
-                <tr>
-                  <td className="border border-stone-300 px-2 py-1 sticky left-0 bg-white z-10 font-bold">訓練のメモ</td>
-                  {cols.map((c) => <td key={c.key} className="border border-stone-300 px-2 py-1 align-top text-xs whitespace-pre-wrap">{memoOf(c)}</td>)}
-                </tr>
-              )}
-            </tbody>
-          </table>
-          {!users.length && !unknown.length && <div className="text-sm text-stone-500 mt-2" data-train-empty>{mode === "week" ? "この週" : "週間パターン"}には訓練の便がありません。</div>}
-        </div>
-      )}
+            ))}
+            {!users.length && <tr><td colSpan={8} className="border border-stone-300 px-3 py-3 text-stone-500 text-center">まだだれも入っていません。下の「＋ 訓練の人を追加」から入れてください。</td></tr>}
+            <tr className="bg-stone-50">
+              <td className="border border-stone-300 px-2 py-1 sticky left-0 bg-stone-50 z-10 font-bold">人数</td>
+              {DAY_ORDER.map((wd) => <td key={wd} className="border border-stone-300 px-2 py-1 text-center" data-train-count={wd}>{users.filter((u) => itemsAt(u, wd).length).length}人</td>)}
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div className="font-bold mb-1">✏️ 訓練の一覧（ここで足す・直す・消す。変えるとすぐ保存されます）</div>
+      <div className="space-y-2" data-train-list>
+        {rows.map((r) => {
+          const u = userOf(r.userId);
+          return (
+            <div key={r.id} className="border border-stone-300 rounded-lg bg-white p-2 flex flex-wrap items-center gap-x-3 gap-y-2" data-train-row={r.id}>
+              <label className="flex items-center gap-1 text-sm">利用者
+                <select className={inp} value={r.userId || ""} onChange={(e) => set(r.id, { userId: e.target.value })} data-train-f="user">
+                  <option value="">（選ぶ）</option>
+                  {byBaseDept(master, master.users || []).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                  {r.userId && !u && <option value={r.userId}>（利用者の一覧にいない人）</option>}
+                </select>
+              </label>
+              <span className="flex items-center gap-1 text-sm" data-train-days>
+                {DAY_ORDER.map((wd) => {
+                  const on = (r.days || []).includes(wd);
+                  return <button key={wd} type="button" data-train-day={wd} onClick={() => set(r.id, { days: on ? r.days.filter((x) => x !== wd) : [...(r.days || []), wd].sort() })}
+                    className={`w-7 h-7 rounded-full border text-xs font-bold ${on ? "bg-sky-600 border-sky-600 text-white" : "bg-white border-stone-300 text-stone-500"}`}>{DAYS[wd]}</button>;
+                })}
+              </span>
+              <label className="flex items-center gap-1 text-sm"><input type="checkbox" checked={!!r.meetOn} onChange={(e) => set(r.id, { meetOn: e.target.checked })} data-train-f="meetOn" />訓練迎
+                <input className={`${inp} w-20`} placeholder="9:30" value={r.meetTime || ""} disabled={!r.meetOn} onChange={(e) => set(r.id, { meetTime: e.target.value })} data-train-f="meetTime" /></label>
+              <label className="flex items-center gap-1 text-sm"><input type="checkbox" checked={!!r.sendOn} onChange={(e) => set(r.id, { sendOn: e.target.checked })} data-train-f="sendOn" />訓練送
+                <input className={`${inp} w-20`} placeholder="15:00" value={r.sendTime || ""} disabled={!r.sendOn} onChange={(e) => set(r.id, { sendTime: e.target.value })} data-train-f="sendTime" /></label>
+              <input className={`${inp} w-32`} placeholder="訓練先" value={r.place || ""} onChange={(e) => set(r.id, { place: e.target.value })} data-train-f="place" />
+              <input className={`${inp} w-24`} placeholder="担当" value={r.staff || ""} onChange={(e) => set(r.id, { staff: e.target.value })} data-train-f="staff" />
+              <input className={`${inp} flex-1 min-w-[8rem]`} placeholder="メモ" value={r.note || ""} onChange={(e) => set(r.id, { note: e.target.value })} data-train-f="note" />
+              <button type="button" className="px-2 py-1 rounded border border-rose-300 text-rose-700 text-sm hover:bg-rose-50" onClick={() => del(r)} data-train-del={r.id}>🗑 消す</button>
+              {(!r.userId || !(r.days || []).length || !(r.meetOn || r.sendOn)) && <div className="w-full text-xs text-amber-700">{!r.userId ? "利用者を選んでください。" : !(r.days || []).length ? "曜日を押してください（上の表に出ます）。" : "訓練迎か訓練送にチェックを入れてください。"}</div>}
+            </div>
+          );
+        })}
+      </div>
+      <button type="button" className="mt-2 px-3 py-1.5 rounded bg-sky-600 text-white text-sm font-bold" onClick={add} data-train-add>＋ 訓練の人を追加</button>
     </div>
   );
 }
@@ -12014,7 +12004,7 @@ function AppInner() {
           </div>
         )}
         {(tab === "staff" || tab === "users") && <PeopleFromBar master={master} from={peopleFrom} setFrom={setPeopleFrom} rawUpdate={updateMaster} kind={tab} />}
-        {tab === "train" && <TrainTab master={master} date={date} sheet={sheet} onOpenDate={(d) => { setTab("sheet"); setDate(d); }} />}
+        {tab === "train" && <TrainTab master={master} update={updateMaster} />}
         {tab === "staff" && <StaffTab master={master} update={updatePeople} />}
         {tab === "vehicles" && <VehicleTab master={master} update={updateMaster} />}
         {tab === "users" && <UserTab master={master} update={updatePeople} />}
