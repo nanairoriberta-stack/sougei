@@ -1280,7 +1280,7 @@ const D = path.join(__dirname, "../gas/out");
   await A.pg.fill("#w-splace", "病院");
   await A.pg.locator(".sheet").screenshot({ path: "g_ride.png" }); await save();
   // ヘルプ：担当・開始時刻・行き先（終了の時刻は出ない）
-  await add("help"); assert.strictEqual(await A.pg.locator("#f-sgq-staff").count(), 0, "ヘルプに職員の欄はない");
+  await add("help"); assert.strictEqual(await A.pg.locator("#f-sgq-staff").count(), 1, "ヘルプに担当職員の欄がある（空けておけば保留。2026-11-30 依頼者）");
   await A.pg.fill("#f-sgq-users", "なか"); await A.pg.waitForTimeout(450);
   { const r = await A.pg.evaluate(() => { const h = document.querySelector("#sheetRoot .sheet-head").getBoundingClientRect(), i = document.getElementById("f-sgq-users").getBoundingClientRect(), l = document.getElementById("sghits-users").getBoundingClientRect(); return { gap: i.top - h.bottom, hits: l.bottom, vh: innerHeight }; });
     assert.ok(r.gap >= 0 && r.gap < 90 && r.hits <= r.vh, "スマホ：名前を打つと、その欄が上に来て候補が見える " + JSON.stringify(r)); console.log("スマホの名前入力:", JSON.stringify(r)); }
@@ -1291,6 +1291,15 @@ const D = path.join(__dirname, "../gas/out");
   console.log("予測:「なか」→", firstHit); await A.pg.fill("#w-dest", "○○病院"); await A.pg.fill("#f-start", "14:00"); await A.pg.check('input[name="w-hdur"][value="30"]'); await A.pg.waitForTimeout(200);   // ヘルプの時間：30分
   assert.ok(await A.pg.locator("#w-end").isHidden(), "ヘルプは開始時刻だけ");
   await A.pg.locator(".sheet").screenshot({ path: "g_help.png" }); await save();
+  { // ヘルプ・モニタリングなどに担当職員（2026-11-30 依頼者「ヘルプやモニタリング、支援会議とかに担当職員選択も入れといて」）
+    await add("help"); await pick("users", "中村"); await A.pg.fill("#f-start", "15:00"); await pick("staff", "八壁"); await A.pg.waitForTimeout(300);
+    assert.match(await A.pg.locator("#sgArea").innerText(), /担当職員の欄へ/, "担当を選ぶと案内が変わる");
+    await save(2000);
+    const hv = Object.values(api(t, "docs.query", [{ col: "days", from: "2026-01-01", to: "2027-12-31" }]).data.reduce((a, d) => Object.assign(a, d.events), {})).find((e) => e.label === "help" && e.start === "15:00" && (e.sg.staff || []).includes("八壁"));
+    assert.ok(hv && hv.sg.users.includes("中村"), "ヘルプに担当職員が入る " + JSON.stringify(hv && hv.sg));
+    await add("monitor"); assert.match(await A.pg.locator("#sgArea").innerText(), /担当職員/, "モニタリングにも担当職員");
+    await A.pg.click("[data-close]"); await A.pg.waitForTimeout(300);
+    if (await A.pg.locator("[data-draft-drop]").count()) { await A.pg.click("[data-draft-drop]"); await A.pg.waitForTimeout(300); } }
   { // 2時間より長いヘルプ（2026-11-19 依頼者「2時間までしか入れられない。制限とって」）：3時間・4時間と「終わりの時刻で」
     await add("help"); await A.pg.click('[data-sgpick="users"][data-name="中村"]').catch(async () => { await A.pg.fill("#f-sgq-users", "中村"); await A.pg.waitForTimeout(300); await A.pg.click('[data-sgpick="users"][data-name="中村"]'); });
     await A.pg.fill("#f-start", "09:00");

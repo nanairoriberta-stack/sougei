@@ -474,6 +474,13 @@ console.log('extra OK');
     assert.ok(!(d6b.libertaOff || {})[nk.id] && d6b.libertaOn[nk.id].pm, 'なしを消すとありだけ残る');
     const d6c = C.reconcile(m, d6, [a], '2026-11-06');
     assert.ok(!(d6c.libertaOn || {})[nk.id] && d6c.libertaOff[nk.id].am, 'ありを消すとなしだけ残る'); }
+  { // ヘルプに担当職員（2026-11-30）：担当の欄に入る・担当なしは保留
+    const hk = m.staff.find((x) => x.name === '八壁');
+    const hv = { id: 'evhst1', rev: 1, date: '2026-11-02', endDate: '2026-11-02', allDay: false, start: '15:00', end: '16:00', title: '中村 ヘルプ', label: 'help', sg: T.normSg({ type: 'help', users: ['中村'], staff: ['八壁'] }) };
+    const r1 = C.reconcile(m, sheet, [hv], '2026-11-02'), b1 = (r1.blocks || []).filter((b) => b.calId === 'evhst1');
+    assert.ok(b1.length === 1 && b1[0].staffId === hk.id && b1[0].time === '15:00', 'ヘルプが担当の欄に ' + JSON.stringify(b1));
+    const r2 = C.reconcile(m, r1, [{ ...hv, rev: 2, sg: T.normSg({ type: 'help', users: ['中村'] }) }], '2026-11-02'), b2 = (r2.blocks || []).filter((b) => b.calId === 'evhst1');
+    assert.ok(b2.length === 1 && b2[0].staffId === '__hold__', '担当を外すと保留へ（重ならない） ' + JSON.stringify(b2)); }
   console.log('liberta OK');
 }
 // 迎えなし（受診後来所など）・送りなしにしたら、その日の迎え／送りの便から外す・予定を消すと元の便の元の位置に戻る・パターン読込でまた入っても外す（2026-11-10 依頼者）

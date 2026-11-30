@@ -619,7 +619,7 @@ function sgOf(label,w,d){
   if(label==="user")return Object.assign(base,{type:"user_absent",staff:[],reason:w.reason});
   if(label==="ride"||label==="extra")return Object.assign(base,{type:label==="extra"?"user_extra":"user_time",staff:[],meet:tval("meet"),send:tval("send"),...(label==="ride"&&w.meetM==="go"?{goMeet:true}:{}),...(label==="ride"&&w.sendM==="go"?{goSend:true}:{}),noMeet:nrWithT(w.meetM==="other"?String(w.nrmo||"").trim():nrReason("meet",w.meetM),w.nrmt),noSend:nrWithT(w.sendM==="other"?String(w.nrso||"").trim():nrReason("send",w.sendM),w.nrst),
     meetPlace:w.meetM==="time"||w.meetM==="go"?w.mplace.trim():"",sendPlace:w.sendM==="time"||w.sendM==="go"?w.splace.trim():""});   // 迎えなし・送りなしのときは行き先なし
-  if(label==="help")return Object.assign(base,{type:"help",staff:[],note:w.dest.trim()});   // 職員は選ばない（送迎表の保留欄に入り、担当者が割り当てる）
+  if(label==="help")return Object.assign(base,{type:"help",note:w.dest.trim()});   // 担当職員は選べる（2026-11-30 依頼者）。空なら送迎表の保留欄に入り、担当者が割り当てる
   // 遅刻：時刻未定（用事が済み次第出勤。2026-11-16 依頼者「病院受診後終わり次第出社で正確な時間がわからない」）＝tbd・用事は note・見込みの時刻があれば wstart
   if(label==="late")return Object.assign(base,{type:"shift",users:[],wstart:w.lt||"",reason:"遅刻"},w.ltm==="tbd"?{tbd:true,note:String(w.ltr||"").trim()}:{});
   if(label==="early")return Object.assign(base,{type:"shift",users:[],wend:w.et||"",reason:"早退"});
@@ -682,7 +682,8 @@ function drawSg(){
   else if(L==="help")h=who("users","利用者","利用者の名前で検索")
     +`<div class="sgsub"><label class="lbl2" for="w-dest">行き先（家以外のときだけ）</label><input class="input" id="w-dest" maxlength="40" value="${esc(w.dest)}" placeholder="例：○○病院" autocomplete="off" ${ro?"readonly":""}></div>`
     +`<div class="sgsub"><span class="lbl2">ヘルプの時間</span>${radios("w-hdur",String(w.hdur||60),[["30","30分"],["60","1時間"],["90","1時間半"],["120","2時間"],["180","3時間"],["240","4時間"],["end","終わりの時刻で"]])}${String(w.hdur)==="end"?`<span class="awt"><span>〜</span><input class="input" type="time" id="w-hend" value="${esc(w.hend||"")}" step="300" aria-label="ヘルプの終わりの時刻" data-help-end ${ro?"readonly":""}></span>`:""}</div>`
-    +hint("開始時刻に、送迎表の「保留」欄へ【ヘルプ】として入ります（選んだ時間の長さ）。担当する職員は送迎表で割り当ててください。");
+    +who("staff","担当職員（決まっていなければ空けておく）","職員の名前で検索")
+    +hint((w.staff||[]).length?"開始時刻に、送迎表の担当職員の欄へ【ヘルプ】として入ります（選んだ時間の長さ）。":"開始時刻に、送迎表の「保留」欄へ【ヘルプ】として入ります（選んだ時間の長さ）。担当職員が決まっていれば上で選んでください。決まっていなければ送迎表で割り当てます。");
   else if(L==="ride"||L==="extra")h=who("users","利用者","利用者の名前で検索")
     // 「時間・場所変更」（2026-11-12 依頼者「時間変更を時間場所変更に。時間にはその利用者のその日のいつもの時刻を薄い灰色で」）：時刻の欄と迎え先・送り先の欄はこれを選んだときだけ
     +tmR("w-meet",w.meetM,"w-meett",w.meet,"迎え",[["same",L==="extra"?"いつもの時刻":"いつもどおり"],["time","時間・場所変更"],...goOpt(L,"meet",w),...nrOpts("meet",w.meetM),["other","その他"]],defTimeOf("meet",w,d))+nrO("w-nrmo",w.meetM,w.nrmo,"meet")+goHint(L,"meet",w)
@@ -741,7 +742,7 @@ function drawSg(){
     +awayRow(d,w)
     +dept()+libOnlyRow(w,dis)+text("w-reason",w.reason,"例：送迎の応援",PICK.shift,"理由（任意）")
     +hint("送迎表のその日の勤務時間（出勤・退勤）が変わります。何日も続くときは終了日を変えてください。");
-  else if(PLAN_LABELS.includes(L))h=who("users","利用者","利用者の名前で検索")+who("staff","対応者（決まっていなければ空けておく）","職員の名前で検索")
+  else if(PLAN_LABELS.includes(L))h=who("users","利用者","利用者の名前で検索")+who("staff","担当職員（決まっていなければ空けておく）","職員の名前で検索")
     +`<div class="sgsub"><label class="lbl2" for="f-place">場所</label><input class="input" id="f-place" maxlength="80" value="${esc(d.place)}" placeholder="例：自宅・事業所・○○病院" ${ro?"readonly":""}></div>`
     +hint("送迎表のその時間に入ります。対応者を選べばその職員の欄（送迎と重なると注意が出ます）、空けておけば「保留」の欄に入るので、送迎表で担当を決めてください。");
   else if(L==="uother")h=who("users","利用者","利用者の名前で検索")
@@ -753,7 +754,8 @@ function drawSg(){
 }
 /* 読みをそろえる：カタカナ→ひらがな、半角→全角、空白なし */
 /* 1つの予定に1人だけ（2026-10-29 依頼者）。その他予定の担当と、モニタリング・支援会議の対応者だけは何人でも */
-const oneOnly=(L,kind)=>!(PLAN_LABELS.includes(L)&&kind==="staff");   // 1つの予定に1人（その他予定の担当も1人＝2026-10-31 依頼者）。モニタリング・支援会議の対応者だけ何人でも
+const oneOnly=(L,kind)=>!((PLAN_LABELS.includes(L)||L==="help")&&kind==="staff");   // ヘルプの担当職員も何人でも（2名体制。2026-11-30）
+//   // 1つの予定に1人（その他予定の担当も1人＝2026-10-31 依頼者）。モニタリング・支援会議の対応者だけ何人でも
 function kanaNorm(s){return String(s||"").normalize("NFKC").replace(/[\u30a1-\u30f6]/g,c=>String.fromCharCode(c.charCodeAt(0)-0x60)).replace(/\s+/g,"").toLowerCase()}
 const DEPT_ORDER=["嫁島","津田","川津","あいのて","リベ","ぷれいす"];
 function sgHits(kind,q){
