@@ -1455,7 +1455,7 @@ function applyDayDept(master, wd, staffOv, userDept, userExtra, dateStr) {
 function buildAutoNotes(master, blocks) {
   const userNameSet = master.users.map((u) => u.name).filter(Boolean);
   const startsWithUser = (label) => userNameSet.some((n) => label.startsWith(n) || label.includes(n));
-  const userNotes = [], bizNotes = [], staffNotes = [];
+  const userNotes = [], bizNotes = [], staffNotes = [], helpNotes = [];   // helpNotes＝利用者の行のうちヘルプのコマ（Excelの特記事項(利用者)の「◆ヘルプ」。2026-12-01）
   [...(blocks || [])]
     .filter((b) => (b.label || "").trim())
     .sort((a, b) => (toMin(a.time) || 0) - (toMin(b.time) || 0))
@@ -1464,14 +1464,14 @@ function buildAutoNotes(master, blocks) {
       // カレンダーの予定から入ったコマ（cal_…・ヘルプ以外）で時刻のある予定は終わりの時刻も（10:00〜12:00。終日の予定から入ったコマ wholeDay は始まりだけ）
       const t1 = String(b.id || "").startsWith("cal_") && b.kind !== "help" && !b.wholeDay && b.durMin > 0 && toMin(b.time) != null ? ((m) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`)(toMin(b.time) + b.durMin) : "";
       const line = `${(b.label || "").trim()}${b.note && String(b.note).trim() ? `（${String(b.note).trim()}）` : ""} ${b.wholeDay && toMin(b.time) === 510 ? "" : `${b.time}〜${t1}`}`.trim();   // 終日の予定から入ったコマ（8:30に置いた仮の時刻）は時刻を出さない（2026-11-11 依頼者「備考に8:30〜と出るのはおかしい」。送迎表で別の時刻へ動かしたらその時刻を出す）
-      if (startsWithUser((b.label || "").trim())) userNotes.push(line);
+      if (startsWithUser((b.label || "").trim())) { userNotes.push(line); if (b.kind === "help") helpNotes.push(line); }
       // カレンダーから入った職員の予定・不在（cal_…）は特記事項(職員)へ（2026-11-03 依頼者「職員の所には職員の予定」）
       // ただし担当の決まっていない（保留の欄の）その他予定のコマは連絡事項へ（2026-11-10）
       else if (String(b.id || "").startsWith("cal_") && b.kind !== "help" && !(b.staffId === "__hold__" && /_hold$/.test(String(b.id)))) staffNotes.push(line);
       else bizNotes.push(line);
     });
   // 同じ内容+同じ時刻は1つに統合(例:2名体制のヘルプが2件登録されていても表記は1つ)
-  return { userNotes: [...new Set(userNotes)], bizNotes: [...new Set(bizNotes)], staffNotes: [...new Set(staffNotes)] };
+  return { userNotes: [...new Set(userNotes)], bizNotes: [...new Set(bizNotes)], staffNotes: [...new Set(staffNotes)], helpNotes: [...new Set(helpNotes)] };
 }
 /* カレンダーのその日の予定 → 特記事項（2026-11-03 依頼者「特記事項の利用者の所には利用者の予定・送迎を、職員の所には職員の予定を」）
    利用者：送迎の変更・利用日外利用・利用者の名前が入った予定。職員：休み・休日出勤・時間変更・職員の名前（担当）が入った予定。
@@ -1858,8 +1858,21 @@ function importAppExport(aoa, master) {
     }
     return "";
   };
+  // 特記事項(利用者)は列に分けて出すので、見出しの下の行の左から右まで全部読む（2026-12-01〜 ◆見出し・列に分ける）
+  const findPanelRow = (header) => {
+    for (let r3 = Math.max(gridEnd, 0); r3 < aoa.length; r3++) {
+      for (let c3 = 0; c3 < (aoa[r3] || []).length; c3++) {
+        if (z((aoa[r3] || [])[c3]).trim() !== header) continue;
+        for (let r4 = r3 + 1; r4 < Math.min(aoa.length, r3 + 12); r4++) {
+          const v4 = (aoa[r4] || [])[c3];
+          if (v4 != null && String(v4).trim()) return (aoa[r4] || []).slice(c3).filter((v) => v != null && String(v).trim()).map((v) => z(v)).filter((v, i, a) => i === 0 || v !== a[i - 1]).join("\n");   // 結合したセルは同じ文字が続くので1つに
+        }
+      }
+    }
+    return "";
+  };
   {
-    const noteText = findPanel("特記事項(利用者)");
+    const noteText = findPanelRow("特記事項(利用者)");
     if (noteText) {
       let sec = null, manual = false;
       const manualLines = [];
@@ -1867,13 +1880,20 @@ function importAppExport(aoa, master) {
         const ln3 = raw3.trim();
         if (!ln3) continue;
         if (/^─+$/.test(ln3)) break; // 区切り線以降は予定ブロック由来の自動行(グリッドから復元済み)
-        if (ln3 === "■欠席") { sec = "absent"; manual = false; continue; }
-        if (ln3 === "■利用時間変更") { sec = "time"; manual = false; continue; }
-        if (ln3 === "■リベルタ泊あり(臨時)") { sec = "libOn"; manual = false; continue; }
-        if (ln3 === "■リベルタ泊なし") { sec = "libOff"; manual = false; continue; }
-        if (ln3 === "■送迎なし") { sec = "noRide"; manual = false; continue; }   // 以前の出し方（迎え・送りがひとまとめ）
-        if (ln3 === "■迎えなし") { sec = "noMeet"; manual = false; continue; }   // 2026-11-27〜 迎えなし・送りなしを分けて出す
-        if (ln3 === "■送りなし") { sec = "noSend"; manual = false; continue; }
+        // 見出しは「■…」（以前）も「◆…」（2026-12-01〜。長いまとまりは「◆…(続き)」）も読む
+        const hd = /^[■◆](.+?)(\(続き\))?$/.exec(ln3), hn = hd ? hd[1] : "";
+        if (hn === "欠席") { sec = "absent"; manual = false; continue; }
+        if (hn === "利用時間変更") { sec = "time"; manual = false; continue; }
+        if (hn === "リベルタ泊あり(臨時)") { sec = "libOn"; manual = false; continue; }
+        if (hn === "リベルタ泊なし") { sec = "libOff"; manual = false; continue; }
+        if (hn === "送迎なし") { sec = "noRide"; manual = false; continue; }   // 以前の出し方（迎え・送りがひとまとめ）
+        if (hn === "迎えなし") { sec = "noMeet"; manual = false; continue; }   // 2026-11-27〜 迎えなし・送りなしを分けて出す
+        if (hn === "送りなし") { sec = "noSend"; manual = false; continue; }
+        if (hn === "ヘルプ") { sec = "skip"; manual = false; continue; }   // ヘルプは表のコマから出る（取り込みでは読まない）
+        if (hn === "その他") { sec = null; manual = true; continue; }       // 手で書いた特記事項など
+        if (sec === "skip") continue;
+        // ◆その他のうち「〜 15:00〜」「10:00〜12:00」で終わる行は表のコマ・カレンダーから出た行（取り込むと二重になる）ので読まない
+        if (manual) { if (!/\d{1,2}:\d{2}〜(\d{1,2}:\d{2})?$/.test(ln3) && !manualLines.includes(ln3)) manualLines.push(ln3); continue; }
         if (!manual && sec === "absent") {
           ln3.split(/[・、,]/).map((x) => x.trim()).filter(Boolean).forEach((nm4) => {
             const id4 = uByName[nm4] || uByName[stripParen(nm4)];
@@ -4105,7 +4125,7 @@ function buildWorkbook(ExcelJS, master, sheet, date, opts = {}) {
 
   // ---- 下部まとめ:部署が横並び+右に特記エリア ----
   const YELLOW = "FFFEF08A";
-  const { userNotes, bizNotes, staffNotes } = buildAutoNotes(master, sheet.blocks);
+  const { userNotes, bizNotes, staffNotes, helpNotes } = buildAutoNotes(master, sheet.blocks);
   const calN = sheet.calNotes || { user: [], staff: [], biz: [] };   // カレンダーのその日の予定（出力のときに画面が付ける。保存はしない）
   const manualNoteLines = [];
   if ((sheet.notes || "").trim()) sheet.notes.trim().split("\n").forEach((l) => l && manualNoteLines.push(l));
@@ -4244,13 +4264,14 @@ function buildWorkbook(ExcelJS, master, sheet, date, opts = {}) {
     r++;
   };
 
-  // ---- ゾーン: 送迎(左・3列) / 特記事項(利用者)=右端の縦長枠(送迎〜利用者をまたぐ) ----
+  // ---- 下の段（2026-12-01 依頼者「下の配置をざっくりこういった位置配置にして下部をきれいにして、余白をなるべく作らないよう有効活用して」）----
+  // 左半分：送迎（迎え｜送り）、部署は2つずつ横に並べて（嫁島｜津田、川津｜あいのて…）利用者・職員・配車を縦に。
+  // 右半分：特記事項(利用者)（送迎〜はじめの部署の利用者の行）、その下に 連絡事項｜特記事項(職員)｜訓練、いちばん下にパート職員
   const noRideMap = sheet.noRide || {};
-  // 迎えなし・送りなしは分けて「■迎えなし」「■送りなし」に1人1行「名前(理由)」（2026-11-27 依頼者「送迎なしでひとくくりにされてますが、迎えなし、と、送りなしに分けて表示してほしい」。以前は「■送迎なし 名前(迎え理由、送り理由)」）
+  // 迎えなし・送りなしは分けて1人1行「名前(理由)」（2026-11-27 依頼者「迎えなし、と、送りなしに分けて」）
   const nrUsers = master.users.filter((u) => (u.days || []).includes(wd) && !absent[u.id]);
   const noMeetLines = nrUsers.filter((u) => (noRideMap[u.id] || {}).meet).map((u) => `${u.name}(${noRideMap[u.id].meet})`);
   const noSendLines = nrUsers.filter((u) => (noRideMap[u.id] || {}).send).map((u) => `${u.name}(${noRideMap[u.id].send})`);
-  const noRideLines = [...noMeetLines, ...noSendLines];
   const libOnLines = master.users
     .filter((u) => (u.days || []).includes(wd) && !absent[u.id] && ((libOnMap[u.id] || {}).am || (libOnMap[u.id] || {}).pm))
     .map((u) => { const o = libOnMap[u.id]; return `${u.name}(${[o.am ? "朝" : "", o.pm ? "夕" : ""].filter(Boolean).join("・")})`; });
@@ -4258,16 +4279,11 @@ function buildWorkbook(ExcelJS, master, sheet, date, opts = {}) {
     .filter((u) => (u.days || []).includes(wd) && !absent[u.id] && ((libOffMap[u.id] || {}).am || (libOffMap[u.id] || {}).pm))
     .map((u) => { const o = libOffMap[u.id]; return `${u.name}(${[o.am ? "朝" : "", o.pm ? "夕" : ""].filter(Boolean).join("・")})`; });
   const userTimeMap = sheet.userTime || {};
-  // 迎えの時間は表(Excel)には明記しない方針のため、送りの変更のみ記載する(迎えはアプリ内の警告・吹き出しでのみ使用)
-  // 「利用時間変更」に出すのは、ほんとうに変わった時刻だけ（2026-11-25 依頼者「カレンダーにも送迎表のタブにもない情報がエクセルの特記事項(利用者)に出てくる」）：
-  // 送迎表の userTime には週間パターンから読み込んだ「いつもの時刻」も入るので、利用者タブの時刻（曜日ごと→基本）と同じなら出さない。
-  // 利用者タブに時刻が無い人は、カレンダー（送迎変更・利用日外利用）で入った時刻だけ出す（パターンから入った時刻を「変更」と出さない）
+  // 迎えの時間は表(Excel)には明記しない方針のため、送りの変更のみ記載する。ほんとうに変わった時刻だけ（2026-11-25。利用者タブ・週間パターン・カレンダーと比べる）
   const calUT = calUserTimeOf(sheet);
-  // 2026-11-25（その2）依頼者「まだ■利用時間変更が出る」：週間パターンにも利用時間（以前に取り込んだExcelの「■利用時間変更」）が入っていて、
-  // パターンを読み込むたびにその時刻が入り、利用者タブと違うので出ていた → 出力のときにその曜日の週間パターンの時刻（sheet.patUserTime）と同じなら出さない
   const patUT = sheet.patUserTime || null;
   const sendChanged = (u) => { const s = (userTimeMap[u.id] || {}).send; if (!s) return false;
-    if (calUT[u.id] && calUT[u.id].send) return true;   // カレンダーで入れた時刻
+    if (calUT[u.id] && calUT[u.id].send) return true;
     const pat = patUT && (patUT[u.id] || {}).send;
     if (pat) return toMin(s) !== toMin(pat);
     const tab = ((u.timeByDay || {})[wd] || {}).send || u.sendTime || "";
@@ -4276,181 +4292,176 @@ function buildWorkbook(ExcelJS, master, sheet, date, opts = {}) {
   const timeChangeLines = master.users
     .filter((u) => (u.days || []).includes(wd) && !absent[u.id] && sendChanged(u))
     .map((u) => { const t = userTimeMap[u.id]; return `${u.name}(送${t.send})`; });
-  const absentNoteLines = master.users
-    .filter((u) => (u.days || []).includes(wd) && absent[u.id])
-    .map((u) => u.name);
-  const noteLines2 = [
-    ...(absentNoteLines.length ? ["■欠席", absentNoteLines.join("・")] : []),
-    ...(timeChangeLines.length ? ["■利用時間変更", ...timeChangeLines] : []),
-    ...(libOnLines.length ? ["■リベルタ泊あり(臨時)", ...libOnLines] : []),
-    ...(libOffLines.length ? ["■リベルタ泊なし", ...libOffLines] : []),
-    ...(noMeetLines.length ? ["■迎えなし", ...noMeetLines] : []),
-    ...(noSendLines.length ? ["■送りなし", ...noSendLines] : []),
-    ...manualNoteLines,
-    ...((noRideLines.length || manualNoteLines.length) && autoNoteLines.length ? ["────"] : []),
-    ...autoNoteLines,
-  ];
-  const zoneTop = r;
-  const leftEnd = noteFrom - 1; // 左側(送迎・部署)の右端
-  const hasSogei = bigRunLines.length > 0;
-  if (hasSogei) {
-    // 送迎ヘッダー(左)+特記ヘッダー(右)を同じ行に
-    mergeSet(zoneTop, 1, leftEnd, "送迎", { bold: true, fill: YELLOW, hAlign: "center", vAlign: "middle" });
-    if (hasNote) mergeSet(zoneTop, noteFrom, noteTo, "特記事項(利用者)", { bold: true, fill: YELLOW, hAlign: "center", vAlign: "middle" });
-    ws.getRow(zoneTop).height = 15;
-    r++;
-    // 送迎内容(左側を3列)
-    const ncol2 = bigRunLines.length > 6 ? 3 : bigRunLines.length > 3 ? 2 : 1;
-    const perCol2 = Math.ceil(bigRunLines.length / ncol2);
-    const colW2 = Math.floor(leftEnd / ncol2);
-    let maxL2 = 1;
-    for (let ci = 0; ci < ncol2; ci++) {
-      const cf = 1 + ci * colW2;
-      const ct = ci === ncol2 - 1 ? leftEnd : cf + colW2 - 1;
-      const chunk = bigRunLines.slice(ci * perCol2, (ci + 1) * perCol2).join("\n");
-      maxL2 = Math.max(maxL2, calcLines(toHankakuKana(chunk), segChars(cf, ct)));
-      if (ct > cf) ws.mergeCells(r, cf, r, ct);
-      setCell(r, cf, chunk, { vAlign: "top" });
-      // 結合セルは親セル1回だけに罫線を設定する(2列目以降への代入は親を上書きしてleftが消えるため)
-      ws.getCell(r, cf).border = {
-        top: thin, bottom: thin,
-        left: thin,
-        right: ci === ncol2 - 1 ? thin : undefined,
-      };
-    }
-    ws.getRow(r).height = Math.max(17, maxL2 * LINE_H + 2);
-    r++;
-  }
-
-  // ---- 利用者(左:部署のみ) ----
-  const uHr = r, uCr = r + 1;
-  setCell(uHr, 1, "利用者", { bold: true, size: 12, fill: HEADBG, hAlign: "center", vAlign: "middle" });
-  ws.mergeCells(uHr, 1, uCr, 1);
-  ws.getCell(uCr, 1).border = BORDER;
-  {
-    let maxLu = 1;
-    segs.forEach(({ d, from, to }) => {
-      const list = master.users.filter((u) => u.deptId === d.id && !absent[u.id] && (u.days || []).includes(wd));
-      mergeSet(uHr, from, to, `${d.name}(${list.length}名)`, { bold: true, fill: argbOf(d.id), hAlign: "center", vAlign: "middle" });
-      // 休み（欠席）は同じ枠の下に段落を分けて「休み：〇〇・〇〇」（2026-11-04 依頼者。以前は下に別の行・セル）
-      const offList = master.users.filter((u) => u.deptId === d.id && absent[u.id] && (u.days || []).includes(wd));
-      const txt = list.map((u) => u.name).join("・") + (offList.length ? "\n\n休み：" + offList.map((u) => u.name).join("・") : "");
-      maxLu = Math.max(maxLu, calcLines(toHankakuKana(txt), segChars(from, to)));
-      mergeSet(uCr, from, to, txt, {});
-    });
-    if (!hasSogei && hasNote) mergeSet(uHr, noteFrom, noteTo, "特記事項(利用者)", { bold: true, fill: YELLOW, hAlign: "center", vAlign: "middle" });
-    ws.getRow(uHr).height = 15;
-    ws.getRow(uCr).height = Math.max(17, maxLu * LINE_H + 2);
-  }
-  r = uCr + 1;
-
-  // 休み（欠席の利用者）は利用者の枠の中（上）。特記事項の縦長枠は利用者の行まで
-  const absRow = uCr;
-
-  // ---- 特記事項の内容: 右端の縦長枠(送迎内容行〜利用者内容行を縦マージ・2カラム) ----
-  if (hasNote) {
-    const cTop = hasSogei ? zoneTop + 1 : uCr;
-    const cBottom = absRow; // 休み行まで含めて縦にマージ
-    const totalN = noteTo - noteFrom + 1;
-    const maxColN = Math.max(1, Math.floor(totalN / 3));
-    // 特記事項が多くて縦に入りきらない（1行409まで×行の数）ときは、列を増やして横に分ける（2026-11-18 依頼者「下部が文字がきれる」）
-    const roomN = XL_MAX_ROW_H * ((hasSogei ? zoneTop + 1 : uCr) <= absRow ? absRow - (hasSogei ? zoneTop + 1 : uCr) + 1 : 1);
-    const colWsum = (a, b) => { let w = 0; for (let c = a; c <= b; c++) { const cw = ws.getColumn(c).width; w += cw == null ? 9 : cw; } return w; };
-    const needFor = (nc) => { const per = Math.ceil(noteLines2.length / nc) || 1, cw = Math.floor(totalN / nc); let mx = 0;
-      for (let ci = 0; ci < nc; ci++) { const cf = noteFrom + ci * cw, ct = ci === nc - 1 ? noteTo : cf + cw - 1; mx = Math.max(mx, cellNeedH(toHankakuKana(noteLines2.slice(ci * per, (ci + 1) * per).join("\n")), colWsum(cf, ct), 11, false, true)); }
-      return mx; };
-    let ncolN = Math.max(1, Math.min(noteLines2.length > 6 ? 2 : 1, maxColN));
-    while (ncolN < maxColN && needFor(ncolN) > roomN) ncolN++;
-    const perN = Math.ceil(noteLines2.length / ncolN) || 1;
-    const colWN = Math.floor(totalN / ncolN);
-    let needN = 0;
-    const chunksN = [];
-    for (let ci = 0; ci < ncolN; ci++) {
-      const cf = noteFrom + ci * colWN;
-      const ct = ci === ncolN - 1 ? noteTo : cf + colWN - 1;
-      const chunk = noteLines2.slice(ci * perN, (ci + 1) * perN).join("\n");
-      chunksN.push([cf, ct, chunk]);
-      needN = Math.max(needN, calcLines(toHankakuKana(chunk), segChars(cf, ct)) * LINE_H + 3, cellNeedH(toHankakuKana(chunk), colWsum(cf, ct), 11, false, true));
-    }
-    let acc = 0;
-    for (let rr = cTop; rr <= cBottom; rr++) acc += ws.getRow(rr).height || 17;
-    if (acc < needN) {   // 足りない分は下の行から、1行409まで（あふれた分は上の行へ）
-      let rest = needN - acc;
-      for (let rr = cBottom; rr >= cTop && rest > 0.01; rr--) { const rw = ws.getRow(rr), cur = rw.height || 17, add = Math.min(rest, XL_MAX_ROW_H - cur); if (add > 0) { rw.height = cur + add; rest -= add; } }
-    }
-    chunksN.forEach(([cf, ct, chunk]) => {
-      if (cBottom > cTop || ct > cf) ws.mergeCells(cTop, cf, Math.max(cTop, cBottom), ct);
-      setCell(cTop, cf, chunk, { vAlign: "top" });
-    });
-    for (let rr = cTop; rr <= cBottom; rr++) {
-      for (let cc = noteFrom; cc <= noteTo; cc++) {
-        ws.getCell(rr, cc).border = {
-          top: rr === cTop ? thin : undefined,
-          bottom: rr === cBottom ? thin : undefined,
-          left: cc === noteFrom ? thin : undefined,
-          right: cc === noteTo ? thin : undefined,
-        };
+  const absentNoteLines = master.users.filter((u) => (u.days || []).includes(wd) && absent[u.id]).map((u) => u.name);
+  // 特記事項(利用者)は「◆見出し」ごとに1人（1件）1行、見出しのあいだは1行あける（2026-12-01 依頼者「◆欠席 ○○ 1行開けて ◆迎えなし 〇〇…」「◆ヘルプも分けて」「◆その他作って」）
+  const helpSet = new Set(helpNotes || []);
+  const calHelp = (calN.user || []).filter((l) => /ヘルプキャンセル/.test(l));
+  const helpLines = [...new Set([...(helpNotes || []), ...calHelp])];
+  const otherAuto = [...userNotes.filter((l) => !helpSet.has(l)), ...(calN.user || []).filter((l) => !/ヘルプキャンセル/.test(l))];
+  const otherLines = [...new Set([...manualNoteLines, ...otherAuto])];   // 手で書いた特記事項が先。取り込んだExcelの行と同じものは1つに
+  const noteSecs = [
+    ["欠席", absentNoteLines], ["迎えなし", noMeetLines], ["送りなし", noSendLines], ["利用時間変更", timeChangeLines],
+    ["リベルタ泊あり(臨時)", libOnLines], ["リベルタ泊なし", libOffLines], ["ヘルプ", helpLines], ["その他", otherLines],
+  ].filter(([, ls]) => ls.length);
+  // 列に分けるとき、見出しのまとまりごとに分ける（長いまとまりは「◆…(続き)」で次の列へ）
+  const noteChunks = (nc, split) => {
+    const total = noteSecs.reduce((a, [, ls]) => a + ls.length + 2, 0), target = Math.max(3, Math.ceil(total / nc));
+    const cols2 = [[]]; let cur = 0;
+    const push = (ln) => cols2[cols2.length - 1].push(ln);
+    noteSecs.forEach(([h, ls]) => {
+      let rest = ls.slice(), first = true;
+      while (rest.length) {
+        if (cur > 0 && cols2.length < nc && cur + rest.length + 2 > target) { cols2.push([]); cur = 0; }
+        if (cur > 0) { push(""); cur++; }
+        const room = cols2.length < nc && rest.length + cur + 1 > (split ? target : Math.ceil(target * 1.3)) ? Math.max(1, target - cur - 1) : rest.length;   // まとまりはなるべく分けない（長すぎるときだけ「(続き)」）
+        const take = rest.splice(0, room);
+        push(`◆${h}${first ? "" : "(続き)"}`); take.forEach(push); cur += take.length + 1; first = false;
       }
-    }
-  }
+    });
+    return cols2.map((c) => c.join("\n"));
+  };
+  const noteLines2 = noteSecs.flatMap(([h, ls], i) => [...(i ? [""] : []), `◆${h}`, ...ls]);
+
+  // 列の分け方：左半分（部署2つずつ）・右半分（特記事項など）
+  const leftW = Math.max(2, Math.round(dataCols * 0.5)), L0 = dataStart, L1 = dataStart + leftW - 1;
+  const halfW = Math.max(1, Math.floor(leftW / 2)), A = [L0, L0 + halfW - 1], B = [L0 + halfW, L1];
+  const R0 = L1 + 1, R1 = dataEnd, hasRight = R1 >= R0;
+  // 嫁島・津田を上の段、川津・あいのてを下の段に（2026-12-01 依頼者「嫁島・津田を上段、かわつ・あいのてを下段にして左にあつめて」）
+  const deptsOrd = deptsUsed.map((d, i) => [d, i]).sort((x, y) => (deptRankOf(master, x[0].id) - deptRankOf(master, y[0].id)) || x[1] - y[1]).map(([d]) => d);
+  const pairs = []; for (let i = 0; i < deptsOrd.length; i += 2) pairs.push(deptsOrd.slice(i, i + 2));
+  if (!pairs.length) pairs.push([]);
+  const spansOf = (pair) => pair.length === 2 ? [[pair[0], A], [pair[1], B]] : pair.length === 1 ? [[pair[0], [L0, L1]]] : [];
+  const colWsum = (a, b) => { let w = 0; for (let c = a; c <= b; c++) { const cw = ws.getColumn(c).width; w += cw == null ? 9 : cw; } return w; };
+  const label2 = (hr, text) => { ws.mergeCells(hr, 1, hr + 1, 1); setCell(hr, 1, text, { bold: true, size: text.length > 2 ? 10 : 12, fill: HEADBG, hAlign: "center", vAlign: "middle" }); ws.getCell(hr + 1, 1).border = BORDER; };
+  const contentH = (lines) => Math.max(17, lines * LINE_H + 2);
 
   // カレンダーの「八壁 休み」（1日休み）は、先頭の「休み：八壁」に名前があれば出さない（二重にしない。2026-11-13 依頼者）
   const offNames = new Set(offs.map((s) => s.name));
   const calStaffLines = (calN.staff || []).filter((l) => !(calN.wholeOff || []).some((w) => w.line === l && w.staff.length && w.staff.every((n) => offNames.has(n))));
-  // ---- 職員 / 連絡事項+訓練 ----
   const allStaffToday = master.staff.filter((s) => !s.hideInStaffList && !libOnlyOf(s, ov[s.id]) && (!fxOff(s) || wToday(s)));   // ﾘﾍﾞﾙﾀのみの人は部署の職員の欄に出さない（2026-11-23 依頼者）
-  const deptMembers = (deptId) => allStaffToday.filter((s) =>
-    (s.deptId === deptId || belongDeptOf(master, s, wd) === deptId) && !((ov[s.id] || {}).off));
-  const effShiftRank = (s) => {
-    const o = ov[s.id] || {};
-    const st = o.start || ((s.shiftByDay || {})[wd] || {}).start || s.start;
-    return shiftRank({ start: st });
+  const deptMembers = (deptId) => allStaffToday.filter((s) => (s.deptId === deptId || belongDeptOf(master, s, wd) === deptId) && !((ov[s.id] || {}).off));
+  const effShiftRank = (s) => { const o = ov[s.id] || {}; const st = o.start || ((s.shiftByDay || {})[wd] || {}).start || s.start; return shiftRank({ start: st }); };
+  const staffCountOf = (deptId) => { const ms = deptMembers(deptId); return `${ms.filter((s) => effShiftRank(s) !== 2).length}→${ms.filter((s) => effShiftRank(s) !== 1).length}`; };
+  const staffTextOf = (deptId) => {
+    const deco = (s) => s.name + (fxOff(s) && wToday(s) ? "(休出)" : "");
+    const isOffToday = (s) => !!((ov[s.id] || {}).off);
+    // 元リベルタの職員(当日部署変更で移動して来た人も含む)は、日勤の名簿ではなく「早:/遅:」の分類側に入れる
+    const libId = (master.departments.find((d) => /リベルタ/.test(d.name)) || {}).id;
+    const fromLib = (s) => s.deptId === libId || s.baseDeptId === libId;
+    const own = allStaffToday.filter((s) => ((s.dayApplied ? "" : ((s.deptByDay || {})[wd])) || s.deptId) === deptId && !isOffToday(s) && (deptId === libId || !fromLib(s)));
+    const subs = allStaffToday.filter((s) => deptId !== libId && fromLib(s) && belongDeptOf(master, s, wd) === deptId && !isOffToday(s));
+    const subDay = subs.filter((s) => effShiftRank(s) === 0);
+    const early = subs.filter((s) => effShiftRank(s) === 1).map(deco).join("・");
+    const late = subs.filter((s) => effShiftRank(s) === 2).map(deco).join("・");
+    const el = [early ? "早:" + early : "", late ? "遅:" + late : ""].filter(Boolean).join(" ");
+    return [[...own.filter((s) => s.emp !== "パート"), ...subDay].map(deco).join("・"), own.filter((s) => s.emp === "パート").map(deco).join("・"), el].filter(Boolean).join("\n");
   };
-  const staffCountOf = (deptId) => {
-    const ms = deptMembers(deptId);
-    const am = ms.filter((s) => effShiftRank(s) !== 2).length;
-    const pm = ms.filter((s) => effShiftRank(s) !== 1).length;
-    return `${am}→${pm}`;
+  const userTextOf = (deptId) => {
+    const list = master.users.filter((u) => u.deptId === deptId && !absent[u.id] && (u.days || []).includes(wd));
+    // 休み（欠席）は同じ枠の下に段落を分けて「休み：〇〇・〇〇」（2026-11-04 依頼者）
+    const offList = master.users.filter((u) => u.deptId === deptId && absent[u.id] && (u.days || []).includes(wd));
+    return { n: list.length, txt: list.map((u) => u.name).join("・") + (offList.length ? "\n\n休み：" + offList.map((u) => u.name).join("・") : "") };
   };
-  sectionRows(
-    "職員",
-    null,
-    (deptId) => {
-      const deco = (s) => s.name + (fxOff(s) && wToday(s) ? "(休出)" : "");
-      const isOffToday = (s) => !!((ov[s.id] || {}).off);
-      // 元リベルタの職員(当日部署変更◆で移動して来た人も含む)は、日勤の名簿ではなく「早:/遅:」の分類側に入れる
-      const libId = (master.departments.find((d) => /リベルタ/.test(d.name)) || {}).id;
-      const fromLib = (s) => s.deptId === libId || s.baseDeptId === libId;
-      const own = allStaffToday.filter((s) => ((s.dayApplied ? "" : ((s.deptByDay || {})[wd])) || s.deptId) === deptId && !isOffToday(s) && (deptId === libId || !fromLib(s)));
-      const subs = allStaffToday.filter((s) => deptId !== libId && fromLib(s) && belongDeptOf(master, s, wd) === deptId && !isOffToday(s));
-      const subDay = subs.filter((s) => effShiftRank(s) === 0);
-      const early = subs.filter((s) => effShiftRank(s) === 1).map(deco).join("・");
-      const late = subs.filter((s) => effShiftRank(s) === 2).map(deco).join("・");
-      const el = [early ? "早:" + early : "", late ? "遅:" + late : ""].filter(Boolean).join(" ");
-      return [
-        [...own.filter((s) => s.emp !== "パート"), ...subDay].map(deco).join("・"),
-        own.filter((s) => s.emp === "パート").map(deco).join("・"),
-        el,
-      ].filter(Boolean).join("\n");
-    },
-    staffCountOf,
-    [{ header: "連絡事項", lines: contactLines }, { header: "特記事項(職員)", lines: [...(offs.length ? ["休み：" + offs.map((s) => s.name).join("・")] : []), ...String(sheet.notesStaff || "").split("\n").filter(Boolean), ...staffNotes, ...calStaffLines] }, { header: "訓練", lines: trainingLines }]
-  );
-
-  // ---- 配車 / パート職員 ----
-  // 当日休み(パート出欠パネルで休みにした人)は載せない
-  // カレンダーのPM休・AM休・時間変更（staffOv の出勤・退勤）と中抜け・時間休み（「不在（…）」のコマ）も出す（2026-11-03 依頼者「パート職員の休みも反映」）
+  const vehTextOf = (deptId) => master.vehicles.filter((v) => v.deptId === deptId).map((v) => v.name).join("・");
+  // 当日休みのパートは載せない。カレンダーのPM休・AM休・時間変更と中抜け・時間休みも出す（2026-11-03 依頼者）
   const partAway = (s) => (sheet.blocks || []).filter((b) => b.staffId === s.id && String(b.id || "").startsWith("cal_") && /^不在（/.test(b.label || ""))
     .map((b) => { const f = toMin(b.time); return f == null ? "" : `(${b.time}〜${toStr(f + (Number(b.durMin) || 60))}不在)`; }).filter(Boolean).join("");
   const partList = master.staff.filter((s) => s.emp === "パート" && !s.hideInPartList && (!fxOff(s) || wToday(s)) && !((ov[s.id] || {}).off))
     .map((s) => `${s.name} ${(ov[s.id] || {}).start || s.start}〜${(ov[s.id] || {}).end || s.end}${partAway(s)}`);
-  sectionRows(
-    "配車",
-    "パート職員",
-    (deptId) => master.vehicles.filter((v) => v.deptId === deptId).map((v) => v.name).join("・"),
-    null,
-    partList
-  );
+
+  // ---- 左：送迎（迎え｜送り）。右：特記事項(利用者)の見出し ----
+  const hasSogei = bigRunLines.length > 0;
+  const zoneTop = r;
+  let noteTop = null;   // 特記事項(利用者)の中身の最初の行
+  if (hasSogei) {
+    mergeSet(r, 1, L1, "送迎", { bold: true, fill: YELLOW, hAlign: "center", vAlign: "middle" });
+    if (hasRight) mergeSet(r, R0, R1, "特記事項(利用者)", { bold: true, fill: YELLOW, hAlign: "center", vAlign: "middle" });
+    ws.getRow(r).height = 15; r++;
+    const meetL = bigRuns.map((x, i) => [x, bigRunLines[i]]).filter(([x]) => x.kind !== "send").map(([, l]) => l);
+    const sendL = bigRuns.map((x, i) => [x, bigRunLines[i]]).filter(([x]) => x.kind === "send").map(([, l]) => l);
+    const [lt, rt] = meetL.length && sendL.length ? [meetL, sendL] : [bigRunLines.slice(0, Math.ceil(bigRunLines.length / 2)), bigRunLines.slice(Math.ceil(bigRunLines.length / 2))];
+    let mx = 1;
+    [[[1, A[1]], lt], [B, rt]].forEach(([[f, t], ls]) => { const tx = ls.join("\n"); mx = Math.max(mx, calcLines(toHankakuKana(tx), segChars(f, t))); mergeSet(r, f, t, tx, { vAlign: "top" }); });
+    ws.getRow(r).height = contentH(mx);
+    noteTop = r; r++;
+  }
+  // ---- 左：部署を2つずつ（利用者・職員・配車）----
+  const rowsOf = [];   // 部署の組ごとの行 {uH,uC,sH,sC,vH,vC}
+  pairs.forEach((pair, pi) => {
+    const sp = spansOf(pair), o = { uH: r, uC: r + 1, sH: r + 2, sC: r + 3, vH: r + 4, vC: r + 5 };
+    label2(o.uH, "利用者"); label2(o.sH, "職員"); label2(o.vH, "配車");
+    let mu = 1, ms = 1, mv = 1;
+    sp.forEach(([d, [f, t]]) => {
+      const ut = userTextOf(d.id), st = staffTextOf(d.id), vt = vehTextOf(d.id);
+      mergeSet(o.uH, f, t, `${d.name}(${ut.n}名)`, { bold: true, fill: argbOf(d.id), hAlign: "center", vAlign: "middle" });
+      mergeSet(o.uC, f, t, ut.txt, {}); mu = Math.max(mu, calcLines(toHankakuKana(ut.txt), segChars(f, t)));
+      mergeSet(o.sH, f, t, `${d.name}(${staffCountOf(d.id)})`, { bold: true, fill: argbOf(d.id), hAlign: "center", vAlign: "middle" });
+      mergeSet(o.sC, f, t, st, {}); ms = Math.max(ms, calcLines(toHankakuKana(st), segChars(f, t)));
+      mergeSet(o.vH, f, t, d.name, { bold: true, fill: argbOf(d.id), hAlign: "center", vAlign: "middle" });
+      mergeSet(o.vC, f, t, vt, {}); mv = Math.max(mv, calcLines(toHankakuKana(vt), segChars(f, t)));
+    });
+    [o.uH, o.sH, o.vH].forEach((x) => { ws.getRow(x).height = 15; });
+    ws.getRow(o.uC).height = contentH(mu); ws.getRow(o.sC).height = contentH(ms); ws.getRow(o.vC).height = contentH(mv);
+    if (!hasSogei && pi === 0 && hasRight) mergeSet(o.uH, R0, R1, "特記事項(利用者)", { bold: true, fill: YELLOW, hAlign: "center", vAlign: "middle" });
+    if (noteTop == null) noteTop = o.uC;
+    rowsOf.push(o); r = o.vC + 1;
+  });
+  const p1 = rowsOf[0], pz = rowsOf[rowsOf.length - 1];
+
+  if (hasRight) {
+    // ---- 右：特記事項(利用者)の中身（送迎〜はじめの部署の利用者の行を縦にまとめる。多いときは列を分ける）----
+    const cTop = noteTop, totalN = R1 - R0 + 1;
+    const maxColN = Math.max(1, Math.floor(totalN / 3));   // 横に広げて列を増やし、縦を間延びさせない（2026-12-01 依頼者「特記事項の欄を横に広げて行を増やすことで、縦が間延びせず、利用者欄の空白が無駄にならない」）
+    const colsOf = (nc, split) => { const cw = Math.floor(totalN / nc), ch = noteChunks(nc, split); return ch.map((tx, ci) => { const cf = R0 + ci * cw, ct = ci === ch.length - 1 && ch.length === nc ? R1 : cf + cw - 1; return [cf, ct, tx]; }); };
+    const needOf = (cs) => cs.reduce((m, [cf, ct, tx]) => Math.max(m, calcLines(toHankakuKana(tx), segChars(cf, ct)) * LINE_H + 3, cellNeedH(toHankakuKana(tx), colWsum(cf, ct), 11, false, true)), 0);
+    const accTo = (b) => { let a = 0; for (let rr = cTop; rr <= b; rr++) a += ws.getRow(rr).height || 17; return a; };
+    // 特記事項(利用者)は左の行に合わせて、入るところまで下へ（はじめの部署の利用者 → 職員 → 配車 …）。その下を連絡事項などに使う（余白を作らない）
+    const cands = []; rowsOf.forEach((o) => [o.uC, o.sC, o.vC].forEach((x) => { if (x + 2 <= pz.vH - 1) cands.push(x); }));
+    if (!cands.length) cands.push(p1.uC);
+    let cBottom = cands[cands.length - 1], ncolN = maxColN, splitN = true;
+    // いちばん上の段（はじめの部署の利用者の行）までに入るよう、まず列を増やす（まとまりを分けずに→分けて）。入らないときだけ下の行へ
+    found: for (const cb of cands) for (const sp of [false, true]) for (let nc = 1; nc <= maxColN; nc++) if (needOf(colsOf(nc, sp)) <= Math.min(accTo(cb), XL_MAX_ROW_H * (cb - cTop + 1))) { cBottom = cb; ncolN = nc; splitN = sp; break found; }
+    if (cBottom === p1.uC) {   // 左の行がもともと高い（利用者の名前が多い）ときは、列を少なめにしても入る分だけ（読みやすさ優先）
+    }
+    const acc = accTo(cBottom);
+    const chunksN = colsOf(ncolN, splitN), needN = needOf(chunksN);
+    if (acc < needN) {   // 足りない分は下の行から、1行409まで（あふれた分は上の行へ）
+      let rest = needN - acc;
+      for (let rr = cBottom; rr >= cTop && rest > 0.01; rr--) { const rw = ws.getRow(rr), cur = rw.height || 17, add = Math.min(rest, XL_MAX_ROW_H - cur); if (add > 0) { rw.height = cur + add; rest -= add; } }
+    }
+    const lastCt = chunksN.length ? chunksN[chunksN.length - 1][1] : R0 - 1;
+    chunksN.forEach(([cf, ct, tx]) => { if (cBottom > cTop || ct > cf) ws.mergeCells(cTop, cf, cBottom, ct); setCell(cTop, cf, tx, { vAlign: "top" }); });
+    if (lastCt < R1) { if (cBottom > cTop || R1 > lastCt + 1) ws.mergeCells(cTop, lastCt + 1, cBottom, R1); setCell(cTop, lastCt + 1, "", {}); }
+    if (!chunksN.length) { if (cBottom > cTop || R1 > R0) ws.mergeCells(cTop, R0, cBottom, R1); setCell(cTop, R0, "", {}); }
+    for (let rr = cTop; rr <= cBottom; rr++) for (let cc = R0; cc <= R1; cc++) ws.getCell(rr, cc).border = { top: rr === cTop ? thin : undefined, bottom: rr === cBottom ? thin : undefined, left: cc === R0 ? thin : undefined, right: cc === R1 ? thin : undefined };
+
+    // ---- 右：連絡事項｜特記事項(職員)｜訓練（はじめの部署の職員の行から、パート職員の上まで）----
+    const panels = [{ header: "連絡事項", lines: contactLines }, { header: "特記事項(職員)", lines: [...(offs.length ? ["休み：" + offs.map((s) => s.name).join("・")] : []), ...String(sheet.notesStaff || "").split("\n").filter(Boolean), ...staffNotes, ...calStaffLines] }, { header: "訓練", lines: trainingLines }];
+    const pTop = cBottom + 1, pEnd = Math.max(pTop + 1, pz.vH - 1);
+    const total = R1 - R0 + 1, pw = [0.38, 0.38, 0.24];
+    let cur = R0;
+    panels.forEach((pn, pi) => {
+      const w = pi === panels.length - 1 ? R1 - cur + 1 : Math.max(2, Math.round(total * pw[pi]));
+      const f = cur, t = Math.min(R1, cur + w - 1); cur = t + 1;
+      mergeSet(pTop, f, t, pn.header, { bold: true, fill: YELLOW, hAlign: "center", vAlign: "middle" });
+      const tx = pn.lines.join("\n");
+      if (pEnd > pTop + 1 || t > f) ws.mergeCells(pTop + 1, f, pEnd, t);
+      setCell(pTop + 1, f, tx, { vAlign: "top" });
+      for (let rr = pTop + 1; rr <= pEnd; rr++) for (let cc = f; cc <= t; cc++) ws.getCell(rr, cc).border = { top: rr === pTop + 1 ? thin : undefined, bottom: rr === pEnd ? thin : undefined, left: cc === f ? thin : undefined, right: cc === t ? thin : undefined };
+    });
+    // ---- 右：パート職員（いちばん下の組の配車の行）----
+    mergeSet(pz.vH, R0, R1, "パート職員", { bold: true, fill: YELLOW, hAlign: "center", vAlign: "middle" });
+    const pc = Math.min(4, Math.max(1, Math.ceil(partList.length / 3)));
+    const per2 = Math.ceil(partList.length / pc) || 1, cw2 = Math.floor(total / pc);
+    let mxp = 1;
+    for (let ci = 0; ci < pc; ci++) {
+      const f = R0 + ci * cw2, t = ci === pc - 1 ? R1 : f + cw2 - 1, tx = partList.slice(ci * per2, (ci + 1) * per2).join("\n");
+      if (t > f) ws.mergeCells(pz.vC, f, pz.vC, t);
+      setCell(pz.vC, f, tx, { vAlign: "top" }); mxp = Math.max(mxp, calcLines(toHankakuKana(tx), segChars(f, t)));
+      ws.getCell(pz.vC, f).border = { top: thin, bottom: thin, left: ci === 0 ? thin : undefined, right: ci === pc - 1 ? thin : undefined };
+    }
+    ws.getRow(pz.vC).height = Math.max(ws.getRow(pz.vC).height || 17, contentH(mxp));
+  }
 
   // ---- 欠席・備考(全幅) ----
   const absentNames = master.users.filter((u) => absent[u.id]).map((u) => u.name);
