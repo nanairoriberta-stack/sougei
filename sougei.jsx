@@ -4296,7 +4296,9 @@ function buildWorkbook(ExcelJS, master, sheet, date, opts = {}) {
   // 特記事項(利用者)は「◆見出し」ごとに1人（1件）1行、見出しのあいだは1行あける（2026-12-01 依頼者「◆欠席 ○○ 1行開けて ◆迎えなし 〇〇…」「◆ヘルプも分けて」「◆その他作って」）
   const helpSet = new Set(helpNotes || []);
   const calHelp = (calN.user || []).filter((l) => /ヘルプキャンセル/.test(l));
-  const helpLines = [...new Set([...(helpNotes || []), ...calHelp])];
+  // ◆ヘルプの見出しの下なので「ヘルプ」の字は出さない（2026-12-01 依頼者「黒田ﾍﾙﾌﾟ 8:00〜 は 黒田 8:00〜 のようにﾍﾙﾌﾟという文字を消して」）
+  const noHelpWord = (l) => String(l).replace(/[（(]ヘルプ[）)]/g, "").replace(/ヘルプ/g, " ").replace(/\s+([（(])/g, "$1").replace(/\s+/g, " ").trim();
+  const helpLines = [...new Set([...(helpNotes || []).map(noHelpWord), ...calHelp])];
   const otherAuto = [...userNotes.filter((l) => !helpSet.has(l)), ...(calN.user || []).filter((l) => !/ヘルプキャンセル/.test(l))];
   const otherLines = [...new Set([...manualNoteLines, ...otherAuto])];   // 手で書いた特記事項が先。取り込んだExcelの行と同じものは1つに
   const noteSecs = [
