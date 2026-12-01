@@ -5356,19 +5356,34 @@ function ItemModal({ master, data, weekday, initial, onSave, onDelete, onClose }
         });
         const bothDone = new Set([...meetSet].filter((x) => sendSet.has(x)));
         // 編集中と同じ種別(迎えなら迎え)にすでに入っている人は選択欄に出さない
-        const hideSet = kind === "meet" ? meetSet : kind === "send" ? sendSet : bothDone;
+        // 訓練迎・訓練送の便は通常の迎え・送りとは別枠なので、通常の便に入っている人・家族送迎の人も隠さない（2026-12-01 依頼者「訓練タブに入れている松本が月曜の訓練送りの選択欄に出てこない」＝通常の送りに入っていて「送り済み」で隠れていた）
+        const trainRun = isRun && mode === "train" && (baseKind === "meet" || baseKind === "send");
+        const hideSet = trainRun ? new Set() : kind === "meet" ? meetSet : kind === "send" ? sendSet : bothDone;
         const hideLabel = kind === "meet" ? "迎え済み" : kind === "send" ? "送り済み" : "迎え送り済み";
         // 「送迎なし」に登録された人もこの種別では選択欄に出さない(すでに乗せている場合は残す)
         const noRideMap2 = data.noRide || {};
         master.users.forEach((u2) => {
           const nr2 = noRideMap2[u2.id] || {};
           const blocked = kind === "meet" ? nr2.meet : kind === "send" ? nr2.send : (nr2.meet && nr2.send);
-          if (blocked && !userIds.includes(u2.id)) hideSet.add(u2.id);
+          if (blocked && !trainRun && !userIds.includes(u2.id)) hideSet.add(u2.id);
         });
+        // 訓練のタブに入れた人（この曜日・訓練迎／訓練送）を上にすぐ押せるように
+        const trainPick = trainRun && weekday != null ? (master.trainList || []).filter((t) => t.userId && (t.days || []).includes(weekday) && (baseKind === "meet" ? t.meetOn : t.sendOn))
+          .map((t) => ({ t, u: master.users.find((x) => x.id === t.userId) })).filter((x) => x.u) : [];
         return (
         <Field label={isHelp
           ? `ヘルプ対象の利用者 ${userIds.length}名(ヘルプ有の利用者から選択)`
           : `乗車する利用者 ${userIds.length}名${wcCount ? `(うち車いす${wcCount}名)` : ""}${hideSet.size ? `(${hideLabel}の${hideSet.size}名は非表示)` : ""}`}>
+          {trainPick.length > 0 && (
+            <div className="mb-1.5 flex flex-wrap gap-1 items-center bg-violet-50 border border-violet-200 rounded p-1.5" data-train-pick>
+              <span className="text-[11px] text-violet-800 font-bold">🏃 訓練のタブ（{DAYS[weekday]}曜・{baseKind === "meet" ? "訓練迎" : "訓練送"}）：</span>
+              {trainPick.map(({ t, u }) => {
+                const on = userIds.includes(u.id), tm = baseKind === "meet" ? t.meetTime : t.sendTime;
+                return <button key={t.id} type="button" data-train-pick-user={u.name} onClick={() => setUserIds(on ? userIds.filter((x) => x !== u.id) : [...userIds, u.id])}
+                  className={`px-2 py-0.5 rounded-full border text-xs ${on ? "bg-violet-600 border-violet-600 text-white" : "bg-white border-violet-300 text-violet-800"}`}>{on ? "✓ " : "＋ "}{u.name}{tm ? ` ${tm}` : ""}{t.place ? `（${t.place}）` : ""}</button>;
+              })}
+            </div>
+          )}
           <UserPicker master={master} selected={userIds} onChange={setUserIds} absentMap={data.userAbsent} weekday={weekday}
             deptFirst={stf ? stf.deptId : null} helpOnly={isHelp} hideIds={isHelp ? null : hideSet} />
           {!isHelp && userIds.length > 1 && (

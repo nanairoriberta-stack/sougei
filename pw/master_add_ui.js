@@ -366,6 +366,17 @@ const D = path.join(__dirname, "../gas/out");
     await P.pg.waitForTimeout(3000);
     assert.ok(!tl().some((r) => r.userId === u1.id), "消すと一覧から消える"); assert.strictEqual(await P.pg.locator(`[data-train-user="${u1.name}"]`).count(), 0, "表からも消える");
     await P.pg.click('button:text-is("送迎表(日別)")'); await P.pg.waitForTimeout(1500);
+    { // 2026-12-01 依頼者「訓練タブに入れている松本が月曜の訓練送りの選択欄に出てこない」：通常の送りに入っている人も訓練送の便では隠さない・訓練のタブの人を上に
+      const sv = api(t, "kv.get", ["v2:sheet:2026-11-02"]).data.value, mid = mv.users.find((u) => u.name === "松本").id;
+      const other = (sv.runs || []).find((r) => r.kind === "send" && !r.mode && !(r.userIds || []).includes(mid));
+      assert.ok((sv.runs || []).some((r) => r.kind === "send" && (r.userIds || []).includes(mid)), "松本は月曜の通常の送りに入っている");
+      await P.pg.click(`[data-item-id="${other.id}"]`); await P.pg.waitForTimeout(400);
+      await P.pg.locator('select:has(option[value="train_send"])').selectOption("train_send"); await P.pg.waitForTimeout(300);
+      assert.ok(await P.pg.locator('[data-train-pick-user="松本"]').count(), "訓練のタブの松本がすぐ押せる");
+      assert.ok(await P.pg.locator('.fixed button:text-is("松本")').count(), "利用者の一覧にも松本が出る（送り済みで隠さない）");
+      await P.pg.click('[data-train-pick-user="松本"]'); await P.pg.waitForTimeout(200);
+      assert.match(await P.pg.textContent('[data-train-pick-user="松本"]'), /✓/, "押すと選ばれる");
+      await P.pg.click('button:text-is("キャンセル")'); await P.pg.waitForTimeout(400); }
     console.log("訓練のタブ OK", mrow.slice(0, 30)); }
   assert.deepStrictEqual(P.errs.filter((e) => !/net::ERR_FAILED|favicon/.test(e)), [], "画面エラーなし");
   // 送迎表を開くときの手直し（中抜けの初期値）が書き込みの失敗で止まっても、「読み込み中…」のままにしないで開く（2026-11-09 依頼者「読み込みがすごい時間かかってる」）
