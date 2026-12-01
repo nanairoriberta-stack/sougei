@@ -9,7 +9,7 @@
  */
 
 var APP = {
-  VERSION: '2026.11.30d',
+  VERSION: '2026.12.01a',
   SESSION_DAYS: 3650,   // ログアウトするまで出ない（2026-11-07 依頼者。以前は120日）。使っているあいだは期限をのばす（session_）
   PIN_FAIL_LIMIT: 5,
   PIN_LOCK_MIN: 15,
@@ -146,13 +146,49 @@ function pushDaily() {
   if (!entryUrl_()) return null;
   try { ensurePushTomorrow_(); } catch (e) {}   // 前からある所でも「明日の予定」のきっかけを入れる（エディタで実行しなくてよいように）
   var today = Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy-MM-dd');
-  return pushSend_(pushDayMsg_(today, '今日', 'daily'), null, null, 'daily');
+  var r = pushSend_(pushDayMsg_(today, '今日', 'daily'), null, null, 'daily');
+  log_({ name: '自動' }, '通知', '今日の予定', '送れた端末 ' + (r && r.sent || 0) + '台' + (r && r.gone ? '・届かなくなった端末 ' + r.gone + '台を外した' : ''));   // 送ったかどうか後から分かるように（2026-11-30 依頼者「当日の通知が来ない」）
+  return r;
 }
 // 前の日の夕方の「明日の予定」（2026-11-21 依頼者「前日に明日の予定はこれですみたいな通知」。毎日18時台）
 function pushTomorrow() {
   if (!entryUrl_()) return null;
   var tm = Utilities.formatDate(new Date(Date.now() + 864e5), 'Asia/Tokyo', 'yyyy-MM-dd');
-  return pushSend_(pushDayMsg_(tm, '明日', 'tomorrow'), null, null, 'tomorrow');
+  var r = pushSend_(pushDayMsg_(tm, '明日', 'tomorrow'), null, null, 'tomorrow');
+  log_({ name: '自動' }, '通知', '明日の予定', '送れた端末 ' + (r && r.sent || 0) + '台');
+  return r;
+}
+/* 毎朝・毎夕の通知のきっかけが無ければ入れる（2026-11-30 依頼者「当日の通知が来ない」）。
+   以前は setup をエディタで実行したときだけ入り、通知を足す前から使っている所では毎朝の「今日の予定」のきっかけが無かった（毎夕の分は毎朝の通知の中で入れていたので、どちらも動かなかった）。
+   → ふだんの操作（ログインの確認・通知の設定を開く・通知の登録）のときに確かめて入れる。6時間に1回だけ見る。同じきっかけが2つあれば1つにする（通知が2回届かないように） */
+function ensurePushTriggers_(force) {
+  if (!entryUrl_()) return null;
+  var c = null; try { c = CacheService.getScriptCache(); if (!force && c.get('ptrig2')) return null; } catch (e) {}
+  var lock = LockService.getScriptLock(); if (!lock.tryLock(3000)) return null;
+  try {
+    var want = { pushDaily: 7, pushTomorrow: 18 }, made = [];
+    Object.keys(want).forEach(function (fn) {
+      var ts = ScriptApp.getProjectTriggers().filter(function (t) { return t.getHandlerFunction() === fn; });
+      for (var i = 1; i < ts.length; i++) ScriptApp.deleteTrigger(ts[i]);
+      if (!ts.length) { ScriptApp.newTrigger(fn).timeBased().atHour(want[fn]).everyDays(1).inTimezone('Asia/Tokyo').create(); made.push(fn); }
+    });
+    if (made.length) log_({ name: '自動' }, '通知', '毎朝・毎夕の通知のきっかけ', '入れました：' + made.map(function (f) { return f === 'pushDaily' ? '毎朝7時台 今日の予定' : '毎夕18時台 明日の予定'; }).join('・'));
+    try { if (c) c.put('ptrig2', '1', 21600); } catch (e) {}
+    return made;
+  } finally { lock.releaseLock(); }
+}
+// 通知の設定の「今日の予定の通知を送ってみる」：ログインしている人の端末にだけ、今の「今日の予定」を送る
+function pushTestDaily_(me) {
+  if (!entryUrl_()) return { sent: 0, devices: 0, noEntry: true };
+  try { ensurePushTriggers_(true); } catch (e) {}
+  var sh = pushSheet_(), n = sh.getLastRow(), devices = 0;
+  if (n > 1) sh.getRange(2, 1, n - 1, 1).getValues().forEach(function (r) { if (normNo_(r[0]) === normNo_(me.no)) devices++; });
+  var only = {}; only[normNo_(me.no)] = 1;
+  var today = Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy-MM-dd');
+  var r = devices ? pushSend_(pushDayMsg_(today, '今日', 'daily'), null, only) : { sent: 0 };
+  var trig = ScriptApp.getProjectTriggers().map(function (t) { return t.getHandlerFunction(); });
+  log_(me, '通知', '今日の予定を送ってみる', '登録の端末 ' + devices + '台・送れた ' + (r.sent || 0) + '台');
+  return { sent: r.sent || 0, devices: devices, daily: trig.indexOf('pushDaily') >= 0, tomorrow: trig.indexOf('pushTomorrow') >= 0 };
 }
 function ensurePushTomorrow_() {
   if (ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'pushTomorrow'; })) return;
@@ -388,7 +424,7 @@ function api(token, method, args) {
   }
 }
 var HANDLERS = {
-  'auth.me': function (me) { return publicMe_(me); },
+  'auth.me': function (me) { try { ensurePushTriggers_(); } catch (e) {} return publicMe_(me); },
   // iPhoneのSafariなどで、閉じるたびにログインが消える端末のために「ログインしたままのアドレス」を作る（2026-11-10 依頼者「毎回ログインを求められる」iPhone・Safari）。
   // 新しいログイン（10年）をもう1つ作り、その鍵をアドレスに付ける。ログアウト・暗証番号の変更・再発行で、ほかのログインと同じように使えなくなる
   'auth.deviceLink': function (me) { return deviceLink_(me); },
@@ -424,7 +460,8 @@ var HANDLERS = {
   'mfile.put': function (me, a) { return mfilePut_(me, a[0] || {}); },
   'mfile.del': function (me, a) { return mfileDel_(me, String(a[0] || '')); },
   'push.unsubscribe': function (me, a) { return pushUnsubscribe_(me, a[0]); },
-  'push.prefs': function (me) { return pushPrefs_(me.no); },
+  'push.prefs': function (me) { try { ensurePushTriggers_(); } catch (e) {} return pushPrefs_(me.no); },
+  'push.testDaily': function (me) { return pushTestDaily_(me); },
   'push.setPrefs': function (me, a) { return pushPrefsSet_(me, a[0]); },
   'log.list': function (me, a) { if (me.role !== '管理者') throw { code: 'denied', message: '管理者のみ' }; return logList_(a[0] || 200); },
   'ai.messages': function (me, a) { return aiMessages_(me, a[0]); },

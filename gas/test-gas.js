@@ -388,6 +388,16 @@ async function bootstrap() {
     }
     g.ctx.ScriptApp._triggers.length = 0; assert.ok(/明日の予定/.test(g.ctx.installPushTrigger()));
     assert.deepStrictEqual(g.ctx.ScriptApp._triggers.map((t) => t.fn + t.hour).sort(), ["pushDaily7", "pushTomorrow18"], "エディタで入れ直すと2つ");
+    { // 2026-11-30 依頼者「当日の通知が来ない」：setup を実行していない所でも、ふだんの操作できっかけが入る・2つにならない・自分に試し送り
+      g.ctx.ScriptApp._triggers.length = 0; try { g.ctx.CacheService.getScriptCache().remove("ptrig2"); } catch (e) {}
+      await a.call("auth.me");
+      assert.deepStrictEqual(g.ctx.ScriptApp._triggers.map((t) => t.fn + t.hour).sort(), ["pushDaily7", "pushTomorrow18"], "ログインの確認できっかけが入る");
+      g.ctx.ScriptApp.newTrigger("pushDaily").timeBased().atHour(7).everyDays(1).inTimezone("Asia/Tokyo").create();   // 2つになっていたら
+      calls.length = 0; const tr = await a.call("push.testDaily");
+      assert.deepStrictEqual(g.ctx.ScriptApp._triggers.map((t) => t.fn + t.hour).sort(), ["pushDaily7", "pushTomorrow18"], "同じきっかけは1つに（通知が2回届かない）");
+      assert.ok(tr.devices === 1 && tr.sent === 1 && tr.daily && tr.tomorrow, JSON.stringify(tr));
+      assert.deepStrictEqual(calls.filter((c) => c.u.endsWith("/push/send")).flatMap((c) => c.body.items.map((x) => x.endpoint)), ["https://web.push.apple.com/YAKABE1"], "試し送りは自分の端末だけ");
+      assert.ok(g.sheets.get("変更履歴").data.some((r) => String(r[4]) === "今日の予定"), "毎朝の通知を送ったことが変更履歴に残る"); }
     return d.payload.title + " / " + sent[0].body.payload.body;
   });
   await test("アイコン・題名：「設定」シートB6のGoogleドライブの画像をアイコンに、題名は「なないろ…」（2026-11-16 依頼者のアイコン）", async () => {
@@ -405,7 +415,7 @@ async function bootstrap() {
   await test("公開URL：Googleがテスト用の …/dev を返しても、「設定」シートB2の公開URLでメニューのリンク・Claude接続URLを作る", async () => {
     const { g } = await bootstrap();
     const real = g.ctx.ScriptApp; g.ctx.ScriptApp = { getService: () => ({ getUrl: () => "https://script.google.com/macros/s/HEADID/dev" }) };
-    const boot = () => /window\.__SG_BASE=("[^"]*")/.exec(g.ctx.doGet({ parameter: {} }).getContent())[1];
+    const boot = () => { try { g.ctx.CacheService.getScriptCache().remove("base1"); } catch (e) {} return /window\.__SG_BASE=("[^"]*")/.exec(g.ctx.doGet({ parameter: {} }).getContent())[1]; };   // 公開URLは10分覚える（2026-11-27）ので、設定を変えるたびに忘れさせる
     assert.strictEqual(JSON.parse(boot()), "https://script.google.com/macros/s/HEADID/dev", "設定が空ならGoogleのURLのまま");
     assert.ok(g.sheets.get("設定"), "setup で「設定」シートができる");
     assert.strictEqual(JSON.parse(JSON.stringify(g.ctx.checkServer())).base, "https://script.google.com/macros/s/HEADID/dev", "確認画面で分かる");

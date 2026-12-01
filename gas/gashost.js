@@ -148,9 +148,21 @@ function showPushMenu() {
   showOverlay(`<div class="sgh-card" data-push><h1>🔔 通知</h1>
     <p>受け取る通知を選んでください（チェックを外した通知は届きません）。</p>
     <div id="sghPushPrefs" data-push-prefs>読み込み中…</div>
+    <button class="go" style="background:#eef3f1;color:#18201d" id="sghPushTest" data-push-test>📅 今日の予定の通知を、いま自分に送ってみる</button><div class="sgh-pp-msg" id="sghPushTestMsg" data-push-test-msg></div>
     <p class="sgh-warn">iPhoneは、ホーム画面に追加した「なないろ」のアイコンから開いたときだけ通知を受け取れます（iOS 16.4 以上）。</p>
     ${WRAP ? `<button class="go" id="sghPushOn">このスマホで通知を受け取る</button><button class="go" style="background:#eef3f1;color:#18201d" id="sghPushOff">このスマホへの通知を止める</button>` : ""}<button class="go" style="background:#eef3f1;color:#18201d" id="sghClose">閉じる</button></div>`);
   document.getElementById("sghClose").onclick = hideOverlay;
+  // 毎朝の「今日の予定」が届くか試す（2026-11-30 依頼者「当日の通知が来ない」）
+  document.getElementById("sghPushTest").onclick = async () => {
+    const m = document.getElementById("sghPushTestMsg"); m.textContent = "送っています…";
+    try {
+      const r = await call("push.testDaily");
+      m.textContent = r.noEntry ? "通知の準備ができていません（「設定」シートのB7に入口のページのアドレスが要ります）。"
+        : !r.devices ? "この職員番号で通知を受け取る登録がありません。なないろのアイコンから開いて「このスマホで通知を受け取る」を押してください。"
+        : r.sent ? `${r.sent}台に送りました。届かないときは、そのスマホで「このスマホで通知を受け取る」を押し直してください。` + (r.daily ? "毎朝7時台にも届きます。" : "")
+        : `登録は${r.devices}台ありますが、送れませんでした。そのスマホで「このスマホで通知を受け取る」を押し直してください。`;
+    } catch (e) { m.textContent = "送れませんでした：" + ((e && e.message) || "通信を確認してください"); }
+  };
   const on = document.getElementById("sghPushOn"), off = document.getElementById("sghPushOff");
   if (on) on.onclick = () => { hideOverlay(); pushAsk(true); };
   if (off) off.onclick = () => { hideOverlay(); try { G.top.postMessage({ sg: "push-off" }, WRAP); } catch (e) {} };

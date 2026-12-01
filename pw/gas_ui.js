@@ -1,5 +1,17 @@
 // ブラウザでGoogle版の画面を動かす：google.script.run を Node 側の模擬サーバーにつなぐ
 const { chromium } = require("playwright");
+// 送迎表の日付選び（DatePop）で日を選ぶ。今日の月から前の月へ戻って押し、日付が変わったのを確かめる（今日の日付に左右されないように）
+async function goDay(pg, ds) {
+  const [y, m, d] = ds.split("-").map(Number), want = `${m}/${d}(`;
+  for (let t = 0; t < 3; t++) {
+    if (!(await pg.locator('[aria-label="日付を選ぶ"]').count())) await pg.click("[data-datepop]");
+    await pg.waitForSelector('[aria-label="日付を選ぶ"]');
+    for (let i = 0; i < 24 && !(await pg.locator(`[aria-label="日付を選ぶ"] [data-day="${ds}"]`).count()); i++) { await pg.click('[aria-label="日付を選ぶ"] [aria-label="前の月"]'); await pg.waitForTimeout(100); }
+    await pg.click(`[aria-label="日付を選ぶ"] [data-day="${ds}"]`); await pg.waitForTimeout(300);
+    if ((await pg.textContent("[data-datepop]")).startsWith(want)) return;
+  }
+  throw new Error("日付を選べませんでした " + ds + " / " + (await pg.textContent("[data-datepop]")));
+}
 const assert = require("assert");
 const path = require("path"), fs = require("fs");
 const { makeGas } = require("../gas/fakegas.js");
@@ -50,6 +62,9 @@ const D = path.join(__dirname, "../gas/out");
       await K.pg.uncheck('[data-pp="tomorrow"]'); await K.pg.waitForSelector("text=保存しました ✓", { timeout: 10000 });
       assert.strictEqual(api(key, "push.prefs", []).data.tomorrow, false, "サーバーに覚える");
       await K.pg.check('[data-pp="tomorrow"]'); await K.pg.waitForTimeout(1500); assert.strictEqual(api(key, "push.prefs", []).data.tomorrow, true);
+      // 今日の予定の通知を自分に試し送り（2026-11-30 依頼者「当日の通知が来ない」）：登録の無い人には登録のしかたを出す
+      await K.pg.click("[data-push-test]"); await K.pg.waitForFunction(() => !/送っています/.test(document.querySelector("[data-push-test-msg]").textContent) && document.querySelector("[data-push-test-msg]").textContent, null, { timeout: 15000 });
+      const tm = await K.pg.textContent("[data-push-test-msg]"); assert.ok(/登録がありません|準備ができていません|台に送りました/.test(tm), "試し送りの結果 " + tm);
       await K.pg.click("#sghClose"); await K.pg.waitForTimeout(200); console.log("通知の設定（種類ごと）OK"); }
     await K.pg.locator(".sgh-chip").first().click(); await K.pg.waitForTimeout(200);
     await K.pg.click('[data-a="keep"]'); await K.pg.waitForTimeout(200); await K.pg.click("#sghKeepGo"); await K.pg.waitForTimeout(1500);
@@ -193,7 +208,7 @@ const D = path.join(__dirname, "../gas/out");
     assert.ok(Math.abs(r.dx) <= 1 && r.dy >= 0 && r.dy <= 8, "日付のカレンダーの位置 " + JSON.stringify(r));
     await P.pg.click('[data-day="2026-11-03"]'); await P.pg.waitForTimeout(400);
     assert.ok((await P.pg.locator("[data-datepop]").innerText()).startsWith("11/3"), "選んだ日に移る");
-    await P.pg.click("[data-datepop]"); for (let i = 0; i < 24 && !(await P.pg.locator('[aria-label="日付を選ぶ"] [data-day="2026-11-02"]').count()); i++) await P.pg.click('[aria-label="日付を選ぶ"] [aria-label="前の月"]'); await P.pg.click('[aria-label="日付を選ぶ"] [data-day="2026-11-02"]'); await P.pg.waitForTimeout(1500);
+    await goDay(P.pg, "2026-11-02"); await P.pg.waitForTimeout(1500);
     assert.ok((await P.pg.locator("[data-datepop]").innerText()).startsWith("11/2")); console.log("日付のカレンダー: ボタンの下", JSON.stringify(r)); }
   // 訓練送り：チェックしない人は送り漏れに出る（通常の送りが別にある）、「通常の送りと同じ」にチェックした人は出ない
   { const m0 = api(t, "kv.get", ["master"]).data.value, s0 = api(t, "kv.get", ["sheet:" + date]).data.value;
@@ -331,8 +346,8 @@ const D = path.join(__dirname, "../gas/out");
     assert.ok((await P.pg.locator("[data-exp-banner]").innerText()).includes("白戸 休み（追加）"), "その日の上に帯");
     assert.strictEqual(await P.pg.locator("[data-exp-popup]").count(), 0, "開いている日のお知らせは帯だけ");
     await P.pg.locator("[data-exp-banner]").screenshot({ path: "g_exp_banner.png" });
-    await P.pg.click("[data-datepop]"); for (let i = 0; i < 24 && !(await P.pg.locator('[aria-label="日付を選ぶ"] [data-day="2026-11-02"]').count()); i++) await P.pg.click('[aria-label="日付を選ぶ"] [aria-label="前の月"]'); await P.pg.click('[aria-label="日付を選ぶ"] [data-day="2026-11-02"]'); await P.pg.waitForTimeout(1500);
-    assert.ok(await P.pg.locator("[data-exp-popup]").isVisible(), "ほかの日を見ているとお知らせ");
+    await goDay(P.pg, "2026-11-02"); await P.pg.waitForTimeout(1500);
+    assert.ok(await P.pg.locator("[data-exp-popup]").isVisible(), "ほかの日を見ているとお知らせ " + (await P.pg.textContent("[data-datepop]")));
     await P.pg.click("[data-exp-close]"); await P.pg.waitForTimeout(300); assert.strictEqual(await P.pg.locator("[data-exp-popup]").count(), 0, "閉じる");
     console.log("Excel出力後の変更:", pop.replace(/\n/g, " ")); }
   // 送迎表の右にカレンダーを出す（パソコン）。開いている間、送迎表はその分よける。幅と開いているかは端末に覚える
@@ -353,7 +368,7 @@ const D = path.join(__dirname, "../gas/out");
     await P.pg.click("[data-datepop]"); await P.pg.click('[data-day="2026-11-10"]');
     await fr.locator('[data-pg-day="2026-11-10"]').waitFor({ timeout: 10000 });
     assert.strictEqual(await P.pg.locator("[data-calside-frame]").getAttribute("src"), src, "読み直さない（アドレスはそのまま）");
-    await P.pg.click("[data-datepop]"); for (let i = 0; i < 24 && !(await P.pg.locator('[aria-label="日付を選ぶ"] [data-day="2026-11-02"]').count()); i++) await P.pg.click('[aria-label="日付を選ぶ"] [aria-label="前の月"]'); await P.pg.click('[aria-label="日付を選ぶ"] [data-day="2026-11-02"]'); await P.pg.waitForTimeout(800);
+    await goDay(P.pg, "2026-11-02"); await P.pg.waitForTimeout(800);
     console.log("右のカレンダー：送迎表の日付についていく OK");
     await P.pg.screenshot({ path: "g_calside.png" });
     { // 右下の「名字 ☰ メニュー」は右のカレンダーに重ならない（2026-11-25 依頼者「被ってて使いづらい」＝カレンダーの入力画面の保存ボタンに重なっていた）
@@ -1001,7 +1016,7 @@ const D = path.join(__dirname, "../gas/out");
     { // 職員の休みは1つの枠で囲む（2026-11-26 依頼者「職員の休みだけで枠を囲むような。3個あれば3個の外側に」）
       await A.pg.click(`.cell[data-day="${D20}"]`); await A.pg.waitForTimeout(500);
       const bx = await A.pg.evaluate(() => [...document.querySelectorAll("[data-leave-box]")].filter((b) => b.offsetParent).map((b) => ({ n: b.getAttribute("data-leave-box"), rows: [...b.querySelectorAll("[data-ev]")].map((r) => r.textContent), head: b.querySelector(".lv-head").textContent, out: [...b.closest("ul").querySelectorAll(":scope > li > [data-ev]")].map((r) => r.textContent) })));
-      assert.ok(bx.length === 1 && bx[0].n === "3" && bx[0].rows.length === 3 && bx[0].rows.every((t) => /白戸|安部/.test(t)) && /職員の休み.*3件/.test(bx[0].head), "休み3件が1つの枠に " + JSON.stringify(bx));
+      assert.ok(bx.length === 1 && bx[0].n === "4" && bx[0].rows.length === 4 && bx[0].rows.every((t) => /白戸|安部|春日 特別休暇/.test(t)) && /職員の休み.*4件/.test(bx[0].head), "休み4件（特別休暇も）が1つの枠に " + JSON.stringify(bx));
       const wk = await A.pg.evaluate(() => [...document.querySelectorAll('[data-box="work"]')].filter((b) => b.offsetParent).map((b) => [...b.querySelectorAll("[data-ev]")].map((r) => r.textContent)));
       assert.ok(wk.length === 1 && wk[0].some((t) => /八壁/.test(t)) && wk[0].some((t) => /日野/.test(t)) && !wk[0].some((t) => /白戸|安部/.test(t)), "時間変更は「職員の勤務」の枠（休みとは別） " + JSON.stringify(wk));
       assert.ok(await A.pg.evaluate(() => [...document.querySelectorAll(".ev-list [data-ev], .ds-list [data-ev]")].filter((r) => r.offsetParent).every((r) => r.closest(".lv-box"))), "どの予定もどれかの枠の中");
@@ -1262,7 +1277,8 @@ const D = path.join(__dirname, "../gas/out");
       await A.pg.check('input[name="w-lib"][value="on"]'); await A.pg.waitForTimeout(200); await save(600);
       assert.match(await A.pg.locator("#f-err").textContent(), /同じ予定がもう入っています/, "重なるときは聞く");
       await A.pg.keyboard.press("Escape"); await A.pg.waitForTimeout(300);
-      if (await A.pg.locator("[data-draft-drop]").count()) { await A.pg.click("[data-draft-drop]"); await A.pg.waitForTimeout(300); } }
+      if (await A.pg.locator("[data-draft-drop]").count()) { await A.pg.click("[data-draft-drop]"); await A.pg.waitForTimeout(300); }
+      await A.pg.click(`.cell[data-day="${date}"]`); await A.pg.waitForTimeout(300); if (await A.pg.locator("[data-day-close]").count()) { await A.pg.click("[data-day-close]"); await A.pg.waitForTimeout(300); } }   // 開いている日をもとに戻す（あとの試験はこの日に入れる）
     console.log("リベルタ利用:", lv.title); }
   // 送迎：迎えは「受診後送り」、送りは時間変更
   await add("ride"); assert.strictEqual(await A.pg.locator("#f-title").count(), 0, "その他予定以外はタイトルの欄なし"); await pick("users", "森");
@@ -1297,9 +1313,7 @@ const D = path.join(__dirname, "../gas/out");
     await save(2000);
     const hv = Object.values(api(t, "docs.query", [{ col: "days", from: "2026-01-01", to: "2027-12-31" }]).data.reduce((a, d) => Object.assign(a, d.events), {})).find((e) => e.label === "help" && e.start === "15:00" && (e.sg.staff || []).includes("八壁"));
     assert.ok(hv && hv.sg.users.includes("中村"), "ヘルプに担当職員が入る " + JSON.stringify(hv && hv.sg));
-    await add("monitor"); assert.match(await A.pg.locator("#sgArea").innerText(), /担当職員/, "モニタリングにも担当職員");
-    await A.pg.click("[data-close]"); await A.pg.waitForTimeout(300);
-    if (await A.pg.locator("[data-draft-drop]").count()) { await A.pg.click("[data-draft-drop]"); await A.pg.waitForTimeout(300); } }
+  }
   { // 2時間より長いヘルプ（2026-11-19 依頼者「2時間までしか入れられない。制限とって」）：3時間・4時間と「終わりの時刻で」
     await add("help"); await A.pg.click('[data-sgpick="users"][data-name="中村"]').catch(async () => { await A.pg.fill("#f-sgq-users", "中村"); await A.pg.waitForTimeout(300); await A.pg.click('[data-sgpick="users"][data-name="中村"]'); });
     await A.pg.fill("#f-start", "09:00");
@@ -1309,7 +1323,7 @@ const D = path.join(__dirname, "../gas/out");
     await A.pg.click("[data-hsave]"); await A.pg.waitForTimeout(400);
     assert.ok(await A.pg.locator("text=ヘルプの終わりの時刻を入れてください").count(), "終わりの時刻が空なら保存しない");
     await A.pg.fill("[data-help-end]", "12:30"); await save();
-    const ev = Object.values(api(t, "docs.query", [{ col: "days", from: date, to: date }]).data).flatMap((d) => Object.values(d.events || {})).find((e) => e.label === "help" && e.start === "09:00");
+    const ev = Object.values(api(t, "docs.query", [{ col: "days", from: "2026-01-01", to: "2027-12-31" }]).data).flatMap((d) => Object.values(d.events || {})).find((e) => e.label === "help" && e.start === "09:00" && !e.deleted);   // 入る日は開いている日（テストの流れで変わる）
     assert.ok(ev && ev.end === "12:30", "9:00〜12:30のヘルプ " + JSON.stringify(ev && [ev.start, ev.end]));
     global.__longHelp = ev.id; console.log("長いヘルプ：カレンダーに 9:00〜12:30"); }
   // 利用者休み：欠席（理由つき）
@@ -1329,7 +1343,7 @@ const D = path.join(__dirname, "../gas/out");
   await add("other"); assert.strictEqual(await A.pg.locator("#f-title").count(), 1, "その他予定はタイトルあり"); await A.pg.fill("#f-title", "会議"); await A.pg.fill("#f-start", "13:00"); await A.pg.fill("#f-end", "14:00"); await A.pg.fill("#f-place", "2階"); await pick("staff", "日野");
   await A.pg.locator(".sheet").screenshot({ path: "g_other.png" }); await save(2500);
   // モニタリング：利用者・時間・場所・対応者
-  await add("monitor"); await pick("users", "森"); await pick("staff", "日野"); await A.pg.fill("#f-start", "13:30"); await A.pg.fill("#f-end", "14:30"); await A.pg.fill("#f-place", "自宅");
+  await add("monitor"); assert.match(await A.pg.locator("#sgArea").innerText(), /担当職員/, "モニタリングにも担当職員（2026-11-30）"); await pick("users", "森"); await pick("staff", "日野"); await A.pg.fill("#f-start", "13:30"); await A.pg.fill("#f-end", "14:30"); await A.pg.fill("#f-place", "自宅");
   await A.pg.locator(".sheet").screenshot({ path: "g_monitor.png" }); await save(2500);
   const s2 = api(t, "kv.get", ["sheet:" + date]).data.value; const S = (n) => m.staff.find((x) => x.name === n).id, U = (n) => m.users.find((x) => x.name === n).id;
   assert.strictEqual(s2.noRide[U("森")].meet, "受診後送り"); assert.strictEqual(s2.userTime[U("森")].send, "15:30");
