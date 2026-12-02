@@ -1892,6 +1892,7 @@ function importAppExport(aoa, master) {
         if (hn === "ヘルプ") { sec = "skip"; manual = false; continue; }   // ヘルプは表のコマから出る（取り込みでは読まない）
         if (hn === "その他") { sec = null; manual = true; continue; }       // 手で書いた特記事項など
         if (sec === "skip") continue;
+        if (/^【[^】]*】(\(続き\))?$/.test(ln3)) continue;   // 部署の枠の見出し（【嫁島】。2026-12-02〜）
         // ◆その他のうち「〜 15:00〜」「10:00〜12:00」で終わる行は表のコマ・カレンダーから出た行（取り込むと二重になる）ので読まない
         if (manual) { if (!/\d{1,2}:\d{2}〜(\d{1,2}:\d{2})?$/.test(ln3) && !manualLines.includes(ln3)) manualLines.push(ln3); continue; }
         if (!manual && sec === "absent") {
@@ -4301,27 +4302,41 @@ function buildWorkbook(ExcelJS, master, sheet, date, opts = {}) {
   const helpLines = [...new Set([...(helpNotes || []).map(noHelpWord), ...calHelp])];
   const otherAuto = [...userNotes.filter((l) => !helpSet.has(l)), ...(calN.user || []).filter((l) => !/ヘルプキャンセル/.test(l))];
   const otherLines = [...new Set([...manualNoteLines, ...otherAuto])];   // 手で書いた特記事項が先。取り込んだExcelの行と同じものは1つに
+  // 2026-12-02 依頼者「特記事項のヘルプ以外の部分を部署ごとにさらに枠をつくって。◆迎えなし 嫁島 中村（家族送り） 津田 馬場。この外に囲いを図で入れるなどして直感的にわかりやすく」
+  // → 見出しのまとまり（◆欠席・◆迎えなし…）ごとに太い線の枠、その中を部署ごとの小さい枠（部署の色の薄い背景・【嫁島】）。◆ヘルプ・◆その他は部署に分けない
+  const uOf = (name) => master.users.find((u) => u.name === name);
+  const itemsOf = (lines) => lines.map((t) => { const nm = String(t).replace(/\(.*$/, ""); const u = uOf(nm); return { t, d: u ? u.deptId : "" }; });
   const noteSecs = [
-    ["欠席", absentNoteLines], ["迎えなし", noMeetLines], ["送りなし", noSendLines], ["利用時間変更", timeChangeLines],
-    ["リベルタ泊あり(臨時)", libOnLines], ["リベルタ泊なし", libOffLines], ["ヘルプ", helpLines], ["その他", otherLines],
+    ["欠席", absentNoteLines, true], ["迎えなし", noMeetLines, true], ["送りなし", noSendLines, true], ["利用時間変更", timeChangeLines, true],
+    ["リベルタ泊あり(臨時)", libOnLines, true], ["リベルタ泊なし", libOffLines, true], ["ヘルプ", helpLines, false], ["その他", otherLines, false],
   ].filter(([, ls]) => ls.length);
-  // 列に分けるとき、見出しのまとまりごとに分ける（長いまとまりは「◆…(続き)」で次の列へ）
-  const noteChunks = (nc, split) => {
-    const total = noteSecs.reduce((a, [, ls]) => a + ls.length + 2, 0), target = Math.max(3, Math.ceil(total / nc));
-    const cols2 = [[]]; let cur = 0;
-    const push = (ln) => cols2[cols2.length - 1].push(ln);
-    noteSecs.forEach(([h, ls]) => {
-      let rest = ls.slice(), first = true;
-      while (rest.length) {
-        if (cur > 0 && cols2.length < nc && cur + rest.length + 2 > target) { cols2.push([]); cur = 0; }
-        if (cur > 0) { push(""); cur++; }
-        const room = cols2.length < nc && rest.length + cur + 1 > (split ? target : Math.ceil(target * 1.3)) ? Math.max(1, target - cur - 1) : rest.length;   // まとまりはなるべく分けない（長すぎるときだけ「(続き)」）
-        const take = rest.splice(0, room);
-        push(`◆${h}${first ? "" : "(続き)"}`); take.forEach(push); cur += take.length + 1; first = false;
-      }
+  // 枠（box）＝{sec, si（まとまりの番号）, head（まとまりの最初）, dept, lines}
+  const boxesOf = (split) => {   // split＝部署の枠に分けるまとまりの番号の集まり
+    const out = [];
+    noteSecs.forEach(([h, ls, grp], si) => {
+      if (grp && split.has(si)) {
+        const groups = {}; itemsOf(ls).forEach((x) => { (groups[x.d] = groups[x.d] || []).push(x.t); });
+        Object.keys(groups).sort((a, b) => (a ? deptRankOf(master, a) : 999) - (b ? deptRankOf(master, b) : 999))
+          .forEach((d, gi) => out.push({ sec: h, si, head: gi === 0, dept: d, lines: groups[d] }));
+      } else if (grp) {   // 部署の枠が入りきらないときは、1つの枠の中に【嫁島】【津田】…と書く
+        const groups = {}; itemsOf(ls).forEach((x) => { (groups[x.d] = groups[x.d] || []).push(x.t); });
+        const ks = Object.keys(groups).sort((a, b) => (a ? deptRankOf(master, a) : 999) - (b ? deptRankOf(master, b) : 999));
+        out.push({ sec: h, si, head: true, dept: null, lines: ks.flatMap((d, i) => [...(i ? [""] : []), `【${deptName(d) || "その他"}】`, ...groups[d]]) });
+      } else out.push({ sec: h, si, head: true, dept: null, lines: ls.slice() });
     });
-    return cols2.map((c) => c.join("\n"));
+    return out;
   };
+  // 1つの枠を、1列 T 行までの列（piece）に分ける（長い枠は「(続き)」）
+  const piecesOf = (boxes, T) => boxes.flatMap((b) => {
+    const n = Math.max(1, Math.ceil(b.lines.length / T)), out = [];
+    for (let k = 0; k < n; k++) {
+      const ls = b.lines.slice(k * T, (k + 1) * T);
+      const top = b.head && k === 0 ? `◆${b.sec}` : k > 0 && b.dept == null ? `◆${b.sec}(続き)` : "";
+      const dl = b.dept != null ? [`【${deptName(b.dept) || "その他"}】${k > 0 ? "(続き)" : ""}`] : [];
+      out.push({ si: b.si, dept: b.dept, text: [top, ...dl, ...ls].join("\n") });
+    }
+    return out;
+  });
   const noteLines2 = noteSecs.flatMap(([h, ls], i) => [...(i ? [""] : []), `◆${h}`, ...ls]);
 
   // 列の分け方：左半分（部署2つずつ）・右半分（特記事項など）
@@ -4413,29 +4428,55 @@ function buildWorkbook(ExcelJS, master, sheet, date, opts = {}) {
   if (hasRight) {
     // ---- 右：特記事項(利用者)の中身（送迎〜はじめの部署の利用者の行を縦にまとめる。多いときは列を分ける）----
     const cTop = noteTop, totalN = R1 - R0 + 1;
-    const maxColN = Math.max(1, Math.floor(totalN / 3));   // 横に広げて列を増やし、縦を間延びさせない（2026-12-01 依頼者「特記事項の欄を横に広げて行を増やすことで、縦が間延びせず、利用者欄の空白が無駄にならない」）
-    const colsOf = (nc, split) => { const cw = Math.floor(totalN / nc), ch = noteChunks(nc, split); return ch.map((tx, ci) => { const cf = R0 + ci * cw, ct = ci === ch.length - 1 && ch.length === nc ? R1 : cf + cw - 1; return [cf, ct, tx]; }); };
-    const needOf = (cs) => cs.reduce((m, [cf, ct, tx]) => Math.max(m, calcLines(toHankakuKana(tx), segChars(cf, ct)) * LINE_H + 3, cellNeedH(toHankakuKana(tx), colWsum(cf, ct), 11, false, true)), 0);
+    const needOf = (cs) => cs.reduce((m, p) => Math.max(m, calcLines(toHankakuKana(p.text), segChars(p.cf, p.ct)) * LINE_H + 3, cellNeedH(toHankakuKana(p.text), colWsum(p.cf, p.ct), 11, false, true)), 0);
     const accTo = (b) => { let a = 0; for (let rr = cTop; rr <= b; rr++) a += ws.getRow(rr).height || 17; return a; };
-    // 特記事項(利用者)は左の行に合わせて、入るところまで下へ（はじめの部署の利用者 → 職員 → 配車 …）。その下を連絡事項などに使う（余白を作らない）
+    const dispLen = (s) => [...String(s)].reduce((a, ch) => a + (/[｡-ﾟ\x20-\x7E]/.test(ch) ? 0.6 : 1), 0);
+    // 列の幅を文字の長さに合わせて分ける（1つの枠は2列以上）。入らなければ null
+    const placeOf = (pcs) => {
+      if (!pcs.length || pcs.length > totalN) return null;   // 1つの枠は1列から（名前だけの短い枠は細くてよい）
+      const w = pcs.map((p) => Math.max(4, ...p.text.split("\n").map(dispLen))), sw = w.reduce((a, b) => a + b, 0);
+      const cols2 = w.map((x) => Math.max(1, Math.floor(totalN * x / sw)));
+      let rest = totalN - cols2.reduce((a, b) => a + b, 0);
+      while (rest > 0) { let mi = 0; cols2.forEach((c, i) => { if (w[i] / c > w[mi] / cols2[mi]) mi = i; }); cols2[mi]++; rest--; }
+      while (rest < 0) { let mi = -1; cols2.forEach((c, i) => { if (c > 1 && (mi < 0 || w[i] / c < w[mi] / cols2[mi])) mi = i; }); if (mi < 0) return null; cols2[mi]--; rest++; }
+      let c0 = R0; return pcs.map((p, i) => { const o = { ...p, cf: c0, ct: c0 + cols2[i] - 1 }; c0 += cols2[i]; return o; });
+    };
+    // 候補：部署の枠に分ける／分けない × 1列の行数。左の行に合わせて入るところまで下へ（はじめの部署の利用者 → 職員 → 配車 …）、その下を連絡事項などに使う（余白を作らない）
+    const layouts = [];
+    // 部署の枠に分けるまとまり：全部 → 部署の多いまとまりから1つずつやめる → 分けない（入りきらないときだけ、そのまとまりは1つの枠に【嫁島】…と書く）
+    const grpIdx = noteSecs.map(([, ls, g], i) => [i, g ? new Set(itemsOf(ls).map((x) => x.d)).size : 0]).filter(([, n]) => n > 0);
+    const splits = [new Set(grpIdx.map(([i]) => i))];
+    grpIdx.slice().sort((a, b) => b[1] - a[1] || b[0] - a[0]).forEach(([i]) => { const nx = new Set(splits[splits.length - 1]); nx.delete(i); splits.push(nx); });
+    splits.forEach((split, drop) => {
+      const bx = boxesOf(split), maxL = Math.max(1, ...bx.map((b) => b.lines.length));
+      const Ts = []; for (let T = maxL; ; T = T > 12 ? Math.ceil(T * 0.75) : T - 1) { Ts.push(T); if (T <= Math.min(3, maxL)) break; }
+      for (const T of Ts) { const pl = placeOf(piecesOf(bx, T)); if (pl) layouts.push({ drop, T, pl, need: needOf(pl) }); }
+    });
     const cands = []; rowsOf.forEach((o) => [o.uC, o.sC, o.vC].forEach((x) => { if (x + 2 <= pz.vH - 1) cands.push(x); }));
     if (!cands.length) cands.push(p1.uC);
-    let cBottom = cands[cands.length - 1], ncolN = maxColN, splitN = true;
-    // いちばん上の段（はじめの部署の利用者の行）までに入るよう、まず列を増やす（まとまりを分けずに→分けて）。入らないときだけ下の行へ
-    found: for (const cb of cands) for (const sp of [false, true]) for (let nc = 1; nc <= maxColN; nc++) if (needOf(colsOf(nc, sp)) <= Math.min(accTo(cb), XL_MAX_ROW_H * (cb - cTop + 1))) { cBottom = cb; ncolN = nc; splitN = sp; break found; }
-    if (cBottom === p1.uC) {   // 左の行がもともと高い（利用者の名前が多い）ときは、列を少なめにしても入る分だけ（読みやすさ優先）
-    }
-    const acc = accTo(cBottom);
-    const chunksN = colsOf(ncolN, splitN), needN = needOf(chunksN);
+    let cBottom = cands[cands.length - 1], chosen = null;
+    // 入る置き方のうち「下へのびる段の数＋部署の枠に分けなかったまとまりの数×1.5」がいちばん小さいもの（部署の枠を優先・縦にのびすぎない）
+    let best = null;
+    cands.forEach((cb, ci) => layouts.forEach((L) => { if (L.need > Math.min(accTo(cb), XL_MAX_ROW_H * (cb - cTop + 1))) return;
+      const cost = ci + L.drop * 1.5 + L.pl.length * 0.01; if (!best || cost < best.cost) best = { cost, cb, L }; }));
+    if (best) { cBottom = best.cb; chosen = best.L; }
+    if (!chosen && layouts.length) chosen = layouts.reduce((a, b) => (b.need < a.need ? b : a));
+    const pieces = chosen ? chosen.pl : [];
+    const acc = accTo(cBottom), needN = chosen ? chosen.need : 0;
     if (acc < needN) {   // 足りない分は下の行から、1行409まで（あふれた分は上の行へ）
       let rest = needN - acc;
       for (let rr = cBottom; rr >= cTop && rest > 0.01; rr--) { const rw = ws.getRow(rr), cur = rw.height || 17, add = Math.min(rest, XL_MAX_ROW_H - cur); if (add > 0) { rw.height = cur + add; rest -= add; } }
     }
-    const lastCt = chunksN.length ? chunksN[chunksN.length - 1][1] : R0 - 1;
-    chunksN.forEach(([cf, ct, tx]) => { if (cBottom > cTop || ct > cf) ws.mergeCells(cTop, cf, cBottom, ct); setCell(cTop, cf, tx, { vAlign: "top" }); });
-    if (lastCt < R1) { if (cBottom > cTop || R1 > lastCt + 1) ws.mergeCells(cTop, lastCt + 1, cBottom, R1); setCell(cTop, lastCt + 1, "", {}); }
-    if (!chunksN.length) { if (cBottom > cTop || R1 > R0) ws.mergeCells(cTop, R0, cBottom, R1); setCell(cTop, R0, "", {}); }
-    for (let rr = cTop; rr <= cBottom; rr++) for (let cc = R0; cc <= R1; cc++) ws.getCell(rr, cc).border = { top: rr === cTop ? thin : undefined, bottom: rr === cBottom ? thin : undefined, left: cc === R0 ? thin : undefined, right: cc === R1 ? thin : undefined };
+    const medium = { style: "medium", color: { argb: "FF57534E" } };
+    pieces.forEach((p, i) => {
+      if (cBottom > cTop || p.ct > p.cf) ws.mergeCells(cTop, p.cf, cBottom, p.ct);
+      setCell(cTop, p.cf, p.text, { vAlign: "top", ...(p.dept ? { fill: argbOf(p.dept) } : {}) });
+      const firstOfSec = i === 0 || pieces[i - 1].si !== p.si, lastOfSec = i === pieces.length - 1 || pieces[i + 1].si !== p.si;
+      // 結合したセルの罫線は親のセルに4辺まとめて入れる（ほかのセルに入れると親が上書きされる）。まとまりの外は太い線・部署のあいだは細い線
+      ws.getCell(cTop, p.cf).border = { top: medium, bottom: medium, left: firstOfSec ? medium : thin, right: lastOfSec ? medium : thin };
+    });
+    if (!pieces.length) { if (cBottom > cTop || R1 > R0) ws.mergeCells(cTop, R0, cBottom, R1); setCell(cTop, R0, "", {});
+      for (let rr = cTop; rr <= cBottom; rr++) for (let cc = R0; cc <= R1; cc++) ws.getCell(rr, cc).border = { top: rr === cTop ? thin : undefined, bottom: rr === cBottom ? thin : undefined, left: cc === R0 ? thin : undefined, right: cc === R1 ? thin : undefined }; }
 
     // ---- 右：連絡事項｜特記事項(職員)｜訓練（はじめの部署の職員の行から、パート職員の上まで）----
     const panels = [{ header: "連絡事項", lines: contactLines }, { header: "特記事項(職員)", lines: [...(offs.length ? ["休み：" + offs.map((s) => s.name).join("・")] : []), ...String(sheet.notesStaff || "").split("\n").filter(Boolean), ...staffNotes, ...calStaffLines] }, { header: "訓練", lines: trainingLines }];

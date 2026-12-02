@@ -190,12 +190,25 @@ const ExcelJS = require("./pw/node_modules/exceljs");
       console.log("Excel：迎えなし・送りなしを分ける OK"); }
     { // 2026-12-01 依頼者「下の配置をざっくりこういった位置配置に…余白をなるべく作らない」「◆欠席 ○○ 1行開けて ◆迎えなし…」「◆ヘルプも分けて」「◆その他作って」「嫁島・津田を上段、かわつ・あいのてを下段にして左にあつめて」
       const us5 = m.users.filter((u) => (u.days || []).includes(1)), [b1, b2, b3] = us5;
-      const sh5 = Object.assign({}, sheet, { userAbsent: { [b1.id]: true, [b2.id]: true }, noRide: { [b3.id]: { meet: "家族送り" } }, notes: "南小は1人で帰る" });
+      const dOf = (u) => (dm3.departments.find((d) => d.id === (dm3.users.find((x) => x.id === u.id) || u).deptId) || {}).name;
+      const b4 = us5.find((u) => u.id !== b1.id && u.id !== b2.id && dOf(u) && dOf(u) !== dOf(b3));   // ほかの部署の人（部署ごとの枠を確かめる）
+      const sh5 = Object.assign({}, sheet, { userAbsent: { [b1.id]: true, [b2.id]: true }, noRide: { [b3.id]: { meet: "家族送り" }, [b4.id]: { meet: "家族送り" } }, notes: "南小は1人で帰る" });
       const wb5 = E.buildWorkbook(ExcelJS, dm3, sh5, date); const b5 = new ExcelJS.Workbook(); await b5.xlsx.load(await wb5.xlsx.writeBuffer());
       const ws5 = b5.getWorksheet("送迎表"), aoa5 = [], cells = [];
       ws5.eachRow({ includeEmpty: true }, (row, rn) => { const a = []; row.eachCell({ includeEmpty: true }, (c, cn) => { const v = c.value; a[cn - 1] = v; if (c.isMerged && c.master && c.master.address !== c.address) return; if (v != null && String(v)) cells.push({ r: rn, c: cn, v: String(v) }); }); aoa5[rn - 1] = a; });
       const nt = cells.filter((x) => x.v.includes("◆")).sort((x, y) => x.c - y.c).map((x) => x.v).join("\n");
-      assert.ok(nt.startsWith(`◆欠席\n${b1.name}\n${b2.name}\n\n◆迎えなし\n${b3.name}(家族送り)`), "◆欠席は1人1行・1行あけて◆迎えなし " + JSON.stringify(nt.slice(0, 80)));
+      // 2026-12-02 依頼者「特記事項のヘルプ以外の部分を部署ごとにさらに枠を…この外に囲いを」：まとまりごとに太い線の枠、その中に部署ごとの枠（【嫁島】・部署の色）
+      const noteH0 = cells.find((x) => x.v === "特記事項(利用者)"), nr = noteH0.r + 1;
+      const row5 = []; ws5.getRow(nr).eachCell((c, cn) => { if (cn < noteH0.c || (c.isMerged && c.master && c.master.address !== c.address)) return; row5.push({ c: cn, v: String(c.value || ""), fill: c.fill && c.fill.fgColor && c.fill.fgColor.argb, b: c.border || {} }); });
+      const ab = row5.find((x) => x.v.startsWith("◆欠席\n"));
+      assert.ok(ab && ab.v.split("\n").includes(b1.name) && ab.v.split("\n")[1] === `【${dOf(b1)}】`, "◆欠席の下に【部署】と1人1行 " + JSON.stringify(ab && ab.v));
+      const m1 = row5.find((x) => x.v.startsWith(`◆迎えなし\n【${dOf(b3)}】`) || x.v.startsWith(`◆迎えなし\n【${dOf(b4)}】`));
+      const mi = row5.indexOf(m1), m2 = row5[mi + 1];
+      assert.ok(m1 && m2 && !m2.v.includes("◆") && /^\n?【/.test(m2.v.replace(/^\n/, "\n")), "◆迎えなしの中に部署ごとの枠が2つ " + JSON.stringify([m1 && m1.v, m2 && m2.v]));
+      assert.ok([m1.v, m2.v].join("\n").includes(`${b3.name}(家族送り)`) && [m1.v, m2.v].join("\n").includes(`${b4.name}(家族送り)`), "どちらの人も入る");
+      assert.ok(m1.fill && m2.fill && m1.fill !== m2.fill, "部署ごとに色の違う枠 " + [m1.fill, m2.fill]);
+      const st = (x) => x && x.style;
+      assert.ok(st(m1.b.left) === "medium" && st(m1.b.top) === "medium" && st(m1.b.bottom) === "medium" && st(m1.b.right) === "thin" && st(m2.b.left) === "thin" && st(m2.b.right) === "medium", "まとまりの外は太い線・部署のあいだは細い線 " + JSON.stringify([m1.b, m2.b]));
       assert.ok(/◆ﾍﾙﾌﾟ\n黒田 8:00〜/.test(nt), "◆ヘルプに分ける・「ﾍﾙﾌﾟ」の字は出さない（2026-12-01 依頼者「黒田 8:00〜のように」） " + JSON.stringify(nt.slice(nt.indexOf("◆ﾍﾙﾌﾟ"), nt.indexOf("◆ﾍﾙﾌﾟ") + 60)));
       assert.ok(!/(^|\n)[^\n◆]*ﾍﾙﾌﾟ \d/.test(nt.slice(nt.indexOf("◆ﾍﾙﾌﾟ"))), "ヘルプの行に「ﾍﾙﾌﾟ」の字が残らない");
       assert.ok(/◆その他\n南小は1人で帰る/.test(nt), "◆その他に手で書いた特記事項");
@@ -626,7 +639,7 @@ const ExcelJS = require("./pw/node_modules/exceljs");
   const us = m.users.filter((u) => (u.days || []).includes(wd));
   const withTab = us.find((u) => ((u.timeByDay || {})[wd] || {}).send || u.sendTime), noTab = us.find((u) => !(((u.timeByDay || {})[wd] || {}).send || u.sendTime));
   const tabSend = ((withTab.timeByDay || {})[wd] || {}).send || withTab.sendTime;
-  const notesOf = (sheet) => { const ws = E14.buildWorkbook(ExcelJS, m, Object.assign(E14.emptySheet(), sheet), D).getWorksheet("送迎表"); let t = ""; ws.eachRow((r) => r.eachCell((c) => { const v = String(c.value || ""); if (v.includes("◆")) t += v; })); return t; };
+  const notesOf = (sheet) => { const ws = E14.buildWorkbook(ExcelJS, m, Object.assign(E14.emptySheet(), sheet), D).getWorksheet("送迎表"); let t = ""; ws.eachRow((r) => r.eachCell((c) => { const v = String(c.value || ""); if (v.includes("◆") || v.includes("【")) t += v; })); return t; };
   // 週間パターンから入った「いつもの時刻」（利用者タブと同じ）は出さない
   let t = notesOf({ userTime: { [withTab.id]: { send: tabSend.replace(/^(\d):/, "0$1:") } } });
   assert.ok(!t.includes(withTab.name + "(送"), "いつもの時刻は利用時間変更に出さない " + t);
