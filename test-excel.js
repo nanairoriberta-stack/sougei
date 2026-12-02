@@ -197,18 +197,17 @@ const ExcelJS = require("./pw/node_modules/exceljs");
       const ws5 = b5.getWorksheet("送迎表"), aoa5 = [], cells = [];
       ws5.eachRow({ includeEmpty: true }, (row, rn) => { const a = []; row.eachCell({ includeEmpty: true }, (c, cn) => { const v = c.value; a[cn - 1] = v; if (c.isMerged && c.master && c.master.address !== c.address) return; if (v != null && String(v)) cells.push({ r: rn, c: cn, v: String(v) }); }); aoa5[rn - 1] = a; });
       const nt = cells.filter((x) => x.v.includes("◆")).sort((x, y) => x.c - y.c).map((x) => x.v).join("\n");
-      // 2026-12-02 依頼者「特記事項のヘルプ以外の部分を部署ごとにさらに枠を…この外に囲いを」：まとまりごとに太い線の枠、その中に部署ごとの枠（【嫁島】・部署の色）
+      // 2026-12-02（その2）依頼者「枠を分けずに、1行ずつスペースを空けて見やすく」：◆のまとまりの中に「嫁島」→その部署の人→1行あけて「津田」…（部署ごとの枠・色・太い線はなし）
+      const ls = nt.split("\n");
+      const ai = ls.indexOf("◆欠席");
+      assert.ok(ai >= 0 && ls[ai + 1] === dOf(b1) && ls.includes(b1.name), "◆欠席の下に部署の名前と1人1行 " + JSON.stringify(ls.slice(ai, ai + 6)));
+      const mi = ls.indexOf("◆迎えなし"), mEnd = ls.findIndex((l, k) => k > mi && l.startsWith("◆")), mz = ls.slice(mi, mEnd < 0 ? undefined : mEnd);
+      const d3 = mz.indexOf(dOf(b3)), d4 = mz.indexOf(dOf(b4)), [da, db] = d3 < d4 ? [d3, d4] : [d4, d3];
+      assert.ok(da === 1 && db > da && mz[db - 1] === "" && !mz.some((l) => /^【/.test(l)), "◆迎えなしの中に部署の名前が2つ・あいだに1行あける・【】は付けない " + JSON.stringify(mz));
+      assert.ok(mz.includes(`${b3.name}(家族送り)`) && mz.includes(`${b4.name}(家族送り)`), "どちらの人も入る");
       const noteH0 = cells.find((x) => x.v === "特記事項(利用者)"), nr = noteH0.r + 1;
-      const row5 = []; ws5.getRow(nr).eachCell((c, cn) => { if (cn < noteH0.c || (c.isMerged && c.master && c.master.address !== c.address)) return; row5.push({ c: cn, v: String(c.value || ""), fill: c.fill && c.fill.fgColor && c.fill.fgColor.argb, b: c.border || {} }); });
-      const ab = row5.find((x) => x.v.startsWith("◆欠席\n"));
-      assert.ok(ab && ab.v.split("\n").includes(b1.name) && ab.v.split("\n")[1] === `【${dOf(b1)}】`, "◆欠席の下に【部署】と1人1行 " + JSON.stringify(ab && ab.v));
-      const m1 = row5.find((x) => x.v.startsWith(`◆迎えなし\n【${dOf(b3)}】`) || x.v.startsWith(`◆迎えなし\n【${dOf(b4)}】`));
-      const mi = row5.indexOf(m1), m2 = row5[mi + 1];
-      assert.ok(m1 && m2 && !m2.v.includes("◆") && /^\n?【/.test(m2.v.replace(/^\n/, "\n")), "◆迎えなしの中に部署ごとの枠が2つ " + JSON.stringify([m1 && m1.v, m2 && m2.v]));
-      assert.ok([m1.v, m2.v].join("\n").includes(`${b3.name}(家族送り)`) && [m1.v, m2.v].join("\n").includes(`${b4.name}(家族送り)`), "どちらの人も入る");
-      assert.ok(m1.fill && m2.fill && m1.fill !== m2.fill, "部署ごとに色の違う枠 " + [m1.fill, m2.fill]);
-      const st = (x) => x && x.style;
-      assert.ok(st(m1.b.left) === "medium" && st(m1.b.top) === "medium" && st(m1.b.bottom) === "medium" && st(m1.b.right) === "thin" && st(m2.b.left) === "thin" && st(m2.b.right) === "medium", "まとまりの外は太い線・部署のあいだは細い線 " + JSON.stringify([m1.b, m2.b]));
+      const nrow = []; ws5.getRow(nr).eachCell((c, cn) => { if (cn < noteH0.c || (c.isMerged && c.master && c.master.address !== c.address)) return; nrow.push({ v: String(c.value || ""), fill: c.fill && c.fill.fgColor && c.fill.fgColor.argb, b: c.border || {} }); });
+      assert.ok(nrow.every((x) => !x.fill && !["left", "right", "top", "bottom"].some((k) => x.b[k] && x.b[k].style === "medium")), "部署の色・太い枠は付けない " + JSON.stringify(nrow.map((x) => [x.fill, x.b])));
       assert.ok(/◆ﾍﾙﾌﾟ\n黒田 8:00〜/.test(nt), "◆ヘルプに分ける・「ﾍﾙﾌﾟ」の字は出さない（2026-12-01 依頼者「黒田 8:00〜のように」） " + JSON.stringify(nt.slice(nt.indexOf("◆ﾍﾙﾌﾟ"), nt.indexOf("◆ﾍﾙﾌﾟ") + 60)));
       assert.ok(!/(^|\n)[^\n◆]*ﾍﾙﾌﾟ \d/.test(nt.slice(nt.indexOf("◆ﾍﾙﾌﾟ"))), "ヘルプの行に「ﾍﾙﾌﾟ」の字が残らない");
       assert.ok(/◆その他\n南小は1人で帰る/.test(nt), "◆その他に手で書いた特記事項");

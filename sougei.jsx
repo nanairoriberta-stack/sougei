@@ -1773,6 +1773,7 @@ function importAppExport(aoa, master) {
   }
   const sByName = {}; master.staff.forEach((s) => { sByName[s.name] = s.id; });
   const uByName = {};
+  const deptNames = new Set((master.departments || []).map((d) => d.name));
   master.users.forEach((u) => {
     uByName[u.name] = u.id;
     // 訓練の表記(◯◯迎(訓送)・◯◯送(訓練)・◯◯(訓迎)など)や自宅表記付きでも同じ人として照合する
@@ -1892,7 +1893,7 @@ function importAppExport(aoa, master) {
         if (hn === "ヘルプ") { sec = "skip"; manual = false; continue; }   // ヘルプは表のコマから出る（取り込みでは読まない）
         if (hn === "その他") { sec = null; manual = true; continue; }       // 手で書いた特記事項など
         if (sec === "skip") continue;
-        if (/^【[^】]*】(\(続き\))?$/.test(ln3)) continue;   // 部署の枠の見出し（【嫁島】。2026-12-02〜）
+        if (/^【[^】]*】(\(続き\))?$/.test(ln3) || deptNames.has(ln3) || ln3 === "その他") continue;   // 部署の見出し（「嫁島」。2026-12-02〜）
         // ◆その他のうち「〜 15:00〜」「10:00〜12:00」で終わる行は表のコマ・カレンダーから出た行（取り込むと二重になる）ので読まない
         if (manual) { if (!/\d{1,2}:\d{2}〜(\d{1,2}:\d{2})?$/.test(ln3) && !manualLines.includes(ln3)) manualLines.push(ln3); continue; }
         if (!manual && sec === "absent") {
@@ -4321,7 +4322,7 @@ function buildWorkbook(ExcelJS, master, sheet, date, opts = {}) {
       } else if (grp) {   // 部署の枠が入りきらないときは、1つの枠の中に【嫁島】【津田】…と書く
         const groups = {}; itemsOf(ls).forEach((x) => { (groups[x.d] = groups[x.d] || []).push(x.t); });
         const ks = Object.keys(groups).sort((a, b) => (a ? deptRankOf(master, a) : 999) - (b ? deptRankOf(master, b) : 999));
-        out.push({ sec: h, si, head: true, dept: null, lines: ks.flatMap((d, i) => [...(i ? [""] : []), `【${deptName(d) || "その他"}】`, ...groups[d]]) });
+        out.push({ sec: h, si, head: true, dept: null, lines: ks.flatMap((d, i) => [...(i ? [""] : []), deptName(d) || "その他", ...groups[d]]) });
       } else out.push({ sec: h, si, head: true, dept: null, lines: ls.slice() });
     });
     return out;
@@ -4445,8 +4446,8 @@ function buildWorkbook(ExcelJS, master, sheet, date, opts = {}) {
     const layouts = [];
     // 部署の枠に分けるまとまり：全部 → 部署の多いまとまりから1つずつやめる → 分けない（入りきらないときだけ、そのまとまりは1つの枠に【嫁島】…と書く）
     const grpIdx = noteSecs.map(([, ls, g], i) => [i, g ? new Set(itemsOf(ls).map((x) => x.d)).size : 0]).filter(([, n]) => n > 0);
-    const splits = [new Set(grpIdx.map(([i]) => i))];
-    grpIdx.slice().sort((a, b) => b[1] - a[1] || b[0] - a[0]).forEach(([i]) => { const nx = new Set(splits[splits.length - 1]); nx.delete(i); splits.push(nx); });
+    // 2026-12-02（その2）依頼者「微妙だな。枠を分けずに、1行ずつスペースを空けて見やすくする感じに」→ 部署ごとの枠はやめ、1つのまとまりの中に「嫁島」「津田」と書いて1行あける
+    void grpIdx; const splits = [new Set()];
     splits.forEach((split, drop) => {
       const bx = boxesOf(split), maxL = Math.max(1, ...bx.map((b) => b.lines.length));
       const Ts = []; for (let T = maxL; ; T = T > 12 ? Math.ceil(T * 0.75) : T - 1) { Ts.push(T); if (T <= Math.min(3, maxL)) break; }
@@ -4467,13 +4468,11 @@ function buildWorkbook(ExcelJS, master, sheet, date, opts = {}) {
       let rest = needN - acc;
       for (let rr = cBottom; rr >= cTop && rest > 0.01; rr--) { const rw = ws.getRow(rr), cur = rw.height || 17, add = Math.min(rest, XL_MAX_ROW_H - cur); if (add > 0) { rw.height = cur + add; rest -= add; } }
     }
-    const medium = { style: "medium", color: { argb: "FF57534E" } };
     pieces.forEach((p, i) => {
       if (cBottom > cTop || p.ct > p.cf) ws.mergeCells(cTop, p.cf, cBottom, p.ct);
-      setCell(cTop, p.cf, p.text, { vAlign: "top", ...(p.dept ? { fill: argbOf(p.dept) } : {}) });
-      const firstOfSec = i === 0 || pieces[i - 1].si !== p.si, lastOfSec = i === pieces.length - 1 || pieces[i + 1].si !== p.si;
-      // 結合したセルの罫線は親のセルに4辺まとめて入れる（ほかのセルに入れると親が上書きされる）。まとまりの外は太い線・部署のあいだは細い線
-      ws.getCell(cTop, p.cf).border = { top: medium, bottom: medium, left: firstOfSec ? medium : thin, right: lastOfSec ? medium : thin };
+      setCell(cTop, p.cf, p.text, { vAlign: "top" });
+      // 外まわりだけ線（中は分けない）。結合したセルの罫線は親のセルに4辺まとめて入れる（ほかのセルに入れると親が上書きされる）
+      ws.getCell(cTop, p.cf).border = { top: thin, bottom: thin, left: i === 0 ? thin : undefined, right: i === pieces.length - 1 ? thin : undefined };
     });
     if (!pieces.length) { if (cBottom > cTop || R1 > R0) ws.mergeCells(cTop, R0, cBottom, R1); setCell(cTop, R0, "", {});
       for (let rr = cTop; rr <= cBottom; rr++) for (let cc = R0; cc <= R1; cc++) ws.getCell(rr, cc).border = { top: rr === cTop ? thin : undefined, bottom: rr === cBottom ? thin : undefined, left: cc === R0 ? thin : undefined, right: cc === R1 ? thin : undefined }; }
