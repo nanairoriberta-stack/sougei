@@ -99,7 +99,9 @@ const D = path.join(__dirname, "../gas/out");
     await A.pg.click("#addBtn"); await A.pg.waitForTimeout(400);
     await pickLabel(A.pg, "ride"); await A.pg.waitForTimeout(300);
     const mo = await A.pg.$$eval('input[name="w-meet"]', (o) => o.map((x) => x.parentElement.innerText));
+    await pickLabel(A.pg, "rsend"); await A.pg.waitForTimeout(300);   // 送りは「送り変更」（2026-12-03）
     const so = await A.pg.$$eval('input[name="w-send"]', (o) => o.map((x) => x.parentElement.innerText));
+    await pickLabel(A.pg, "ride"); await A.pg.waitForTimeout(300);
     assert.deepStrictEqual(mo, ["いつもどおり", "時間・場所変更", "家族送り", "母送り", "その他"], "迎えの選択肢 " + JSON.stringify(mo));
     assert.deepStrictEqual(so, ["いつもどおり", "時間・場所変更", "家族迎え", "ショートへ", "その他"], "送りの選択肢 " + JSON.stringify(so));
     const u1 = api(t, "kv.get", ["v2:master"]).data.value.users[0].name;

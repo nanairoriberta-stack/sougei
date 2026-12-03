@@ -3,9 +3,9 @@
 const APP_VERSION="2026.11.16c";   // 予備（ログインするとサーバーの版 SGHost.me.version を出す。2026-11-16〜 版を上げるのは Code.gs だけ＝依頼者の差し替えを少なく）
 const appVer=()=>{try{return(window.SGHost&&SGHost.me&&SGHost.me.version)||APP_VERSION}catch{return APP_VERSION}};
 const C=window.TCCore;
-const LABELS=[{k:"leave",n:"職員休み"},{k:"late",n:"遅刻"},{k:"early",n:"早退"},{k:"shift",n:"職員時間変更"},{k:"hwork",n:"休日出勤"},{k:"sother",n:"職員その他"},{k:"help",n:"ヘルプ"},{k:"hcancel",n:"ヘルプキャンセル"},{k:"user",n:"利用者休み"},{k:"ride",n:"送迎変更"},{k:"extra",n:"利用日外利用"},{k:"monitor",n:"モニタリング"},{k:"shien",n:"支援会議"},{k:"nintei",n:"認定調査"},{k:"liberta",n:"リベルタ利用"},{k:"ikiiki",n:"いきいき"},{k:"uother",n:"利用者その他"},{k:"other",n:"その他予定"},{k:"mevent",n:"ﾏﾝｼｮﾝイベント"}];   // ﾏﾝｼｮﾝイベント＝マンションのタブだけ（2026-11-17）
+const LABELS=[{k:"leave",n:"職員休み"},{k:"late",n:"遅刻"},{k:"early",n:"早退"},{k:"shift",n:"職員時間変更"},{k:"hwork",n:"休日出勤"},{k:"sother",n:"職員その他"},{k:"help",n:"ヘルプ"},{k:"hcancel",n:"ヘルプキャンセル"},{k:"user",n:"利用者休み"},{k:"ride",n:"迎え変更"},{k:"rsend",n:"送り変更"},{k:"extra",n:"利用日外利用"},{k:"monitor",n:"モニタリング"},{k:"shien",n:"支援会議"},{k:"nintei",n:"認定調査"},{k:"liberta",n:"リベルタ利用"},{k:"ikiiki",n:"いきいき"},{k:"uother",n:"利用者その他"},{k:"other",n:"その他予定"},{k:"mevent",n:"ﾏﾝｼｮﾝイベント"}];   // ﾏﾝｼｮﾝイベント＝マンションのタブだけ（2026-11-17）
 /* ラベルは2段（2026-11-05 依頼者）：1段目 職員／利用者／その他予定、2段目はその中のラベル（その他予定は2段目なし）。ヘルプは利用者を選んで入れるので利用者の中 */
-const GRP=[{k:"staff",n:"職員",ls:[["leave","休み"],["late","遅刻"],["early","早退"],["shift","時間変更"],["hwork","休日出勤"],["sother","その他"]]},{k:"user",n:"利用者",ls:[["help","ヘルプ"],["hcancel","ヘルプキャンセル"],["user","休み"],["ride","送迎変更"],["extra","利用日外利用"],["monitor","モニタリング"],["shien","支援会議"],["nintei","認定調査"],["liberta","リベルタ利用"],["ikiiki","いきいき"],["uother","その他"]]},{k:"other",n:"その他予定",ls:[["other","その他予定"]]}];
+const GRP=[{k:"staff",n:"職員",ls:[["leave","休み"],["late","遅刻"],["early","早退"],["shift","時間変更"],["hwork","休日出勤"],["sother","その他"]]},{k:"user",n:"利用者",ls:[["help","ヘルプ"],["hcancel","ヘルプキャンセル"],["user","休み"],["ride","迎え変更"],["rsend","送り変更"],["extra","利用日外利用"],["monitor","モニタリング"],["shien","支援会議"],["nintei","認定調査"],["liberta","リベルタ利用"],["ikiiki","いきいき"],["uother","その他"]]},{k:"other",n:"その他予定",ls:[["other","その他予定"]]}];
 const grpOf=k=>(GRP.find(g=>g.ls.some(l=>l[0]===k))||GRP[2]);
 const NAME_FIRST=k=>k==="sother"||k==="uother";   // 職員・利用者の「その他」は名前を上に、タイトル・時間・場所はその下（2026-11-07 依頼者）
 /* 一覧・月のマスに出す題名：職員・利用者の「その他」は「名前 内容」（以前に入れた「PM検診」も「横田 PM検診」と出す。2026-11-07 依頼者） */
@@ -152,7 +152,7 @@ function renderGrid(vis){
 /* 予定を種類ごとの枠でまとめて囲む（2026-11-26 依頼者「カレンダーの項目をもう少し直感的に分かりやすく。職員の休みだけで枠を囲むような。3個あれば3個の外側に囲むように」
    →「ヘルプやその他の項目もある程度判断して枠つくって」）。枠はその種類の1つ目の予定の場所に。日の欄（パソコン）・日の一覧（スマホ）・リスト。色は代表のラベルの色 */
 const BOXES=[{k:"leave",n:"職員の休み",ic:"🏖",ls:["leave"]},{k:"work",n:"職員の勤務",ic:"🕘",ls:["late","early","shift","hwork"]},{k:"help",n:"ヘルプ",ic:"🆘",ls:["help","hcancel"]},
-  {k:"uoff",n:"利用者の休み",ic:"🏠",ls:["user"]},{k:"ride",n:"送迎",ic:"🚐",ls:["ride","extra"]},{k:"meet",n:"面談・会議",ic:"📝",ls:["monitor","shien","nintei"]},
+  {k:"uoff",n:"利用者の休み",ic:"🏠",ls:["user"]},{k:"ride",n:"送迎",ic:"🚐",ls:["ride","rsend","extra"]},{k:"meet",n:"面談・会議",ic:"📝",ls:["monitor","shien","nintei"]},
   {k:"lib",n:"リベルタ",ic:"🏢",ls:["liberta"]},{k:"stay",n:"いきいき（泊まり）",ic:"🛏",ls:["ikiiki"]},{k:"misc",n:"その他",ic:"📌",ls:["sother","uother","other","mevent"]}];
 const BOX_COL={leave:"#e11d48",work:"var(--l-shift)",help:"var(--l-help)",uoff:"var(--l-user)",ride:"var(--l-ride)",meet:"var(--l-monitor)",lib:"var(--l-liberta)",stay:"var(--l-ikiiki)",misc:"var(--l-other)"};
 const boxOf=l=>BOXES.find(b=>b.ls.includes(l))||BOXES[BOXES.length-1];
@@ -562,8 +562,8 @@ const famOf=(w,k)=>{const u=(SGN.users||[]).find(x=>x.name===(w.users||[])[0]);r
 /* その利用者のその日のいつもの迎え・送りの時刻（names.list の tm・tb）。「時間・場所変更」の時刻に薄い灰色で入れる（2026-11-12 依頼者） */
 const defTimeOf=(k,w,d)=>{const nm=(w.users||[])[0];if(!nm||!d)return"";const src=bizOf(d)==="houkago"?(SGN.kids||[]):(SGN.users||[]);const u=src.find(x=>x.name===nm);if(!u)return"";
   const wd=parse(d.date).getDay(),i=k==="meet"?0:1,b=(u.tb||{})[wd];const v=(b&&b[i])||(u.tm||[])[i]||"";const m=/^(\d{1,2}):(\d{2})$/.exec(v);return m?`${m[1].padStart(2,"0")}:${m[2]}`:""};
-const goOpt=(L,k,w)=>L==="ride"&&(famOf(w,k)||w[k+"M"]==="go")?[["go",k==="meet"?"こちらから迎える":"こちらから送る"]]:[];
-const goHint=(L,k,w)=>{if(L!=="ride")return"";const f=famOf(w,k);if(w[k+"M"]==="go")return`<p class="by sghint" data-go-hint="${k}">いつもは「${esc(f||"家族")}」の人です。この日だけ${k==="meet"?"迎え":"送り"}に行きます（送迎表の${k==="meet"?"迎え":"送り"}の未割当に出ます。担当は送迎表で決めます）。</p>`;
+const goOpt=(L,k,w)=>(L==="ride"||L==="rsend")&&(famOf(w,k)||w[k+"M"]==="go")?[["go",k==="meet"?"こちらから迎える":"こちらから送る"]]:[];
+const goHint=(L,k,w)=>{if(L!=="ride"&&L!=="rsend")return"";const f=famOf(w,k);if(w[k+"M"]==="go")return`<p class="by sghint" data-go-hint="${k}">いつもは「${esc(f||"家族")}」の人です。この日だけ${k==="meet"?"迎え":"送り"}に行きます（送迎表の${k==="meet"?"迎え":"送り"}の未割当に出ます。担当は送迎表で決めます）。</p>`;
   return f?`<p class="by sghint" data-go-hint="${k}">いつもは「${esc(f)}」です。こちらから${k==="meet"?"迎えに行く":"送る"}日は「${k==="meet"?"こちらから迎える":"こちらから送る"}」を選んでください。</p>`:""};
 const nrOpts=(k,cur)=>{const l=nrList(k).slice(),c=nrReason(k,cur);if(c&&!l.includes(c))l.push(c);return l.map(t=>["r:"+t,t])};
 const nrList=k=>{const d=k==="meet"?["家族送り","受診後送り"]:["家族迎え"];const l=SGN.noRide&&Array.isArray(SGN.noRide[k])?SGN.noRide[k]:d;return l.length?l:d};
@@ -611,13 +611,16 @@ function helpDurOf(sg,d){
   const m=minOf(d.end)-minOf(d.start);
   return m>0&&HELP_DURS.includes(String(m))?{hdur:String(m),hend:""}:{hdur:"end",hend:d.end};
 }
+// 迎え変更・送り変更（2026-12-03 依頼者「送迎変更を迎え変更と送り変更に」）：迎え変更は迎えだけ、送り変更は送りだけを見る（以前の両方入った予定は rideBoth で両方）
+const rideW=(label,w)=>label==="ride"&&!w.rideBoth?Object.assign({},w,{sendM:"same",send:"",splace:""}):label==="rsend"?Object.assign({},w,{meetM:"same",meet:"",mplace:""}):w;
 /* 入力欄の状態 → 送迎表に反映する内容 */
 function sgOf(label,w,d){
+  w=rideW(label,w);
   const dfl=k=>d?defTimeOf(k,w,d):"",tval=k=>{const m=w[k+"M"],v=w[k]||"";if(m==="go")return v;if(m!=="time")return"";return v&&v!==dfl(k)?v:""};
   const base={staff:[...w.staff],users:[...w.users],meet:"",send:"",noMeet:"",noSend:"",half:"",reason:"",note:"",dept:"",wstart:"",wend:"",meetPlace:"",sendPlace:""};
   if(label==="leave")return Object.assign(base,{type:"staff_off",users:[],half:w.leave==="am"||w.leave==="pm"?w.leave:"",reason:LEAVE_T[w.leave]||""},w.toku?{toku:true,note:String(w.tokuK||"").trim().slice(0,40)}:{});   // 特別休暇（忌引・育休など。2026-11-30 依頼者）
   if(label==="user")return Object.assign(base,{type:"user_absent",staff:[],reason:w.reason});
-  if(label==="ride"||label==="extra")return Object.assign(base,{type:label==="extra"?"user_extra":"user_time",staff:[],meet:tval("meet"),send:tval("send"),...(label==="ride"&&w.meetM==="go"?{goMeet:true}:{}),...(label==="ride"&&w.sendM==="go"?{goSend:true}:{}),noMeet:nrWithT(w.meetM==="other"?String(w.nrmo||"").trim():nrReason("meet",w.meetM),w.nrmt),noSend:nrWithT(w.sendM==="other"?String(w.nrso||"").trim():nrReason("send",w.sendM),w.nrst),
+  if(label==="ride"||label==="rsend"||label==="extra")return Object.assign(base,{type:label==="extra"?"user_extra":"user_time",staff:[],meet:tval("meet"),send:tval("send"),...(label!=="extra"&&w.meetM==="go"?{goMeet:true}:{}),...(label!=="extra"&&w.sendM==="go"?{goSend:true}:{}),noMeet:nrWithT(w.meetM==="other"?String(w.nrmo||"").trim():nrReason("meet",w.meetM),w.nrmt),noSend:nrWithT(w.sendM==="other"?String(w.nrso||"").trim():nrReason("send",w.sendM),w.nrst),
     meetPlace:w.meetM==="time"||w.meetM==="go"?w.mplace.trim():"",sendPlace:w.sendM==="time"||w.sendM==="go"?w.splace.trim():""});   // 迎えなし・送りなしのときは行き先なし
   if(label==="help")return Object.assign(base,{type:"help",note:w.dest.trim()});   // 担当職員は選べる（2026-11-30 依頼者）。空なら送迎表の保留欄に入り、担当者が割り当てる
   // 遅刻：時刻未定（用事が済み次第出勤。2026-11-16 依頼者「病院受診後終わり次第出社で正確な時間がわからない」）＝tbd・用事は note・見込みの時刻があれば wstart
@@ -642,7 +645,7 @@ function fixTimes(d){
   if(d.label==="leave")d.allDay=!LEAVE_T[w.leave];
   else if(d.label==="hcancel"||d.label==="liberta")d.allDay=true;
   else if(d.label==="ikiiki"){if(d.allDay||!d.start){d.start="17:00";d.end="09:00"}d.allDay=false}   // いきいき：入る日時〜帰る日時（2026-11-27）
-  else if(d.label==="user"||d.label==="ride"||d.label==="extra"||d.label==="shift"||LE_LABELS.includes(d.label))d.allDay=true;
+  else if(d.label==="user"||d.label==="ride"||d.label==="rsend"||d.label==="extra"||d.label==="shift"||LE_LABELS.includes(d.label))d.allDay=true;
   else if(d.label==="help"){d.allDay=false;d.endDate=d.date;if(d.start)d.end=w.hdur==="end"?(w.hend||""):addMin(d.start,Number(w.hdur)||60)}   // ヘルプは開始時刻と時間（30分・1時間など）か、終わりの時刻
   else if(d.label==="hwork"||PLAN_LABELS.includes(d.label))d.allDay=false;
   if(d.label==="leave"&&w.leave!=="day")d.endDate=d.date;
@@ -684,17 +687,18 @@ function drawSg(){
     +`<div class="sgsub"><span class="lbl2">ヘルプの時間</span>${radios("w-hdur",String(w.hdur||60),[["30","30分"],["60","1時間"],["90","1時間半"],["120","2時間"],["180","3時間"],["240","4時間"],["end","終わりの時刻で"]])}${String(w.hdur)==="end"?`<span class="awt"><span>〜</span><input class="input" type="time" id="w-hend" value="${esc(w.hend||"")}" step="300" aria-label="ヘルプの終わりの時刻" data-help-end ${ro?"readonly":""}></span>`:""}</div>`
     +who("staff","担当職員（決まっていなければ空けておく）","職員の名前で検索")
     +hint((w.staff||[]).length?"開始時刻に、送迎表の担当職員の欄へ【ヘルプ】として入ります（選んだ時間の長さ）。":"開始時刻に、送迎表の「保留」欄へ【ヘルプ】として入ります（選んだ時間の長さ）。担当職員が決まっていれば上で選んでください。決まっていなければ送迎表で割り当てます。");
-  else if(L==="ride"||L==="extra")h=who("users","利用者","利用者の名前で検索")
+  else if(L==="ride"||L==="rsend"||L==="extra")h=who("users","利用者","利用者の名前で検索")
     // 「時間・場所変更」（2026-11-12 依頼者「時間変更を時間場所変更に。時間にはその利用者のその日のいつもの時刻を薄い灰色で」）：時刻の欄と迎え先・送り先の欄はこれを選んだときだけ
-    +tmR("w-meet",w.meetM,"w-meett",w.meet,"迎え",[["same",L==="extra"?"いつもの時刻":"いつもどおり"],["time","時間・場所変更"],...goOpt(L,"meet",w),...nrOpts("meet",w.meetM),["other","その他"]],defTimeOf("meet",w,d))+nrO("w-nrmo",w.meetM,w.nrmo,"meet")+goHint(L,"meet",w)
+    // 迎え変更は迎えだけ・送り変更は送りだけ（2026-12-03。以前の両方入った予定 rideBoth は両方）
+    +(L==="rsend"?"":tmR("w-meet",w.meetM,"w-meett",w.meet,"迎え",[["same",L==="extra"?"いつもの時刻":"いつもどおり"],["time","時間・場所変更"],...goOpt(L,"meet",w),...nrOpts("meet",w.meetM),["other","その他"]],defTimeOf("meet",w,d))+nrO("w-nrmo",w.meetM,w.nrmo,"meet")+goHint(L,"meet",w)
     +nrT("w-nrmt",w.meetM,w.nrmt,"meet")
-    +(w.meetM==="time"||w.meetM==="go"?place("w-mplace",w.mplace,"迎え先の変更（いつもと違うときだけ）","例：実家・ﾘﾍﾞ"):"")
-    +tmR("w-send",w.sendM,"w-sendt",w.send,"送り",[["same",L==="extra"?"いつもの時刻":"いつもどおり"],["time","時間・場所変更"],...goOpt(L,"send",w),...nrOpts("send",w.sendM),["other","その他"]],defTimeOf("send",w,d))+nrO("w-nrso",w.sendM,w.nrso,"send")+goHint(L,"send",w)
+    +(w.meetM==="time"||w.meetM==="go"?place("w-mplace",w.mplace,"迎え先の変更（いつもと違うときだけ）","例：実家・ﾘﾍﾞ"):""))
+    +(L==="ride"&&!w.rideBoth?"":tmR("w-send",w.sendM,"w-sendt",w.send,"送り",[["same",L==="extra"?"いつもの時刻":"いつもどおり"],["time","時間・場所変更"],...goOpt(L,"send",w),...nrOpts("send",w.sendM),["other","その他"]],defTimeOf("send",w,d))+nrO("w-nrso",w.sendM,w.nrso,"send")+goHint(L,"send",w)
     +nrT("w-nrst",w.sendM,w.nrst,"send")
-    +(w.sendM==="time"||w.sendM==="go"?place("w-splace",w.splace,"送り先の変更（いつもと違うときだけ）","例：実家・病院"):"")
+    +(w.sendM==="time"||w.sendM==="go"?place("w-splace",w.splace,"送り先の変更（いつもと違うときだけ）","例：実家・病院"):""))
     +`<datalist id="w-place-list">${SGN.places.map(v=>`<option value="${esc(v)}"></option>`).join("")}</datalist>`
     +(L==="extra"?hint("利用日でない日に来る人です。送迎表のその日に「今日だけ利用」として入り、迎え・送りが「未割当」に出るので、送迎表で便を決めてください。何日か続くときは終了日を変えてください。"):"")
-    +(L==="extra"?"":hint("変えるところだけ入れてください。家族送り・受診後送り・家族迎えは、送迎表で「迎えなし・送りなし」として理由つきで入ります。迎え先・送り先は、その日その人が乗る便に「その日だけの行き先」として入ります（まだ便に入っていなければ、入れたときに入ります）。何日も続くときは終了日を変えてください。"));
+    +(L==="extra"?"":hint((L==="ride"&&!w.rideBoth?"迎えの変更です（送りの変更は「送り変更」で入れます。保存のあとに続けて入れられます）。":L==="rsend"?"送りの変更です（迎えの変更は「迎え変更」で入れます）。":"")+"変えるところだけ入れてください。家族送り・受診後送り・家族迎えは、送迎表で「迎えなし・送りなし」として理由つきで入ります。迎え先・送り先は、その日その人が乗る便に「その日だけの行き先」として入ります（まだ便に入っていなければ、入れたときに入ります）。何日も続くときは終了日を変えてください。"));
   else if(L==="late"||L==="early"){const si=staffInfo((w.staff||[])[0],d.date,bizOf(d)),us=si.t?(L==="late"?si.t[0]:si.t[1]):"";
     h=(staffSelf(d)?self:who("staff","職員","職員の名前で検索"))
     +(L==="late"?`<div class="sgsub" data-lt-mode><span class="lbl2">出勤の時刻</span>${radios("w-ltm",w.ltm||"time",[["time","時刻が決まっている"],["tbd","時刻未定（用事が済み次第出勤）"]])}</div>`:"")
@@ -837,7 +841,7 @@ function autoTitle(label,sg,d){
 function checkSg(d,sg){
   if(!canLabel(d.label))return"このラベルは送迎表の担当者だけが入力できます。";
   if(!sg)return"";
-  const w=d.w;
+  const w=rideW(d.label,d.w);
   if((sg.type==="staff_off"||sg.type==="hwork"||sg.type==="shift")&&!sg.staff.length)return"職員を選んでください。";
   if(sg.type==="staff_plan"&&PLAN_LABELS.includes(d.label)){
     if(!sg.users.length)return"利用者を選んでください。";}   // 対応者は空でもよい（決まっていなければ送迎表の保留の欄へ。2026-11-05 依頼者）
@@ -860,11 +864,11 @@ function checkSg(d,sg){
     if(w.awM==="time"&&minOf(w.ato)<=minOf(w.afrom))return"中抜けの終わりは始まりより後にしてください。";
     if((w.wsM==="time"&&!w.wstart)||(w.weM==="time"&&!w.wend))return"変更後の時刻を入れてください。";}
   if(sg.type==="user_time"){
-    if(w.meetM==="same"&&w.sendM==="same"&&!sg.meetPlace&&!sg.sendPlace)return"迎え・送り（時間・迎え先・送り先）のどれを変えるか選んでください。";
+    if(w.meetM==="same"&&w.sendM==="same"&&!sg.meetPlace&&!sg.sendPlace)return d.label==="rsend"?"送り（時間・送り先・家族迎えなど）をどう変えるか選んでください。":d.label==="ride"&&!d.w.rideBoth?"迎え（時間・迎え先・家族送りなど）をどう変えるか選んでください。":"迎え・送り（時間・迎え先・送り先）のどれを変えるか選んでください。";
     if((w.meetM==="time"&&!w.meet)||(w.sendM==="time"&&!w.send))return"変更後の時刻を入れてください。";
     if((w.meetM==="time"&&!sg.meet&&!sg.meetPlace)||(w.sendM==="time"&&!sg.send&&!sg.sendPlace))return"「時間・場所変更」では、いつもと違う時刻か、迎え先・送り先を入れてください（今はいつもと同じです）。";
     if((w.meetM==="go"&&!w.meet)||(w.sendM==="go"&&!w.send))return"迎え・送りに行く時刻を入れてください。";}
-  if(sg.type==="user_time"||sg.type==="user_extra"){const w=d.w;
+  if(sg.type==="user_time"||sg.type==="user_extra"){const w=rideW(d.label,d.w);
     if((w.meetM==="other"&&!String(w.nrmo||"").trim())||(w.sendM==="other"&&!String(w.nrso||"").trim()))return"「その他」を選んだときは、迎えなし・送りなしの理由を入れてください。";}
   return"";
 }
@@ -888,8 +892,11 @@ function openEditor(ev,day,draft){
   // 新しい予定は「ヘルプ」から（ヘルプを入れられない一般職員は「職員休み」から）
   const d=draft?draft.form:ev?ikOpen({...ev,members:[...ev.members]}):{title:"",date:day||S.sel,endDate:day||S.sel,allDay:false,start:"10:00",end:"11:00",label:(meInfo().canSougei||meInfo().admin)?"help":"leave",place:"",memo:"",members:S.me?[S.me]:[],sg:null,biz:newBiz()};
   if(!ev&&!draft&&d.biz==="mansion")d.label="mevent";   // マンションのタブの新しい予定は「ﾏﾝｼｮﾝイベント」
-  if(d.sg&&LABEL_OF_SG[d.sg.type]&&!(d.sg.type==="staff_plan"&&(PLAN_LABELS.includes(d.label)||d.label==="sother"))&&!(d.sg.type==="shift"&&LE_LABELS.includes(d.label)))d.label=LABEL_OF_SG[d.sg.type];
+  if(d.sg&&LABEL_OF_SG[d.sg.type]&&!(d.sg.type==="staff_plan"&&(PLAN_LABELS.includes(d.label)||d.label==="sother"))&&!(d.sg.type==="shift"&&LE_LABELS.includes(d.label))&&!(d.sg.type==="user_time"&&d.label==="rsend"))d.label=LABEL_OF_SG[d.sg.type];
   if(!d.w)d.w=workOf(d);
+  // 送迎の変更（user_time）：迎えを変えていれば「迎え変更」、送りだけなら「送り変更」。以前の両方入った予定は迎え変更の画面で両方を出す（rideBoth）
+  if(!draft&&d.sg&&d.sg.type==="user_time"){const s=d.sg,hm=!!(s.meet||s.noMeet||s.meetPlace||s.goMeet),hs=!!(s.send||s.noSend||s.sendPlace||s.goSend);
+    d.label=hm?"ride":hs?"rsend":(ev&&ev.label==="rsend"?"rsend":"ride");d.w.rideBoth=hm&&hs;}
   if(!ev&&!draft){fixTimes(d);try{window.SGHost&&window.SGHost.pollOnce&&window.SGHost.pollOnce()}catch{}}   // 新しい予定を入れる前に、ほかの人の分を読み直す   // 最初に選ばれているラベルに合わせて終日・時刻をそろえる
   // 見るだけになる理由（入力できないときに画面に出す）：まだ準備中・権限がない・送迎表の担当者だけのラベル
   const roWhy=!(db&&core)?"loading":!S.canWrite?"perm":(bizOf(d)==="mansion"&&!mansionOk())?"mansion":(!!ev&&!canLabel(d.label))?"label":"";
@@ -1006,10 +1013,26 @@ function save(){
     if(mm.length&&ed.bizWarned!==sig){ed.bizWarned=sig;return showErr(`この予定は「${BIZN[bizOf(ev)]}」の予定ですが、${mm.join("・")}さんは${BIZN[otherBiz(bizOf(ev))]}の人です。このまま入れるときは、もう一度「保存」を押してください（上の「事業」で変えられます）。`)}}
   if(!ed.base){const dup=dupOf(ev);if(dup&&ed.dupWarned!==dup.id){ed.dupWarned=dup.id;return showErr(`同じ予定がもう入っています（${dup.date.slice(5).replace("-","/")}「${dup.title}」）。それでも入れるときは、もう一度「保存」を押してください。`)}}
   const r=core.save(ev,ed.base);
+  const askSend=!ed.base&&d.label==="ride"&&!d.w.rideBoth&&(d.w.users||[]).length?{users:[...d.w.users],date:ev.date,endDate:ev.endDate,biz:ev.biz}:null;
   closeEditor();S.sel=ev.date;
   const dd=parse(ev.date);if(dd.getMonth()!==S.cursor.getMonth()||dd.getFullYear()!==S.cursor.getFullYear()){S.cursor=new Date(dd.getFullYear(),dd.getMonth(),1);subscribe()}
   toast(r.persisted?"保存しました（送信が終わるまで右上に件数が出ます）":"保存しました。送信が終わるまでこの画面を閉じないでください");
   render();
+  if(askSend)showAskSend(askSend);
+}
+// 迎え変更を入れたあと「送りも変更しますか？」（2026-12-03 依頼者）。はい＝同じ利用者・日付で「送り変更」の画面を開く
+let ASK=null;
+function showAskSend(a){ASK=a;
+  $("sheetRoot").innerHTML=`<div class="overlay" id="askOv"><div class="sheet ask-sheet" role="dialog" aria-modal="true" aria-labelledby="ask-t" data-ask-send-box style="max-width:360px;margin:auto;padding:20px 18px;height:auto">
+  <h2 id="ask-t" style="margin:0 0 8px;font-size:18px">送りも変更しますか？</h2>
+  <p class="by" style="margin:0 0 16px">${esc(a.users.join("・"))}さんの迎え変更を保存しました。</p>
+  <div style="display:flex;gap:10px;justify-content:flex-end"><button type="button" class="ghost" data-ask-send="no">いいえ</button><button type="button" class="primary" data-ask-send="yes">はい</button></div></div></div>`;
+  setTimeout(()=>{const b=document.querySelector('[data-ask-send="yes"]');b&&b.focus()},30);
+}
+function answerAskSend(yes){const a=ASK;ASK=null;$("sheetRoot").innerHTML="";
+  if(!yes||!a)return;
+  openEditor(null,a.date);if(!ed||ed.ro)return;
+  const d=ed.d;d.label="rsend";d.date=a.date;d.endDate=a.endDate||a.date;d.biz=a.biz||d.biz;d.w.users=[...a.users];d.w.rideBoth=false;fixTimes(d);drawSheet();
 }
 
 /* ---------- 同期状況の画面（競合・失敗の解決） ---------- */
@@ -1112,6 +1135,8 @@ document.addEventListener("click",async e=>{
     if(v){mfView(v.dataset.mfView);return}if(sv){mfSave(sv.dataset.mfSave);return}if(dl){mfDel(dl.dataset.mfDel);return}
     if((t.id==="mfOv"&&PDOWN===t)||t.closest("[data-mf-close]")){$("mfRoot").innerHTML="";return}
     if(t.closest("#mfOv"))return}
+  {const as=t.closest("[data-ask-send]");if(as){answerAskSend(as.dataset.askSend==="yes");return}
+    if(t.id==="askOv"&&PDOWN===t){answerAskSend(false);return}if(t.closest("#askOv"))return}
   if((t.id==="dayOv"&&PDOWN===t)||t.closest("[data-day-close]")){S.dayOpen=false;render();return}
   /* 日の一覧の前の日・次の日（2026-11-17 依頼者「日付を開いたところに前の日、次の日のボタン」）。月をまたいだらその月を読む */
   {const st=t.closest("[data-day-step]");if(st){stepDay(Number(st.dataset.dayStep)||0);return}}
@@ -1172,6 +1197,7 @@ document.addEventListener("click",async e=>{
 });
 document.addEventListener("keydown",e=>{
   if(e.key==="Enter"&&(e.target.id==="f-sgq-staff"||e.target.id==="f-sgq-users")){e.preventDefault();const b=$("sghits-"+e.target.id.slice(6))?.querySelector("[data-sgpick]");if(b)b.click();return}
+  if(e.key==="Escape"&&$("askOv")){answerAskSend(false);return}
   if(e.key==="Escape"&&$("ov")){if(ed){if(!ed.ro&&(ed.dirty||!!dT))draftFlush();closeEditor(true)}else $("sheetRoot").innerHTML="";return}
   if(e.key==="Escape"&&S.dayOpen){S.dayOpen=false;render();return}
   if(e.key==="Escape"&&SR.open){closeSearch();return}

@@ -142,7 +142,7 @@ const D = path.join(__dirname, "../gas/out");
   const dis = await pg.$$eval('input[name="f-label"]', (o) => o.filter((x) => x.disabled).map((x) => x.value));
   assert.deepStrictEqual(dis, [], "押せないラベルはない");
   assert.strictEqual(await pg.evaluate(() => document.querySelector('input[name="f-label"]:checked').value), "leave", "一般職員の新しい予定は職員休みから");
-  for (const k of ["help", "ride", "user", "extra"]) {
+  for (const k of ["help", "ride", "rsend", "user", "extra"]) {
     await pickLabel(pg, k); await pg.waitForTimeout(250);
     assert.ok(await pg.locator("#f-sgq-users").isVisible(), k + "：利用者を選ぶ欄が出る");
   }
@@ -829,10 +829,10 @@ const D = path.join(__dirname, "../gas/out");
   const pick = async (kind, name) => { await A.pg.fill("#f-sgq-" + kind, name); await A.pg.click(`[data-sgpick="${kind}"][data-name="${name}"]`); };
   await A.pg.click("#addBtn"); await A.pg.waitForTimeout(300);
   assert.deepStrictEqual(await A.pg.$$eval('input[name="f-grp"]', (o) => o.map((x) => x.value)), ["staff", "user", "other"], "ラベルの1段目の並び");
-  assert.deepStrictEqual(await A.pg.$$eval('input[name="f-label"]', (o) => o.map((x) => x.value)), ["help", "hcancel", "user", "ride", "extra", "monitor", "shien", "nintei", "liberta", "ikiiki", "uother"], "利用者の中の並び");
+  assert.deepStrictEqual(await A.pg.$$eval('input[name="f-label"]', (o) => o.map((x) => x.value)), ["help", "hcancel", "user", "ride", "rsend", "extra", "monitor", "shien", "nintei", "liberta", "ikiiki", "uother"], "利用者の中の並び");
   assert.strictEqual(await A.pg.evaluate(() => { const c = document.querySelector('input[name="f-label"]:checked'); return c && c.value + (document.activeElement === c ? ":focus" : ""); }), "help:focus", "開いたときはヘルプ");
   await A.pg.keyboard.press("Escape"); await A.pg.waitForTimeout(200);
-  const add = async (label) => { await A.pg.click("#addBtn"); await A.pg.waitForTimeout(300); await pickLabel(A.pg, label); await A.pg.waitForTimeout(300); };
+  const add = async (label) => { if (await A.pg.locator("#askOv").count()) { await A.pg.click('[data-ask-send="no"]'); await A.pg.waitForTimeout(200); } await A.pg.click("#addBtn"); await A.pg.waitForTimeout(300); await pickLabel(A.pg, label); await A.pg.waitForTimeout(300); };
   const save = async (ms) => { await A.pg.click("[data-hsave]"); await A.pg.waitForTimeout(ms || 1500); };
   { // 週は月曜始まり（2026-11-07 依頼者）：曜日の見出しは 月〜日、マスの1つ目は月曜
     assert.strictEqual((await A.pg.locator(".dow").innerText()).replace(/\s+/g, ""), "月火水木金土日", "見出しは月曜から");
@@ -877,7 +877,7 @@ const D = path.join(__dirname, "../gas/out");
       await A.pg.keyboard.press("Escape"); await A.pg.waitForTimeout(300); }
     { // 2026-11-11 依頼者「名前を入れて送り先の変更に入っていた文字を消すと、利用者名が消える」
       // 原因：打っている途中の下書き保存（readForm→readSg→typedPick）が「森」を選んだことにして欄を空にし、表示は作り直さず、一覧からも外していた
-      await add("ride"); await A.pg.fill("#f-sgq-users", "森"); await A.pg.waitForTimeout(900);
+      await add("rsend"); await A.pg.fill("#f-sgq-users", "森"); await A.pg.waitForTimeout(900);
       assert.strictEqual(await A.pg.inputValue("#f-sgq-users"), "森", "打っている途中で勝手に選ばない（森井と打つつもりかもしれない）");
       await A.pg.click("#f-sgq-users"); await A.pg.waitForTimeout(300);
       assert.ok(await A.pg.locator('#sghits-users [data-sgpick="users"][data-name="森"]').count(), "一覧から森を選べる");
@@ -889,7 +889,7 @@ const D = path.join(__dirname, "../gas/out");
       assert.deepStrictEqual(await chipsOf("users"), ["森井"], "送り先を消しても名前はそのまま");
       await A.pg.keyboard.press("Escape"); await A.pg.waitForTimeout(300);
       // 打ったまま保存すれば（候補とそのまま同じ名前なら）入る＝以前どおり
-      await add("ride"); await A.pg.fill("#f-sgq-users", "森"); await A.pg.click('label:has(input[name="w-send"][value="time"])'); await A.pg.waitForTimeout(300);
+      await add("rsend"); await A.pg.fill("#f-sgq-users", "森"); await A.pg.click('label:has(input[name="w-send"][value="time"])'); await A.pg.waitForTimeout(300);
       assert.deepStrictEqual(await chipsOf("users"), ["森"], "ほかのボタンを押して作り直すときは、打った名前が入る");
       await A.pg.keyboard.press("Escape"); await A.pg.waitForTimeout(300); }
     console.log("ラベルを変えても名前はそのまま・打った名前はそのまま入る OK"); }
@@ -1081,7 +1081,7 @@ const D = path.join(__dirname, "../gas/out");
     await A.pg.locator("#sgArea").screenshot({ path: "g_late_tbd.png" });
     await save(2000);
     await add("early"); await setDay(); await clr(); await pick("staff", "春日"); await A.pg.fill("#w-et", "15:30"); await save(2000);
-    await add("ride"); await setDay(); await pick("users", "森"); await A.pg.check('input[name="w-send"][value="r:家族迎え"]'); await A.pg.waitForTimeout(300);
+    await add("rsend"); await setDay(); await pick("users", "森"); await A.pg.check('input[name="w-send"][value="r:家族迎え"]'); await A.pg.waitForTimeout(300);
     assert.ok(await A.pg.locator('[data-nrt="send"]').isVisible(), "家族迎えを選ぶと時刻の欄"); await A.pg.fill("#w-nrst", "16:30");
     assert.strictEqual(await A.pg.locator("#w-splace").count(), 0, "送り先の欄は出さない"); await save(2000);
     const evs = Object.values(api(t, "docs.query", [{ col: "days", from: D23, to: D23 }]).data.reduce((a, d) => Object.assign(a, d.events), {}));
@@ -1111,6 +1111,9 @@ const D = path.join(__dirname, "../gas/out");
     await A.pg.check('input[name="w-meet"][value="go"]'); await A.pg.waitForTimeout(300);
     await save(); assert.match(await A.pg.locator("#f-err").textContent(), /時刻を入れて/, "迎えに行く時刻が要る");
     await A.pg.fill("#w-meett", "09:00"); await save(2500);
+    assert.ok(await A.pg.locator("[data-ask-send-box]").isVisible(), "送りも変更しますか？");
+    await A.pg.click('[data-ask-send="no"]'); await A.pg.waitForTimeout(300);
+    assert.strictEqual(await A.pg.locator("#askOv").count() + await A.pg.locator("#ov").count(), 0, "いいえ → 閉じる（入力画面は開かない）");
     const evs = Object.values(api(t, "docs.query", [{ col: "days", from: D24, to: D24 }]).data.reduce((a, d) => Object.assign(a, d.events), {}));
     const ev = evs.find((e) => e.users && e.users.includes("馬場") || (e.sg && (e.sg.users || []).includes("馬場")));
     assert.ok(ev && ev.sg.goMeet === true && ev.sg.meet === "09:00" && /馬場 こちらから迎え/.test(ev.title), "予定 " + JSON.stringify(ev && { t: ev.title, sg: ev.sg }));
@@ -1125,7 +1128,11 @@ const D = path.join(__dirname, "../gas/out");
   { // 送迎なしの理由に「その他」（送り・迎えそれぞれ。2026-11-12 依頼者）
     const D25 = "2026-11-27";
     await add("ride"); await A.pg.fill("#f-date", D25); await A.pg.fill("#f-enddate", D25); await pick("users", "森"); await A.pg.waitForTimeout(200);
-    assert.ok(await A.pg.locator('input[name="w-meet"][value="other"]').count() && await A.pg.locator('input[name="w-send"][value="other"]').count(), "迎え・送りに「その他」");
+    assert.ok(await A.pg.locator('input[name="w-meet"][value="other"]').count(), "迎えに「その他」");
+    assert.strictEqual(await A.pg.locator('input[name="w-send"]').count(), 0, "迎え変更には送りの欄は出さない（2026-12-03）");
+    await pickLabel(A.pg, "rsend"); await A.pg.waitForTimeout(300);
+    assert.ok(await A.pg.locator('input[name="w-send"][value="other"]').count(), "送り変更に「その他」");
+    assert.strictEqual(await A.pg.locator('input[name="w-meet"]').count(), 0, "送り変更には迎えの欄は出さない");
     await A.pg.check('input[name="w-send"][value="other"]'); await A.pg.waitForTimeout(300);
     assert.ok(await A.pg.locator('[data-nro="send"]').isVisible(), "理由の欄"); assert.strictEqual(await A.pg.locator("#w-splace").count(), 0, "送り先の欄は出さない");
     await save(600); assert.match(await A.pg.locator("#f-err").textContent(), /理由を入れて/, "理由が要る");
@@ -1141,7 +1148,7 @@ const D = path.join(__dirname, "../gas/out");
     const r0 = pat.runs.filter((r) => r.kind === "send" && (r.userIds || []).length).find((r) => { const u = mm.users.find((x) => x.id === r.userIds[0]); return u && !u.sendTime && !(u.timeByDay || {})[1]; });
     const mu = mm.users.find((x) => x.id === r0.userIds[0]), un = mu.name;
     const dflt = pat.runs.filter((r) => r.kind === "send" && (r.userIds || []).includes(mu.id)).map((r) => r.time).sort((a, b) => a.padStart(5, "0").localeCompare(b.padStart(5, "0")))[0].replace(/^(\d):/, "0$1:");
-    await add("ride"); await A.pg.fill("#f-date", D26); await A.pg.fill("#f-enddate", D26); await pick("users", un); await A.pg.waitForTimeout(200);
+    await add("rsend"); await A.pg.fill("#f-date", D26); await A.pg.fill("#f-enddate", D26); await pick("users", un); await A.pg.waitForTimeout(200);
     assert.ok(await A.pg.locator('label:has(input[name="w-send"][value="time"])').innerText().then((x) => x.includes("時間・場所変更")), "時間・場所変更");
     assert.strictEqual(await A.pg.locator("#w-splace").count(), 0, "いつもどおりのときは送り先の欄を出さない");
     await A.pg.check('input[name="w-send"][value="time"]'); await A.pg.waitForTimeout(300);
@@ -1281,11 +1288,24 @@ const D = path.join(__dirname, "../gas/out");
       await A.pg.click(`.cell[data-day="${date}"]`); await A.pg.waitForTimeout(300); if (await A.pg.locator("[data-day-close]").count()) { await A.pg.click("[data-day-close]"); await A.pg.waitForTimeout(300); } }   // 開いている日をもとに戻す（あとの試験はこの日に入れる）
     console.log("リベルタ利用:", lv.title); }
   // 送迎：迎えは「受診後送り」、送りは時間変更
+  // 2026-12-03 依頼者「送迎変更を迎え変更と送り変更に。迎え変更の入力を終えるとき、送りも変更しますか？ はい・いいえ。はいなら送りの画面に、利用者はそのまま」
   await add("ride"); assert.strictEqual(await A.pg.locator("#f-title").count(), 0, "その他予定以外はタイトルの欄なし"); await pick("users", "森");
   const meetOpts = await A.pg.$$eval('input[name="w-meet"]', (o) => o.map((x) => x.parentElement.innerText));
-  const sendOpts = await A.pg.$$eval('input[name="w-send"]', (o) => o.map((x) => x.parentElement.innerText));
-  assert.deepStrictEqual(meetOpts, ["いつもどおり", "時間・場所変更", "家族送り", "受診後送り", "その他"]); assert.deepStrictEqual(sendOpts, ["いつもどおり", "時間・場所変更", "家族迎え", "その他"]);
+  assert.deepStrictEqual(meetOpts, ["いつもどおり", "時間・場所変更", "家族送り", "受診後送り", "その他"]);
+  assert.strictEqual(await A.pg.locator('input[name="w-send"]').count(), 0, "迎え変更には送りの欄なし");
   await A.pg.check('input[name="w-meet"][value="r:受診後送り"]'); await A.pg.waitForTimeout(200);
+  const rideDate = await A.pg.inputValue("#f-date");
+  await save();
+  assert.ok(await A.pg.locator("[data-ask-send-box]").isVisible(), "迎え変更を保存すると「送りも変更しますか？」");
+  assert.match(await A.pg.locator("[data-ask-send-box]").innerText(), /送りも変更しますか？/);
+  await A.pg.locator("[data-ask-send-box]").screenshot({ path: "g_ask_send.png" });
+  await A.pg.click('[data-ask-send="yes"]'); await A.pg.waitForTimeout(400);
+  assert.strictEqual(await A.pg.evaluate(() => document.querySelector('input[name="f-label"]:checked').value), "rsend", "はい → 送り変更の画面");
+  assert.deepStrictEqual(await A.pg.$$eval('.sgbox [data-sgrm="users"]', (o) => o.map((x) => x.dataset.name)), ["森"], "利用者はそのまま");
+  assert.strictEqual(await A.pg.inputValue("#f-date"), rideDate, "日付もそのまま");
+  assert.strictEqual(await A.pg.locator('input[name="w-meet"]').count(), 0, "送り変更には迎えの欄なし");
+  const sendOpts = await A.pg.$$eval('input[name="w-send"]', (o) => o.map((x) => x.parentElement.innerText));
+  assert.deepStrictEqual(sendOpts, ["いつもどおり", "時間・場所変更", "家族迎え", "その他"]);
   await A.pg.evaluate(() => { document.querySelector("#sheetRoot .sheet").scrollTop = 400; });
   const before = await A.pg.evaluate(() => document.querySelector("#sheetRoot .sheet").scrollTop);
   await A.pg.check('input[name="w-send"][value="time"]'); await A.pg.waitForTimeout(200);
@@ -1295,6 +1315,7 @@ const D = path.join(__dirname, "../gas/out");
   assert.strictEqual(await A.pg.locator("#w-mplace").count(), 0, "受診後送りのときは迎え先の欄を出さない");
   await A.pg.fill("#w-splace", "病院");
   await A.pg.locator(".sheet").screenshot({ path: "g_ride.png" }); await save();
+  assert.strictEqual(await A.pg.locator("#askOv").count(), 0, "送り変更のあとは聞かない");
   // ヘルプ：担当・開始時刻・行き先（終了の時刻は出ない）
   await add("help"); assert.strictEqual(await A.pg.locator("#f-sgq-staff").count(), 1, "ヘルプに担当職員の欄がある（空けておけば保留。2026-11-30 依頼者）");
   await A.pg.fill("#f-sgq-users", "なか"); await A.pg.waitForTimeout(450);
@@ -1364,12 +1385,12 @@ const D = path.join(__dirname, "../gas/out");
   assert.ok(s2.blocks.some((x) => x.calId && x.kind === "block" && x.staffId === S("日野") && x.label === "モニタリング（森）" && x.time === "13:30"), "モニタリング → 対応者の予定");
   const tl = await A.pg.locator(".ev-row .t").allInnerTexts();
   { // 並び：ラベルの順（2026-11-05〜 職員（休み→時間変更→休日出勤→その他）→利用者（ヘルプ→休み→送迎変更→…→その他）→その他予定）
-    const order = ["leave", "late", "early", "shift", "hwork", "sother", "help", "hcancel", "user", "ride", "extra", "monitor", "shien", "liberta", "ikiiki", "uother", "other"];
+    const order = ["leave", "late", "early", "shift", "hwork", "sother", "help", "hcancel", "user", "ride", "rsend", "extra", "monitor", "shien", "liberta", "ikiiki", "uother", "other"];
     const labs = await A.pg.$$eval("#panel .ev-row", (rows) => rows.map((r) => (r.getAttribute("style") || "").replace(/.*--l-([a-z]+).*/, "$1")));
     const idx = labs.map((l) => order.indexOf(l)); assert.deepStrictEqual(idx, [...idx].sort((x, y) => x - y), "ラベルの順に並ぶ: " + labs.join(","));
     console.log("並び:", labs.join(" → "));
   }
-  for (const x of ["森 受診後送り・送り15:30・送り先病院", "中村 ヘルプ（○○病院）", `${absent} 欠席（体調不良）`, "八壁 退勤19:00（残業）", "会議", "モニタリング（森）"]) assert.ok(tl.includes(x), x + " / " + tl.join(","));
+  for (const x of ["森 受診後送り", "森 送り15:30・送り先病院", "中村 ヘルプ（○○病院）", `${absent} 欠席（体調不良）`, "八壁 退勤19:00（残業）", "会議", "モニタリング（森）"]) assert.ok(tl.includes(x), x + " / " + tl.join(","));
   assert.ok((await A.pg.locator(".ev-row", { hasText: "会議" }).innerText()).includes("担当：日野"), "一覧に担当");
   console.log("管理者が入力 →", tl.join(" / "), "→ 送迎表: 迎え", s2.noRide[U("森")].meet, "・送り", s2.userTime[U("森")].send, "・ヘルプ(保留欄)", hb.time, "・欠席", absent, "・八壁の退勤", s2.staffOv[S("八壁")].end, "/ 画面エラー:", real(A.errs));
   { // スマホの月表示：スクロールしなくても1か月が見える（ブラウザの帯で画面が低いときも）。＋は右下の丸いボタン
