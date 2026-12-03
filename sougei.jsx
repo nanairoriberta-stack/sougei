@@ -4312,6 +4312,24 @@ function buildWorkbook(ExcelJS, master, sheet, date, opts = {}) {
     ["リベルタ泊あり(臨時)", libOnLines, true], ["リベルタ泊なし", libOffLines, true], ["ヘルプ", helpLines, false], ["その他", otherLines, false],
   ].filter(([, ls]) => ls.length);
   // 枠（box）＝{sec, si（まとまりの番号）, head（まとまりの最初）, dept, lines}
+  // 部署の名前の行の印（\u0001部署ID\u0002名前）。セルに書くときに外して、部署の色・14の大きさにする（2026-12-03 依頼者）
+  const DMARK = "\u0001", DMARK2 = "\u0002";
+  const plainOf = (t) => String(t).replace(/\u0001[^\u0002]*\u0002/g, "");
+  const DEPT_TXT = ["FF0369A1", "FFB45309", "FF047857", "FFBE123C", "FF6D28D9", "FF0E7490"];   // 部署の濃い色（文字）
+  const deptTxtOf = (id) => DEPT_TXT[Math.max(0, deptIndex(id)) % DEPT_TXT.length];
+  // ◆見出しは16・部署の名前は14・ほかは11（2026-12-03 依頼者「◆欠席や◆送りのタイトルだけ16くらい」「部署名を文字の色を変えて…14くらい」）
+  const noteRich = (text) => {
+    const ls = String(text).split("\n");
+    return { richText: ls.map((l, i) => {
+      const nl = i < ls.length - 1 ? "\n" : "";
+      const m = /^\u0001([^\u0002]*)\u0002(.*)$/.exec(l);
+      if (m) return { text: toHankakuKana(m[2]) + nl, font: { name: "Yu Gothic", size: 14, bold: true, color: { argb: deptTxtOf(m[1]) } } };
+      if (l.startsWith("◆")) return { text: toHankakuKana(l) + nl, font: { name: "Yu Gothic", size: 16, bold: true } };
+      return { text: toHankakuKana(l) + nl, font: { name: "Yu Gothic", size: 11, bold: true } };
+    }) };
+  };
+  // 大きい文字の行の分だけ高さを足す（11の行より 16は+5・14は+3 ポイント×1.75）
+  const bigExtra = (text) => String(text).split("\n").reduce((a, l) => a + (l.startsWith("\u0001") ? 3 : l.startsWith("◆") ? 5 : 0) * 1.75, 0);
   const boxesOf = (split) => {   // split＝部署の枠に分けるまとまりの番号の集まり
     const out = [];
     noteSecs.forEach(([h, ls, grp], si) => {
@@ -4322,7 +4340,7 @@ function buildWorkbook(ExcelJS, master, sheet, date, opts = {}) {
       } else if (grp) {   // 部署の枠が入りきらないときは、1つの枠の中に【嫁島】【津田】…と書く
         const groups = {}; itemsOf(ls).forEach((x) => { (groups[x.d] = groups[x.d] || []).push(x.t); });
         const ks = Object.keys(groups).sort((a, b) => (a ? deptRankOf(master, a) : 999) - (b ? deptRankOf(master, b) : 999));
-        out.push({ sec: h, si, head: true, dept: null, lines: ks.flatMap((d, i) => [...(i ? [""] : []), deptName(d) || "その他", ...groups[d]]) });
+        out.push({ sec: h, si, head: true, dept: null, lines: ks.flatMap((d, i) => [...(i ? [""] : []), DMARK + d + DMARK2 + (deptName(d) || "その他"), ...groups[d]]) });
       } else out.push({ sec: h, si, head: true, dept: null, lines: ls.slice() });
     });
     return out;
@@ -4429,13 +4447,13 @@ function buildWorkbook(ExcelJS, master, sheet, date, opts = {}) {
   if (hasRight) {
     // ---- 右：特記事項(利用者)の中身（送迎〜はじめの部署の利用者の行を縦にまとめる。多いときは列を分ける）----
     const cTop = noteTop, totalN = R1 - R0 + 1;
-    const needOf = (cs) => cs.reduce((m, p) => Math.max(m, calcLines(toHankakuKana(p.text), segChars(p.cf, p.ct)) * LINE_H + 3, cellNeedH(toHankakuKana(p.text), colWsum(p.cf, p.ct), 11, false, true)), 0);
+    const needOf = (cs) => cs.reduce((m, p) => { const t = toHankakuKana(plainOf(p.text)); return Math.max(m, calcLines(t, segChars(p.cf, p.ct)) * LINE_H + 3 + bigExtra(p.text), cellNeedH(t, colWsum(p.cf, p.ct), 11, false, true) + bigExtra(p.text)); }, 0);
     const accTo = (b) => { let a = 0; for (let rr = cTop; rr <= b; rr++) a += ws.getRow(rr).height || 17; return a; };
     const dispLen = (s) => [...String(s)].reduce((a, ch) => a + (/[｡-ﾟ\x20-\x7E]/.test(ch) ? 0.6 : 1), 0);
     // 列の幅を文字の長さに合わせて分ける（1つの枠は2列以上）。入らなければ null
     const placeOf = (pcs) => {
       if (!pcs.length || pcs.length > totalN) return null;   // 1つの枠は1列から（名前だけの短い枠は細くてよい）
-      const w = pcs.map((p) => Math.max(4, ...p.text.split("\n").map(dispLen))), sw = w.reduce((a, b) => a + b, 0);
+      const w = pcs.map((p) => Math.max(4, ...plainOf(p.text).split("\n").map((l) => dispLen(l) * (l.startsWith("◆") ? 16 / 11 : 1)))), sw = w.reduce((a, b) => a + b, 0);
       const cols2 = w.map((x) => Math.max(1, Math.floor(totalN * x / sw)));
       let rest = totalN - cols2.reduce((a, b) => a + b, 0);
       while (rest > 0) { let mi = 0; cols2.forEach((c, i) => { if (w[i] / c > w[mi] / cols2[mi]) mi = i; }); cols2[mi]++; rest--; }
@@ -4470,7 +4488,7 @@ function buildWorkbook(ExcelJS, master, sheet, date, opts = {}) {
     }
     pieces.forEach((p, i) => {
       if (cBottom > cTop || p.ct > p.cf) ws.mergeCells(cTop, p.cf, cBottom, p.ct);
-      setCell(cTop, p.cf, p.text, { vAlign: "top" });
+      setCell(cTop, p.cf, noteRich(p.text), { vAlign: "top" });
       // 外まわりだけ線（中は分けない）。結合したセルの罫線は親のセルに4辺まとめて入れる（ほかのセルに入れると親が上書きされる）
       ws.getCell(cTop, p.cf).border = { top: thin, bottom: thin, left: i === 0 ? thin : undefined, right: i === pieces.length - 1 ? thin : undefined };
     });
@@ -4600,8 +4618,10 @@ function fitRowHeights(ws) {
   ws.eachRow({ includeEmpty: false }, (row, ri) => {
     row.eachCell({ includeEmpty: false }, (cell, ci) => {
       if (cell.isMerged && cell.master && cell.master !== cell && cell.master.address !== cell.address) return;
-      const v = cell.value; if (v == null || typeof v === "object") return;
-      const txt = String(v); if (!txt.trim()) return;
+      const v = cell.value; if (v == null) return;
+      const rich = typeof v === "object" && Array.isArray(v.richText) ? v.richText : null;   // 特記事項(利用者)：◆見出し16・部署14（2026-12-03）
+      if (typeof v === "object" && !rich) return;
+      const txt = rich ? rich.map((x) => x.text).join("") : String(v); if (!txt.trim()) return;
       const al = cell.alignment || {}; if (al.shrinkToFit) return;
       const rg = merges[cell.address] || { top: ri, left: ci, bottom: ri, right: ci };
       let w = 0; for (let c = rg.left; c <= rg.right; c++) w += colW(c);
@@ -4609,9 +4629,15 @@ function fitRowHeights(ws) {
       // Excelの1行の高さは409まで。それより高く要るときは（行を高くしても切れるので）文字を小さくして収める（2026-11-18 依頼者「特記事項(利用者)の下部が文字がきれる」）
       const room = XL_MAX_ROW_H * (rg.bottom - rg.top + 1);
       const safe = rg.bottom > rg.top && al.wrapText !== false;   // 縦に結合した枠（特記事項・連絡事項）は余裕をもって高くする
-      let h = cellNeedH(txt, w, size, al.wrapText === false, safe);
-      while (h > room && size > 6) { size = Math.max(6, size - 0.5); h = cellNeedH(txt, w, size, al.wrapText === false, safe); }
-      if (size !== ((cell.font && cell.font.size) || 11)) cell.font = { ...(cell.font || {}), size };
+      const size0 = size;
+      // 大きい文字の行は、その分だけ高さを足す（行ごとの大きさ − 本文の大きさ）×1.75
+      const extraOf = (k) => rich ? rich.reduce((a, x) => { const fs = ((x.font && x.font.size) || size0) * k; return a + Math.max(0, fs - size0 * k) * 1.75 * Math.max(1, String(x.text).split("\n").filter((l) => l).length); }, 0) : 0;
+      let h = cellNeedH(txt, w, size, al.wrapText === false, safe) + extraOf(1);
+      while (h > room && size > 6) { size = Math.max(6, size - 0.5); h = cellNeedH(txt, w, size, al.wrapText === false, safe) + extraOf(size / size0); }
+      if (size !== size0) {
+        cell.font = { ...(cell.font || {}), size };
+        if (rich) cell.value = { richText: rich.map((x) => ({ ...x, font: { ...(x.font || {}), size: Math.max(6, Math.round(((x.font && x.font.size) || size0) * size / size0 * 2) / 2) } })) };
+      }
       need.push([rg.bottom, rg.top, h]);
     });
   });
