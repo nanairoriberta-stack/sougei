@@ -35,6 +35,7 @@ cal_html = f'''<!DOCTYPE html>
 <script>window.__SG_PAGE="calendar";window.__sgRun=[];</script>
 <script>{runjs('calcore.js')}</script>
 <script>{runjs('gas/gashost.js')}</script>
+<script>{runjs('calimport.js')}</script>
 <script>{runjs('gas/calendar_app.js')}</script>
 <script>{START}</script>
 </body></html>'''

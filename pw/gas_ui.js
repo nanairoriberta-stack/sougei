@@ -1179,6 +1179,53 @@ const D = path.join(__dirname, "../gas/out");
     assert.deepStrictEqual(await chipsOf("users"), [un], "送り先を消しても利用者の名前は消えない");
     await A.pg.keyboard.press("Escape"); await A.pg.waitForTimeout(300);
     console.log("時間・場所変更（いつもの時刻 " + dflt + "）OK"); }
+  { const chipsOf = (k) => A.pg.$$eval(`.sgbox [data-sgrm="${k}"]`, (o) => o.map((x) => x.dataset.name));
+    // 文字・画像から予定を入れる（2026-12-04 依頼者「画像やテキストから文言を読んで、カレンダーに予定を入れる」「AIに読み込ませるのは嫌」＝端末の中で読む）
+    if (await A.pg.locator("#askOv").count()) { await A.pg.click('[data-ask-send="no"]'); await A.pg.waitForTimeout(200); }
+    await A.pg.click("#importBtn"); await A.pg.waitForTimeout(400);
+    assert.ok(await A.pg.locator("[data-imp-box]").isVisible(), "文字・画像から予定を入れる画面");
+    await A.pg.fill("#imp-text", "12月14日(月)\n八壁 休み\n日野 10時出勤\n黒田 ヘルプ 8:00〜9:00\n馬場 迎え9:45\n中村 欠席\n白戸 ヘルプ\n12/15 白戸 AM休\n");
+    await A.pg.click("[data-imp-parse]"); await A.pg.waitForTimeout(400);
+    const rows = await A.pg.$$eval("[data-imp-row]", (r) => r.map((x) => ({ t: x.querySelector("[data-imp-title]").textContent, err: !!x.querySelector("[data-imp-err]"), chk: !!(x.querySelector("[data-imp-chk]") || {}).checked })));
+    console.log("読み取り:", JSON.stringify(rows));
+    assert.deepStrictEqual(rows.map((r) => r.t), ["八壁 休み", "日野 10:00出勤（遅刻）", "黒田 ヘルプ", "馬場 迎え09:45", "中村 欠席", "白戸", "白戸 AM休み"], "読み取った予定");
+    assert.ok(rows[5].err && !rows[5].chk, "利用者の名前がないヘルプはエラーでチェックなし");
+    assert.ok(rows.filter((r, i) => i !== 5).every((r) => r.chk && !r.err), "ほかはチェックあり");
+    await A.pg.locator("[data-imp-box]").screenshot({ path: "g_import.png" });
+    // 1件を外して、まとめて入れる
+    await A.pg.click('[data-imp-chk="4"]'); await A.pg.waitForTimeout(200);
+    assert.match(await A.pg.locator("[data-imp-save]").innerText(), /5件を入れる/);
+    await A.pg.click("[data-imp-save]"); await A.pg.waitForTimeout(2500);
+    assert.strictEqual(await A.pg.locator(".imp-row.done").count(), 5, "入れた5件に ✓");
+    const got = Object.values(api(t, "docs.query", [{ col: "days", from: "2026-12-14", to: "2026-12-15" }]).data.reduce((a, d) => Object.assign(a, d.events || {}), {})).filter((e) => !e.deleted);
+    const by = (s) => got.find((e) => e.title === s);
+    assert.ok(by("八壁 休み") && by("八壁 休み").sg.type === "staff_off" && by("八壁 休み").date === "2026-12-14", "職員休み " + JSON.stringify(got.map((e) => e.title)));
+    assert.ok(by("日野 10:00出勤（遅刻）") && by("日野 10:00出勤（遅刻）").sg.wstart === "10:00", "遅刻");
+    const h = by("黒田 ヘルプ"); assert.ok(h && h.sg.type === "help" && h.start === "08:00" && h.end === "09:00" && (h.sg.users || [])[0] === "黒田", "ヘルプ " + JSON.stringify(h));
+    const m = got.find((e) => e.sg && e.sg.type === "user_time" && (e.sg.users || [])[0] === "馬場"); assert.ok(m && m.sg.meet === "09:45", "迎え変更 " + JSON.stringify(m && m.sg));
+    assert.ok(!got.some((e) => e.sg && e.sg.type === "user_absent" && (e.sg.users || [])[0] === "中村"), "チェックを外したものは入れない");
+    const am = by("白戸 AM休み"); assert.ok(am && am.date === "2026-12-15" && am.sg.half === "am", "白戸 AM休み " + JSON.stringify(am));
+    // もう一度読むと、入れたものは「同じ予定がもう入っています」でチェックなし
+    await A.pg.click("[data-imp-parse]"); await A.pg.waitForTimeout(400);
+    assert.ok(await A.pg.locator('[data-imp-row="0"] [data-imp-dup]').count(), "同じ予定は知らせる");
+    assert.ok(!(await A.pg.locator('[data-imp-chk="0"]').isChecked()), "同じ予定はチェックなし");
+    // 「直す」：入力画面で開き、保存すると一覧に戻る
+    await A.pg.click('[data-imp-edit="4"]'); await A.pg.waitForTimeout(400);
+    assert.strictEqual(await A.pg.evaluate(() => document.querySelector('input[name="f-label"]:checked').value), "user", "直す→利用者休みの画面");
+    assert.deepStrictEqual(await chipsOf("users"), ["中村"], "利用者が入っている");
+    assert.strictEqual(await A.pg.inputValue("#f-date"), "2026-12-14");
+    await save(1500);
+    assert.ok(await A.pg.locator("[data-imp-box]").isVisible(), "保存すると読み取った一覧に戻る");
+    assert.ok(await A.pg.locator('[data-imp-row="4"].done').count(), "直して入れた行に ✓");
+    // 画像：端末の中で文字を読む（ここでは文字読みの部品を差し替えて試す）
+    await A.pg.evaluate(() => { window.Tesseract = { createWorker: async () => ({ recognize: async () => ({ data: { text: "１２ / １６ 日 野 休 み\n" } }), terminate: async () => {} }) }; });
+    await A.pg.fill("#imp-text", "");
+    await A.pg.setInputFiles("#imp-file", { name: "a.png", mimeType: "image/png", buffer: Buffer.from("89504e470d0a1a0a", "hex") }); await A.pg.waitForTimeout(1500);
+    assert.strictEqual((await A.pg.inputValue("#imp-text")).trim(), "12/16 日野休み", "画像の文字（全角・空白）をそろえて欄に入れる " + await A.pg.locator("#imp-busy").textContent());
+    assert.deepStrictEqual(await A.pg.$$eval("[data-imp-title]", (r) => r.map((x) => x.textContent)), ["日野 休み"], "画像の文字も読み取る");
+    await A.pg.click("[data-imp-close]"); await A.pg.waitForTimeout(300);
+    assert.strictEqual(await A.pg.locator("[data-imp-box]").count(), 0, "閉じる");
+    console.log("文字・画像から予定を入れる OK"); }
   { // ヘルプキャンセル（いつものヘルプをその日だけなし。2026-11-07 依頼者）
     const D25 = "2026-11-27";
     await add("hcancel"); await A.pg.fill("#f-date", D25); await A.pg.fill("#f-enddate", D25);

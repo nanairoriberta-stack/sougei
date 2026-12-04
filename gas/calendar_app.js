@@ -910,7 +910,8 @@ function openEditor(ev,day,draft){
   if(ed.id&&db&&ed.base){try{unsubCm=db.doc(C.cmPath(ed.base.cmKey||ed.base.date,ed.id)).onSnapshot(s=>{if(!ed)return;const cm=s.exists?C.normCm(s.data()):{};ed.comments=cm[ed.id]||[];drawComments()},()=>{})}catch{}}
   setTimeout(()=>{const c=document.querySelector('input[name="f-label"]:checked');(c||$("f-title")||{focus(){}}).focus()},30);   // 選んであるラベルに合わせる
 }
-function closeEditor(keepDraft){unsubCm?.();unsubCm=null;if(!keepDraft)draftDrop();ed=null;$("sheetRoot").innerHTML="";render()}
+function closeEditor(keepDraft){unsubCm?.();unsubCm=null;if(!keepDraft)draftDrop();ed=null;$("sheetRoot").innerHTML="";render();
+  if(IMP&&IMP.editing!=null){IMP.editing=null;drawImport()}}   // 「文字・画像から予定を入れる」の「直す」から開いたときは、読み取った一覧に戻る
 function readForm(pick=true){
   if(!$("f-date"))return;const d=ed.d;if($("f-title"))d.title=$("f-title").value.trim();d.allDay=$("f-allday").checked;d.date=$("f-date").value;d.endDate=$("f-enddate").value||d.date;
   d.start=$("f-start").value;d.end=$("f-end").value;d.label=document.querySelector('input[name="f-label"]:checked')?.value||"other";d.biz=document.querySelector('input[name="f-biz"]:checked')?.value||bizOf(d);d.place=$("f-place")?$("f-place").value.trim():d.place;d.memo=$("f-memo").value;readSg(pick);fixTimes(d);
@@ -992,31 +993,38 @@ function dupOf(ev){
   const libClash=e=>{if(!lib(e)||!lib(ev))return true;const a=libHalf(e);return[...libHalf(ev)].some(x=>a.has(x));};
   return allEvents().find(e=>!e.deleted&&e.id!==ev.id&&e.date<=ev.endDate&&e.endDate>=ev.date&&key(e)===k&&!((shk(e)||shk(ev))&&e.date!==ev.date)&&libClash(e)&&(w.size?[...w].some(n=>who(e).has(n)):e.title===ev.title));
 }
-function save(){
-  readForm();const d=ed.d;
+/* 入力欄の状態 d から保存する予定を作る（保存の画面と「文字・画像から予定を入れる」で同じ。2026-12-04）。{err} か {ev} */
+function evFromForm(d,isNew){
+  const E=m=>({err:m});
   d.sg=sgOf(d.label,d.w,d);
-  const bad=checkSg(d,d.sg);if(bad)return showErr(bad);
-  if(d.label==="sother"&&!d.w.staff.length)return showErr("職員を選んでください。");
-  if(d.label==="uother"&&!d.w.users.length)return showErr("利用者を選んでください。");
-  if(d.label==="ikiiki"){if(!d.w.users.length)return showErr("利用者を選んでください。");if(!d.start||!d.end)return showErr("何時から・何時までを入れてください。");if(d.endDate===d.date&&d.end<=d.start)return showErr("帰る時刻は入る時刻より後にしてください。");d.title=ikTitle(d)}
-  if(!ed.base)for(const k of["staff","users"])if(oneOnly(d.label,k)&&(d.w[k]||[]).length>1)return showErr("1つの予定に1人です。ほかの人は×で外して、別の予定で入れてください。");
+  const bad=checkSg(d,d.sg);if(bad)return E(bad);
+  if(d.label==="sother"&&!d.w.staff.length)return E("職員を選んでください。");
+  if(d.label==="uother"&&!d.w.users.length)return E("利用者を選んでください。");
+  if(d.label==="ikiiki"){if(!d.w.users.length)return E("利用者を選んでください。");if(!d.start||!d.end)return E("何時から・何時までを入れてください。");if(d.endDate===d.date&&d.end<=d.start)return E("帰る時刻は入る時刻より後にしてください。");d.title=ikTitle(d)}
+  if(isNew)for(const k of["staff","users"])if(oneOnly(d.label,k)&&(d.w[k]||[]).length>1)return E("1つの予定に1人です。ほかの人は×で外して、別の予定で入れてください。");
   // その他予定だけタイトルを入れてもらう。ほかのラベルは入力した内容から毎回付け直す（直したときに古い題名が残らない）
   if(!isOth(d.label)&&d.label!=="ikiiki")d.title=autoTitle(d.label,d.sg,d)||LMAP[d.label]?.n||d.title;
   // 職員・利用者の「その他」は、ほかの予定と同じ「名前 内容」の題名にする（2026-11-07 依頼者「名前 〇〇みたいに他の表示と合わせて」）
   if(NAME_FIRST(d.label)){const nm=((d.label==="sother"?d.w.staff:d.w.users)||[])[0]||"",t=String(d.title||"").trim();
     if(nm&&!(t===nm||t.startsWith(nm+" ")||t.startsWith(nm+"　")))d.title=t?`${nm} ${t}`:`${nm} その他`;}
-  if(!d.title)return showErr("タイトルを入力してください。");
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(d.date))return showErr("開始日を選んでください。");
-  if(d.endDate<d.date)return showErr("終了日は開始日以降にしてください。");
-  if(!d.allDay&&!d.start)return showErr("開始時刻を入れてください。");
-  if(!d.allDay&&d.endDate===d.date&&d.end<=d.start)return showErr("終了時刻は開始時刻より後にしてください。");
+  if(!d.title)return E("タイトルを入力してください。");
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(d.date))return E("開始日を選んでください。");
+  if(d.endDate<d.date)return E("終了日は開始日以降にしてください。");
+  if(!d.allDay&&!d.start)return E("開始時刻を入れてください。");
+  if(!d.allDay&&d.endDate===d.date&&d.end<=d.start)return E("終了時刻は開始時刻より後にしてください。");
   const ev={title:d.title,date:d.date,endDate:d.endDate,allDay:d.allDay,start:d.allDay?"":d.start,end:d.allDay?"":d.end,label:lab(d.label),biz:bizOf(d),place:d.place,memo:d.memo,members:d.members,tanto:d.label==="other"||d.label==="sother"?[...d.w.staff]:[],users:d.label==="uother"?[...d.w.users]:[],sg:d.sg||null,...(d.label==="uother"&&d.w.koma===false?{noKoma:true}:{})};
   ikStore(ev,d);
+  return{ev};
+}
+function save(){
+  readForm();const d=ed.d;
+  const r0=evFromForm(d,!ed.base);if(r0.err)return showErr(r0.err);const ev=r0.ev;
   {const mm=bizMismatch(ev),sig=bizOf(ev)+"|"+mm.join(",");   // 事業の取り違えの確認（放課後デイの職員の休みを生活介護に入れる、など）
     if(mm.length&&ed.bizWarned!==sig){ed.bizWarned=sig;return showErr(`この予定は「${BIZN[bizOf(ev)]}」の予定ですが、${mm.join("・")}さんは${BIZN[otherBiz(bizOf(ev))]}の人です。このまま入れるときは、もう一度「保存」を押してください（上の「事業」で変えられます）。`)}}
   if(!ed.base){const dup=dupOf(ev);if(dup&&ed.dupWarned!==dup.id){ed.dupWarned=dup.id;return showErr(`同じ予定がもう入っています（${dup.date.slice(5).replace("-","/")}「${dup.title}」）。それでも入れるときは、もう一度「保存」を押してください。`)}}
   const r=core.save(ev,ed.base);
-  const askSend=!ed.base&&d.label==="ride"&&!d.w.rideBoth&&(d.w.users||[]).length?{users:[...d.w.users],date:ev.date,endDate:ev.endDate,biz:ev.biz}:null;
+  if(IMP&&IMP.editing!=null&&IMP.rows&&IMP.rows[IMP.editing])IMP.rows[IMP.editing].saved=true;   // 「直す」から入れた予定
+  const askSend=!(IMP&&IMP.editing!=null)&&!ed.base&&d.label==="ride"&&!d.w.rideBoth&&(d.w.users||[]).length?{users:[...d.w.users],date:ev.date,endDate:ev.endDate,biz:ev.biz}:null;
   closeEditor();S.sel=ev.date;
   const dd=parse(ev.date);if(dd.getMonth()!==S.cursor.getMonth()||dd.getFullYear()!==S.cursor.getFullYear()){S.cursor=new Date(dd.getFullYear(),dd.getMonth(),1);subscribe()}
   toast(r.persisted?"保存しました（送信が終わるまで右上に件数が出ます）":"保存しました。送信が終わるまでこの画面を閉じないでください");
@@ -1036,6 +1044,121 @@ function answerAskSend(yes){const a=ASK;ASK=null;$("sheetRoot").innerHTML="";
   if(!yes||!a)return;
   openEditor(null,a.date);if(!ed||ed.ro)return;
   const d=ed.d;d.label="rsend";d.date=a.date;d.endDate=a.endDate||a.date;d.biz=a.biz||d.biz;d.w.users=[...a.users];d.w.rideBoth=false;fixTimes(d);drawSheet();
+}
+
+/* ---------- 文字・画像から予定を入れる（2026-12-04 依頼者「画像やテキストから文言を読んで、カレンダーに予定を入れる」「名前とかも入るからAIに読み込ませるのは嫌」） ----------
+   貼り付けた文字（または画像からこの端末の中で読んだ文字）を SGImport.parse（calimport.js）で予定にして、確かめてから入れる。
+   入れ方はふつうの保存と同じ（evFromForm → core.save＝端末に先に残して送る）。画像の文字読み（tesseract.js）は端末の中だけで動き、画像は外へ送らない */
+let IMP=null;
+const TESS_URL="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";
+function loadTess(){if(window.Tesseract)return Promise.resolve(window.Tesseract);
+  return new Promise((ok,ng)=>{const s=document.createElement("script");s.src=TESS_URL;s.onload=()=>window.Tesseract?ok(window.Tesseract):ng(new Error("部品を読み込めませんでした"));s.onerror=()=>ng(new Error("部品を読み込めませんでした（電波を確かめてください）"));document.head.appendChild(s)})}
+function openImport(){
+  if(!(db&&S.canWrite&&core))return toast("まだ読み込み中です。少し待ってから開いてください");
+  if(!IMP)IMP={text:"",rows:null,busy:"",editing:null};
+  IMP.editing=null;
+  if(!SGN.loaded)loadNames().then(()=>{if(IMP&&$("impOv")&&IMP.rows)impRead();});
+  drawImport();
+  setTimeout(()=>{const a=$("imp-text");a&&!IMP.rows&&a.focus()},30);
+}
+function closeImport(){if(IMP){const a=$("imp-text");if(a)IMP.text=a.value}$("sheetRoot").innerHTML=""}
+// 読んだ1件 → 入力欄の状態（新しい予定の画面と同じ形）
+function impBiz(it){
+  const nb=newBiz()==="mansion"?"seikatsu":newBiz();
+  const p=(it.users||[])[0],s=(it.staff||[])[0];
+  const a=p?bizOfPerson(p,"users"):s?bizOfPerson(s,"staff"):null;
+  const l=Array.isArray(a)?a:a?[a]:[];
+  return l.length===1&&(l[0]==="seikatsu"||l[0]==="houkago")?l[0]:l.includes(nb)||!l.length?nb:l[0]==="houkago"?"houkago":"seikatsu";
+}
+function impForm(it){
+  const d={title:it.title||"",date:it.date,endDate:it.endDate||it.date,allDay:!it.start,start:it.start||"10:00",end:it.end||"",label:it.label,place:"",memo:"",members:S.me?[S.me]:[],sg:null,biz:impBiz(it)};
+  if(!d.end)d.end=addMin(d.start,60);
+  d.w=workOf(d);
+  Object.assign(d.w,{staff:[...(it.staff||[])],users:[...(it.users||[])],selfDone:true},JSON.parse(JSON.stringify(it.w||{})));
+  fixTimes(d);
+  return d;
+}
+function impEval(it){
+  const d=impForm(it);
+  if(it.err)return{err:it.err,d};
+  const r=evFromForm(d,true);if(r.err)return{err:r.err,d};
+  return{d,ev:r.ev,dup:dupOf(r.ev),mm:bizMismatch(r.ev)};
+}
+function impRead(){
+  const a=$("imp-text");if(a)IMP.text=a.value;
+  const its=window.SGImport.parse(IMP.text,{base:S.sel||TODAY,staff:SGN.staff.map(x=>x.name),users:(SGN.users||[]).map(x=>x.name),kids:(SGN.kids||[]).map(x=>x.name),noRide:{meet:nrList("meet"),send:nrList("send")}});
+  IMP.rows=its.map(it=>{const r=impEval(it);return{it,r,chk:!r.err&&!r.dup,saved:false}});
+  drawImport();
+}
+const impDay=s=>{const d=parse(s);return`${d.getMonth()+1}/${d.getDate()}(${WD[d.getDay()]})`};
+function drawImport(){
+  if(!IMP)return;
+  const rows=IMP.rows,nChk=rows?rows.filter(x=>x.chk&&!x.saved&&!x.r.err).length:0;
+  const rowHtml=(x,i)=>{const r=x.r,it=x.it,ev=r.ev,L=it.label;
+    const when=ev?`${impDay(ev.date)}${ev.endDate&&ev.endDate!==ev.date?"〜"+impDay(ev.endDate):""}${ev.allDay?"":` ${ev.start}${ev.end?"–"+ev.end:""}`}`:impDay(it.date);
+    const msgs=[r.err&&`<p class="imp-err" data-imp-err>⚠ ${esc(r.err)}（「直す」で入れられます）</p>`,
+      !r.err&&r.dup&&`<p class="imp-warn" data-imp-dup>同じ予定がもう入っています（${esc(impDay(r.dup.date))}「${esc(r.dup.title)}」）。入れるときはチェックしてください</p>`,
+      !r.err&&it.guessDate&&`<p class="imp-warn" data-imp-guess>日付が書いていないので ${esc(impDay(it.date))} にしました</p>`,
+      !r.err&&it.warn&&`<p class="imp-warn">${esc(it.warn)}</p>`,
+      !r.err&&(r.mm||[]).length&&`<p class="imp-warn">${esc(r.mm.join("・"))}さんは${esc(BIZN[otherBiz(bizOf(ev))])}の人です（${esc(BIZN[bizOf(ev)])}の予定として入ります）</p>`].filter(Boolean).join("");
+    return`<div class="imp-row${r.err?" bad":""}${x.saved?" done":""}" data-imp-row="${i}">
+      <label class="imp-main">${x.saved?`<span class="imp-ok">✓</span>`:`<input type="checkbox" data-imp-chk="${i}" ${x.chk&&!r.err?"checked":""} ${r.err?"disabled":""}>`}
+        <span><b>${esc(when)}</b> <span class="imp-lbl" style="--c:var(--l-${lab(L)})">${esc(LMAP[L]?.n||"その他予定")}</span> <span data-imp-title>${esc(ev?ttl(ev):(it.staff.concat(it.users).join("・")||"（名前なし）"))}</span>${ev&&ev.place?` <span class="by">＠${esc(ev.place)}</span>`:""}</span></label>
+      <div class="imp-src">元の文：${esc(it.line)}</div>${msgs}
+      ${x.saved?`<div class="by">入れました</div>`:`<button type="button" class="ghost sm" data-imp-edit="${i}">直す</button>`}</div>`};
+  $("sheetRoot").innerHTML=`<div class="overlay" id="impOv"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="imp-t" data-imp-box>
+  <div class="sheet-head"><h2 id="imp-t">文字・画像から予定を入れる</h2><button class="icon-btn" data-imp-close aria-label="閉じる">×</button></div>
+  <div class="sheet-body">
+    <p class="by" style="margin:0 0 6px">予定を書いた文字を貼り付けて「読み取る」を押してください。1行に1つの予定です（日付だけの行は、その下の行の日付になります）。</p>
+    <p class="by imp-ex" style="margin:0 0 8px">例）12/5(金)<br>八壁 休み ／ 白戸 AM休 ／ 中村 欠席<br>黒田 ヘルプ 8:00〜9:00 ／ 馬場 迎え9:30<br>森井 家族迎え16:30 ／ 日野 10時出勤</p>
+    <textarea class="input" id="imp-text" data-imp-text rows="7" placeholder="ここに貼り付け（LINEの文など）">${esc(IMP.text)}</textarea>
+    <div class="imp-acts"><button type="button" class="ghost" data-imp-img>🖼 画像から文字を読む</button><input type="file" id="imp-file" accept="image/*" hidden>
+      <button type="button" class="primary" data-imp-parse>読み取る</button></div>
+    <p class="by" style="margin:4px 0 0;font-size:11.5px">🔒 画像の文字は、このスマホ・パソコンの中だけで読みます（画像や名前を外の会社・AIへ送りません）。手書きは読めません。</p>
+    <p class="imp-busy" id="imp-busy" data-imp-busy ${IMP.busy?"":"hidden"}>${esc(IMP.busy)}</p>
+    ${rows?`<h3 class="imp-h">読み取った予定 ${rows.length}件${rows.length?"（チェックしたものを入れます）":""}</h3>
+      ${rows.length?`<div class="imp-list" data-imp-list>${rows.map(rowHtml).join("")}</div>`:`<p class="by" data-imp-none>予定を読み取れませんでした。日付・名前・「休み」「ヘルプ」などの言葉が入っているか確かめてください。</p>`}`:""}
+  </div>
+  <div class="sheet-foot"><span class="spacer"></span><button class="ghost" data-imp-close>閉じる</button>${rows&&rows.length?`<button class="primary" data-imp-save ${nChk?"":"disabled"}>チェックした ${nChk}件を入れる</button>`:""}</div>
+  </div></div>`;
+}
+function impBusy(m){if(!IMP)return;IMP.busy=m;const b=$("imp-busy");if(b){b.textContent=m;b.hidden=!m}}
+async function impOcr(file){
+  if(!file||!IMP)return;
+  const a=$("imp-text");if(a)IMP.text=a.value;
+  impBusy("画像の文字を読む準備をしています…（はじめてのときは1分ほどかかります）");
+  let w=null;
+  try{
+    const T=await loadTess();
+    w=await T.createWorker("jpn",1,{logger:m=>{if(m&&m.status==="recognizing text")impBusy(`画像の文字を読んでいます… ${Math.round((m.progress||0)*100)}%`)}});
+    const r=await w.recognize(file);
+    const txt=window.SGImport.norm(String(r&&r.data&&r.data.text||""),true).split(/\r?\n/).map(x=>x.trim()).filter(Boolean).join("\n");
+    if(!IMP)return;
+    if(!txt){impBusy("画像から文字を読めませんでした。文字がはっきり写った画像にするか、文字を貼り付けてください");return}
+    IMP.text=(IMP.text.trim()?IMP.text.replace(/\s+$/,"")+"\n":"")+txt;
+    {const a2=$("imp-text");if(a2)a2.value=IMP.text}   // impRead は欄から読むので、先に欄へ入れる
+    IMP.busy="";impRead();
+    impBusy("画像の文字を下の欄に入れました。読み違いがあれば欄を直して、もう一度「読み取る」を押してください");
+  }catch(e){impBusy(`画像の文字を読めませんでした（${(e&&e.message)||e}）。文字を貼り付けてください`)}
+  finally{try{w&&w.terminate()}catch{}}
+}
+function impSave(){
+  if(!IMP||!IMP.rows||!core)return;
+  let n=0,first="",bad=0;
+  for(const x of IMP.rows){if(!x.chk||x.saved||x.r.err)continue;
+    const r=impEval(x.it);if(r.err){x.r=r;x.chk=false;bad++;continue}
+    core.save(r.ev,null);x.saved=true;n++;if(!first||r.ev.date<first)first=r.ev.date}
+  if(first){S.sel=first;const dd=parse(first);if(dd.getMonth()!==S.cursor.getMonth()||dd.getFullYear()!==S.cursor.getFullYear()){S.cursor=new Date(dd.getFullYear(),dd.getMonth(),1);subscribe()}}
+  render();drawImport();
+  toast(n?`${n}件の予定を入れました${bad?`（${bad}件は入れられませんでした）`:""}`:"入れる予定がありません");
+}
+function impEdit(i){
+  const x=IMP&&IMP.rows&&IMP.rows[i];if(!x)return;
+  const a=$("imp-text");if(a)IMP.text=a.value;
+  const d=impForm(x.it);
+  $("sheetRoot").innerHTML="";
+  openEditor(null,null,{id:null,base:null,form:d});
+  IMP.editing=i;
 }
 
 /* ---------- 同期状況の画面（競合・失敗の解決） ---------- */
@@ -1113,6 +1236,8 @@ async function planRestore(file){
 /* ---------- 操作 ---------- */
 $("prev").onclick=()=>go(-1);$("next").onclick=()=>go(1);
 $("searchBtn").onclick=openSearch;
+$("importBtn").onclick=openImport;
+document.addEventListener("change",e=>{if(e.target&&e.target.id==="imp-file"){const f=e.target.files&&e.target.files[0];if(f)impOcr(f)}});
 /* シフト表へ（使える人＝「職員ID」G列の人・管理者・シフト表に名前がある職員だけに出す。me.shiftOk） */
 $("shiftBtn").onclick=()=>{const u=window.SGHost&&window.SGHost.url("?page=shift");if(!u){toast("シフト表を開くには、スプレッドシートの「設定」シートのB2に公開URL（最後が /exec）を貼ってください");return}const a=document.createElement("a");a.href=u;a.target="_top";document.body.appendChild(a);a.click();a.remove()};
 function showShiftBtn(){const b=$("shiftBtn");if(b)b.hidden=!(meInfo().shiftOk&&window.SGHost&&window.SGHost.url(""))}
@@ -1138,6 +1263,14 @@ document.addEventListener("click",async e=>{
     if(v){mfView(v.dataset.mfView);return}if(sv){mfSave(sv.dataset.mfSave);return}if(dl){mfDel(dl.dataset.mfDel);return}
     if((t.id==="mfOv"&&PDOWN===t)||t.closest("[data-mf-close]")){$("mfRoot").innerHTML="";return}
     if(t.closest("#mfOv"))return}
+  // 文字・画像から予定を入れる
+  {if(t.closest("[data-imp-close]")||(t.id==="impOv"&&PDOWN===t)){closeImport();return}
+    if(t.closest("[data-imp-parse]")){impRead();return}
+    if(t.closest("[data-imp-img]")){const f=$("imp-file");if(f){f.value="";f.click()}return}
+    if(t.closest("[data-imp-save]")){impSave();return}
+    const ie=t.closest("[data-imp-edit]");if(ie){impEdit(Number(ie.dataset.impEdit));return}
+    const ic=t.closest("[data-imp-chk]");if(ic&&IMP&&IMP.rows){const x=IMP.rows[Number(ic.dataset.impChk)];if(x){x.chk=ic.checked;const a=$("imp-text");if(a)IMP.text=a.value;drawImport()}return}
+    if(t.closest("#impOv"))return}
   {const as=t.closest("[data-ask-send]");if(as){answerAskSend(as.dataset.askSend==="yes");return}
     if(t.id==="askOv"&&PDOWN===t){answerAskSend(false);return}if(t.closest("#askOv"))return}
   if((t.id==="dayOv"&&PDOWN===t)||t.closest("[data-day-close]")){S.dayOpen=false;render();return}
