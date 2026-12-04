@@ -58,6 +58,8 @@ function normEvent(r, id, depth) {
     prev: null,
     sg: normSg(r.sg),
     // いきいき（泊まり）：本当の入る日時・帰る日時（カレンダーには泊まる日＝date〜endDate だけ出す。帰る日は出さない。2026-11-27 依頼者）
+    // 利用者その他を送迎表に載せない（2026-12-04 依頼者「送迎表に出すのチェックボックスほしい」。チェックを外したものだけ noKoma）
+    ...(r.label === "uother" && r.noKoma === true ? { noKoma: true } : {}),
     ...(r.label === "ikiiki" && r.stay && DATE_RE.test(r.stay.from) && DATE_RE.test(r.stay.to) && r.stay.to >= r.stay.from
       ? { stay: { from: r.stay.from, fromT: TIME_RE.test(r.stay.fromT) ? r.stay.fromT : "", to: r.stay.to, toT: TIME_RE.test(r.stay.toT) ? r.stay.toT : "" } } : {}),
   };

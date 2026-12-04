@@ -442,6 +442,10 @@ const ExcelJS = require("./pw/node_modules/exceljs");
     assert.ok(b2 && b2.note === "着替え持参" && b4 && b4.note === "松江で", "その他のコマにメモ " + JSON.stringify([b2, b4]));
     const mn = E9.calNoteLines(m, mv, date, "v1");
     assert.deepStrictEqual(mn.user, ["中村 受診後来所（母が送る）"], "特記事項の行にメモ " + JSON.stringify(mn));
+    // 送迎表に載せない利用者その他（noKoma。2026-12-04 依頼者）はコマにならないので、特記事項(利用者)の行に出す
+    { const uo = Object.assign(ev("uo1", "中村 入浴", { label: "uother", users: ["中村"] }), { users: ["中村"] });
+      assert.ok(!E9.calNoteLines(m, [uo], date, "v1").user.some((l) => l.includes("入浴")), "載せる利用者その他はコマから出る（行には出さない）");
+      assert.ok(E9.calNoteLines(m, [Object.assign({}, uo, { noKoma: true })], date, "v1").user.some((l) => l.includes("中村 入浴")), "載せないものは特記事項(利用者)に"); }
     // シフト表から入った予定（sh…）のメモは出さない（2026-11-27 依頼者「このカッコ内の文言はエクセルで表示させないで」）
     const shv = [Object.assign(ev("shm20261102_ab", "宮永 遅番", { label: "shift", tanto: ["宮永"] }), { memo: "シフト表から自動で入った予定です。直すときはシフト表で直してください（ここで直しても、次にシフト表を保存すると戻ります）", sg: { type: "shift", staff: ["宮永"], users: [], wstart: "14:00", wend: "22:00" } })];
     const shn = E9.calNoteLines(m, shv, date, "v1"), allL = [...shn.user, ...shn.staff, ...shn.biz];

@@ -25,7 +25,7 @@ function komaSg(master, ev) {
   // シフト表の予定（sh m|f 年月日 _…）・TimeTreeから写した予定（tt 年月日 _…）だけを形で見分ける（2026-11-24。以前は「sh」「tt」で始まるだけで外していた＝
   // ふつうの予定のID（ランダムな20文字）が偶然 sh・tt で始まると、送迎表にコマが出なかった。約4000件に1件）
   if (/^sh[mf]\d{8}_/.test(id) || (/^tt\d{8}_/.test(id) && ev.label === "other")) return null;
-  if (ev.label === "uother") return (ev.users || []).length ? { type: "staff_plan", staff: [], users: ev.users } : null;
+  if (ev.label === "uother") return (ev.users || []).length && !ev.noKoma ? { type: "staff_plan", staff: [], users: ev.users } : null;
   // いきいき（泊まり）：泊まる日（入る日〜帰る日の前の日）だけ、保留の欄の 18:00 にコマ。帰る日の朝はコマにしない（2026-11-27 依頼者「泊りの日は18:00〜のコマで送迎表に出るように。朝はコマつくらなくていい」）
   if (ev.label === "ikiiki") return (ev.users || []).length ? { type: "staff_plan", staff: [], users: ev.users, kAt: "18:00" } : null;
   if (ev.label !== "sother" && ev.label !== "other") return null;

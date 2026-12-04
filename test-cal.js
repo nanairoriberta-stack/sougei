@@ -573,6 +573,9 @@ console.log('extra OK');
    assert.ok(b3&&b3.label===un+' 入浴'&&(b3.userIds||[]).length===1,'名前つき '+JSON.stringify(b3));
    const e4=Object.assign({},ev,{id:'ev_uoth0004',title:''}), b4=C.reconcile(m,sheet,[e4],D).blocks.find(b=>b.id==='cal_ev_uoth0004_hold');
    assert.ok(b4&&b4.label===un+' その他','題名なし '+JSON.stringify(b4)); }
+ // 「送迎表にも載せる」のチェックを外した予定（noKoma）はコマにしない・特記事項(利用者)に出る（2026-12-04 依頼者）
+ { const nk=Object.assign({},ev,{noKoma:true}); assert.ok(!C.reconcile(m,sheet,[nk],D).blocks.some(b=>b.id==='cal_ev_uoth0001_hold'),'noKoma はコマなし');
+   assert.ok(!C.reconcile(m,x,[nk],D).blocks.some(b=>b.id==='cal_ev_uoth0001_hold'),'あとからチェックを外すとコマが消える'); }
  console.log('uother koma OK');
 }
 // 職員その他・その他予定もコマ（2026-11-10 依頼者「その他予定もコマで。利用者・職員のその他と同じように」）

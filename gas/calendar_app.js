@@ -602,7 +602,7 @@ function workOf(d){
     lt:sg.type==="shift"?sg.wstart||"":"",ltm:sg.type==="shift"&&sg.tbd?"tbd":"time",ltr:sg.type==="shift"&&sg.tbd?sg.note||"":"",et:sg.type==="shift"?sg.wend||"":"",
     nrmt:nrSplit(sg.noMeet)[1],nrst:nrSplit(sg.noSend)[1],
     awM:sg.afrom?"time":sg.noAway?"none":"same",afrom:sg.afrom||"",ato:sg.ato||"",
-    plan:sg.type==="staff_plan",libOnly:!!sg.libOnly,shuku:!!sg.shuku,toku:sg.type==="staff_off"&&!!sg.toku,tokuK:sg.type==="staff_off"&&sg.toku?sg.note||"":"",wsM:sg.wstart?"time":"same",weM:sg.wend?"time":"same",wstart:sg.wstart||"",wend:sg.wend||"",
+    plan:sg.type==="staff_plan",koma:!d.noKoma,libOnly:!!sg.libOnly,shuku:!!sg.shuku,toku:sg.type==="staff_off"&&!!sg.toku,tokuK:sg.type==="staff_off"&&sg.toku?sg.note||"":"",wsM:sg.wstart?"time":"same",weM:sg.wend?"time":"same",wstart:sg.wstart||"",wend:sg.wend||"",
     ...helpDurOf(sg,d)};   // ヘルプの時間（分）。決まった長さでなければ「終わりの時刻で」（2026-11-19 依頼者「2時間までしか入れられない。制限とって」）
 }
 const HELP_DURS=["30","60","90","120","180","240"];
@@ -750,7 +750,9 @@ function drawSg(){
     +`<div class="sgsub"><label class="lbl2" for="f-place">場所</label><input class="input" id="f-place" maxlength="80" value="${esc(d.place)}" placeholder="例：自宅・事業所・○○病院" ${ro?"readonly":""}></div>`
     +hint("送迎表のその時間に入ります。対応者を選べばその職員の欄（送迎と重なると注意が出ます）、空けておけば「保留」の欄に入るので、送迎表で担当を決めてください。");
   else if(L==="uother")h=who("users","利用者","利用者の名前で検索")
-    +hint("カレンダーだけの予定です（送迎表には入りません。送迎表の特記事項(利用者)に出ます）。");
+    // 送迎表に載せるかのチェック（2026-12-04 依頼者「送迎表に出すのチェックボックスほしい」）。はじめは載せる（今までどおり）
+    +`<label class="check" data-uother-koma><input type="checkbox" id="w-koma" ${w.koma!==false?"checked":""} ${dis}>送迎表にも載せる（保留の欄にコマ。担当は送迎表で決める）</label>`
+    +hint(w.koma!==false?"送迎表のその時間の「保留」の欄にコマで入り、特記事項にも出ます（終日の予定は8:30）。要らないときはチェックを外してください。":"カレンダーだけの予定です（送迎表のコマにはなりません。送迎表の特記事項(利用者)に出ます）。");
   else h=who("staff",L==="sother"?"職員":"担当","職員の名前で検索",L==="sother"?"":"なし")
     +`<label class="check"><input type="checkbox" id="w-plan" ${w.plan?"checked":""} ${dis}>担当の職員の予定として送迎表にも載せる（会議・研修・外出など）</label>`
     +(w.plan?hint("その時間の予定として担当の職員の欄に入り、送迎と重なると注意が出ます。"):"");
@@ -807,6 +809,7 @@ function readSg(pick){
   for(const[n,k]of[["w-kinmu","kinmu"],["w-leave","leave"],["w-meet","meetM"],["w-send","sendM"],["w-ws","wsM"],["w-we","weM"],["w-hdur","hdur"],["w-aw","awM"],["w-hc","hcM"],["w-lib","lib"],["w-lf","lf"],["w-lto","lto"],["w-ltm","ltm"]]){const v=rv(n);if(v!=null)w[k]=v}
   for(const[id,k]of[["w-dest","dest"],["w-mplace","mplace"],["w-splace","splace"],["w-reason","reason"],["w-meett","meet"],["w-sendt","send"],["w-dept","dept"],["w-wst","wstart"],["w-wet","wend"],["w-awf","afrom"],["w-awt","ato"],["w-lt","lt"],["w-ltr","ltr"],["w-et","et"],["w-nrmt","nrmt"],["w-nrst","nrst"],["w-nrmo","nrmo"],["w-nrso","nrso"],["w-hct","hct"],["w-hend","hend"]]){const v=iv(id);if(v!=null)w[k]=v}
   if($("w-plan"))w.plan=$("w-plan").checked;
+  if($("w-koma"))w.koma=$("w-koma").checked;
   if($("w-libonly"))w.libOnly=$("w-libonly").checked;
   if($("w-shuku"))w.shuku=$("w-shuku").checked;
   if($("w-toku"))w.toku=$("w-toku").checked;
@@ -1007,7 +1010,7 @@ function save(){
   if(d.endDate<d.date)return showErr("終了日は開始日以降にしてください。");
   if(!d.allDay&&!d.start)return showErr("開始時刻を入れてください。");
   if(!d.allDay&&d.endDate===d.date&&d.end<=d.start)return showErr("終了時刻は開始時刻より後にしてください。");
-  const ev={title:d.title,date:d.date,endDate:d.endDate,allDay:d.allDay,start:d.allDay?"":d.start,end:d.allDay?"":d.end,label:lab(d.label),biz:bizOf(d),place:d.place,memo:d.memo,members:d.members,tanto:d.label==="other"||d.label==="sother"?[...d.w.staff]:[],users:d.label==="uother"?[...d.w.users]:[],sg:d.sg||null};
+  const ev={title:d.title,date:d.date,endDate:d.endDate,allDay:d.allDay,start:d.allDay?"":d.start,end:d.allDay?"":d.end,label:lab(d.label),biz:bizOf(d),place:d.place,memo:d.memo,members:d.members,tanto:d.label==="other"||d.label==="sother"?[...d.w.staff]:[],users:d.label==="uother"?[...d.w.users]:[],sg:d.sg||null,...(d.label==="uother"&&d.w.koma===false?{noKoma:true}:{})};
   ikStore(ev,d);
   {const mm=bizMismatch(ev),sig=bizOf(ev)+"|"+mm.join(",");   // 事業の取り違えの確認（放課後デイの職員の休みを生活介護に入れる、など）
     if(mm.length&&ed.bizWarned!==sig){ed.bizWarned=sig;return showErr(`この予定は「${BIZN[bizOf(ev)]}」の予定ですが、${mm.join("・")}さんは${BIZN[otherBiz(bizOf(ev))]}の人です。このまま入れるときは、もう一度「保存」を押してください（上の「事業」で変えられます）。`)}}
@@ -1211,7 +1214,7 @@ document.addEventListener("change",e=>{if(ed&&e.target.name==="f-biz"){ed.d.biz=
   if(e.target.name==="w-kinmu"){readForm();ed.d.w.kinmu=e.target.value;applyKinmu(ed.d.w,ed.d);drawSheet();draftSave();return}   // 勤務を選ぶと出勤・退勤の時刻が入る
   if(e.target.name==="f-grp"){readForm();const g=GRP.find(x=>x.k===e.target.value);if(g&&grpOf(ed.d.label).k!==g.k){ed.lastIn=ed.lastIn||{};ed.lastIn[grpOf(ed.d.label).k]=ed.d.label;ed.d.label=ed.lastIn[g.k]||g.ls[0][0];fixTimes(ed.d)}drawSheet();draftSave();return}   // 1段目：その中で前に選んだラベル（無ければ最初）
   if(e.target.id==="w-shuku"){readForm();const d=ed.d;if(d.w.shuku&&d.endDate<=d.date){{const t=parse(d.date);t.setDate(t.getDate()+1);d.endDate=ymd(t)}if(!d.end||d.end>"12:00")d.end="09:00"}drawSheet();draftSave();return}   // 宿直：終了日を翌日・退勤を翌朝に
-  if(e.target.name==="f-label"||e.target.id==="w-plan"||e.target.id==="w-libonly"||e.target.id==="w-toku"||["w-leave","w-meet","w-send","w-ws","w-we","w-hdur","w-aw","w-hc","w-lib","w-lf","w-lto","w-ltm"].includes(e.target.name)){
+  if(e.target.name==="f-label"||e.target.id==="w-plan"||e.target.id==="w-koma"||e.target.id==="w-libonly"||e.target.id==="w-toku"||["w-leave","w-meet","w-send","w-ws","w-we","w-hdur","w-aw","w-hc","w-lib","w-lf","w-lto","w-ltm"].includes(e.target.name)){
     readForm();drawSheet();draftSave();return}
   if(e.target.id==="f-allday"){$("w-start").hidden=$("w-end").hidden=e.target.checked}
   if(e.target.id==="f-date"){const x=$("f-enddate");if(!x.value||x.value<e.target.value)x.value=e.target.value}

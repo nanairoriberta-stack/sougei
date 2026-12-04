@@ -957,8 +957,20 @@ const D = path.join(__dirname, "../gas/out");
     await save(); assert.match(await A.pg.locator("#f-err").textContent(), /職員を選んで/, "職員のその他は職員が要る");
     await pick("staff", "八壁"); await A.pg.check("#w-plan"); await A.pg.waitForTimeout(250); await save(2500);
     await add("uother"); await setDay(); await A.pg.fill("#f-title", "利用者その他の試し"); if (await A.pg.isChecked("#f-allday")) { await A.pg.uncheck("#f-allday"); await A.pg.waitForTimeout(200); } await A.pg.fill("#f-start", "10:00"); await A.pg.fill("#f-end", "11:00");
-    await pick("users", "中村"); await save(2500);
+    await pick("users", "中村");
+    assert.ok(await A.pg.isChecked("#w-koma"), "利用者その他：「送迎表にも載せる」は最初はチェックあり（2026-12-04）");
+    await save(2500);
+    // チェックを外すと送迎表のコマにしない（2026-12-04 依頼者「送迎表に出すのチェックボックスほしい」）
+    await add("uother"); await setDay(); await A.pg.fill("#f-title", "載せない試し"); await pick("users", "中村");
+    await A.pg.uncheck("#w-koma"); await A.pg.waitForTimeout(300);
+    assert.match(await A.pg.locator("#sgArea").innerText(), /カレンダーだけの予定/, "外すと案内が変わる");
+    await save(2500);
     const evs = Object.values(api(t, "docs.query", [{ col: "days", from: D21, to: D21 }]).data).flatMap((x) => Object.values((x && x.events) || {}));
+    { const nk = evs.find((e) => e.title === "中村 載せない試し"), yk = evs.find((e) => e.title === "中村 利用者その他の試し");
+      assert.ok(nk && nk.noKoma === true && yk && !yk.noKoma, "チェックを外した予定だけ noKoma " + JSON.stringify(nk));
+      await A.pg.evaluate(() => [...document.querySelectorAll("#panel .ev-row")].find((b) => b.textContent.includes("中村 載せない試し")).click()); await A.pg.waitForTimeout(400);
+      assert.strictEqual(await A.pg.isChecked("#w-koma"), false, "開き直してもチェックなしのまま");
+      await A.pg.keyboard.press("Escape"); await A.pg.waitForTimeout(300); }
     const so = evs.find((e) => e.title === "八壁 職員その他の試し"), uo = evs.find((e) => e.title === "中村 利用者その他の試し");   // 題名は「名前 内容」（2026-11-07）
     assert.ok(so && so.label === "sother" && so.tanto.join() === "八壁" && so.sg && so.sg.type === "staff_plan", "職員のその他：担当と送迎表の予定");
     assert.ok(uo && uo.label === "uother" && uo.users.join() === "中村" && !uo.sg, "利用者のその他：利用者だけ・送迎表には入れない");
