@@ -4423,7 +4423,46 @@ function buildWorkbook(ExcelJS, master, sheet, date, opts = {}) {
   }
   // ---- 左：部署を2つずつ（利用者・職員・配車）----
   const rowsOf = [];   // 部署の組ごとの行 {uH,uC,sH,sC,vH,vC}
-  pairs.forEach((pair, pi) => {
+  if (opts.deptTable) {
+    // 部署を1行ずつの表（見出し：利用者｜職員｜配車、左の列に部署の名前を縦に）（2026-12-04 依頼者の見本。試し）
+    const n3 = leftW, uW = Math.max(1, Math.round(n3 * 0.45)), sW = Math.max(1, Math.round(n3 * 0.35));
+    const cU = [L0, L0 + uW - 1], cS = [L0 + uW, Math.min(L1 - 1, L0 + uW + sW - 1)], cV = [cS[1] + 1, L1];
+    setCell(r, 1, "", { fill: HEADBG });
+    [[cU, "利用者"], [cS, "職員"], [cV, "配車"]].forEach(([[f, t], h]) => mergeSet(r, f, t, h, { bold: true, fill: HEADBG, hAlign: "center", vAlign: "middle" }));
+    ws.getRow(r).height = 18;
+    if (!hasSogei && hasRight) mergeSet(r, R0, R1, "特記事項(利用者)", { bold: true, fill: YELLOW, hAlign: "center", vAlign: "middle" });
+    r++;
+    const sp2 = (t) => t.replace(/・/g, "　");
+    deptsOrd.forEach((d, di) => {
+      const last = di === deptsOrd.length - 1, r2 = last ? r + 1 : r;   // いちばん下の部署は2行（右にパート職員の見出しと中身）
+      const ut = userTextOf(d.id), st = staffTextOf(d.id), vt = vehTextOf(d.id);
+      const cells = [[cS, `（${staffCountOf(d.id)}）\n` + sp2(st)], [cV, sp2(vt)]];
+      if (r2 > r) ws.mergeCells(r, 1, r2, 1);
+      setCell(r, 1, [...d.name].join("\n") + `\n${ut.n}名`, { bold: true, size: 12, fill: argbOf(d.id), hAlign: "center", vAlign: "middle" });
+      let mx = 2;
+      cells.forEach(([[f, t], tx]) => { ws.mergeCells(r, f, r2, t); setCell(r, f, tx, { vAlign: "top" }); mx = Math.max(mx, calcLines(toHankakuKana(tx), segChars(f, t))); });
+      // 利用者は名前を何列かに並べ、文字を大きく（2026-12-04 依頼者「利用者を複数列にして文字を大きく」）。休みの人は後ろに「(休)名前」
+      const UF = 16, nmU = master.users.filter((u) => u.deptId === d.id && (u.days || []).includes(wd));
+      const names = [...nmU.filter((u) => !absent[u.id]).map((u) => u.name), ...nmU.filter((u) => absent[u.id]).map((u) => "(休)" + u.name)];
+      const per1 = segChars(cU[0], cU[0]) * 1.2 * 11 / UF, longN = Math.max(2, ...names.map((x) => dispW(toHankakuKana(x))));
+      const subW = Math.max(1, Math.ceil(longN / per1)), nc = Math.max(1, Math.min(5, Math.floor(uW / subW)));
+      const nRow = Math.max(1, Math.ceil(names.length / nc));
+      for (let k = 0; k < nc; k++) {
+        const f = cU[0] + k * subW, t = k === nc - 1 ? cU[1] : f + subW - 1;
+        if (t > f || r2 > r) ws.mergeCells(r, f, r2, t);
+        const tx = names.filter((_, i) => i % nc === k).join("\n");
+        const c = setCell(r, f, tx, { vAlign: "top", size: UF, noBorder: true });
+        c.border = { top: thin, bottom: thin, left: k === 0 ? thin : undefined, right: k === nc - 1 ? thin : undefined };
+      }
+      mx = Math.max(mx, nRow * UF / 11 + 0.3, [...d.name].length + 1);
+      const o = { uH: r, uC: r, sH: r, sC: r, vH: r, vC: r2 };
+      if (last) { ws.getRow(r).height = 15; ws.getRow(r2).height = Math.max(17, contentH(mx) - 15); }
+      else ws.getRow(r).height = contentH(mx);
+      if (noteTop == null) noteTop = r;
+      rowsOf.push(o); r = r2 + 1;
+    });
+    if (!rowsOf.length) { rowsOf.push({ uH: r, uC: r, sH: r, sC: r, vH: r, vC: r + 1 }); r += 2; }
+  } else pairs.forEach((pair, pi) => {
     const sp = spansOf(pair), o = { uH: r, uC: r + 1, sH: r + 2, sC: r + 3, vH: r + 4, vC: r + 5 };
     label2(o.uH, "利用者"); label2(o.sH, "職員"); label2(o.vH, "配車");
     let mu = 1, ms = 1, mv = 1;
@@ -4471,7 +4510,7 @@ function buildWorkbook(ExcelJS, master, sheet, date, opts = {}) {
       const Ts = []; for (let T = maxL; ; T = T > 12 ? Math.ceil(T * 0.75) : T - 1) { Ts.push(T); if (T <= Math.min(3, maxL)) break; }
       for (const T of Ts) { const pl = placeOf(piecesOf(bx, T)); if (pl) layouts.push({ drop, T, pl, need: needOf(pl) }); }
     });
-    const cands = []; rowsOf.forEach((o) => [o.uC, o.sC, o.vC].forEach((x) => { if (x + 2 <= pz.vH - 1) cands.push(x); }));
+    const cands = []; rowsOf.forEach((o) => [o.uC, o.sC, o.vC].forEach((x) => { if (x + 2 <= pz.vH - 1 && !cands.includes(x)) cands.push(x); }));
     if (!cands.length) cands.push(p1.uC);
     let cBottom = cands[cands.length - 1], chosen = null;
     // 入る置き方のうち「下へのびる段の数＋部署の枠に分けなかったまとまりの数×1.5」がいちばん小さいもの（部署の枠を優先・縦にのびすぎない）
