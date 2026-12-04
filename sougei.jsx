@@ -1769,7 +1769,7 @@ function importAppExport(aoa, master) {
   let gridEnd = aoa.length;
   for (let r2 = Math.max(gridStart, 0); r2 < aoa.length; r2++) {
     const v = String((aoa[r2] || [])[0] || "").trim();
-    if (["利用者", "職員", "配車", "送迎"].includes(v)) { gridEnd = r2; break; }
+    if (["利用者", "職員", "配車", "送迎"].includes(v) || (r2 > gridStart && /\n/.test(v))) { gridEnd = r2; break; }   // 下の部署の表（2026-12-04〜）は左の列に部署の名前を縦に
   }
   const sByName = {}; master.staff.forEach((s) => { sByName[s.name] = s.id; });
   const uByName = {};
@@ -4417,13 +4417,13 @@ function buildWorkbook(ExcelJS, master, sheet, date, opts = {}) {
     const sendL = bigRuns.map((x, i) => [x, bigRunLines[i]]).filter(([x]) => x.kind === "send").map(([, l]) => l);
     const [lt, rt] = meetL.length && sendL.length ? [meetL, sendL] : [bigRunLines.slice(0, Math.ceil(bigRunLines.length / 2)), bigRunLines.slice(Math.ceil(bigRunLines.length / 2))];
     let mx = 1;
-    [[[1, A[1]], lt], [B, rt]].forEach(([[f, t], ls]) => { const tx = ls.join("\n"); mx = Math.max(mx, calcLines(toHankakuKana(tx), segChars(f, t) * (opts.deptTable ? 11 / 13 : 1)) * (opts.deptTable ? 13 / 11 : 1)); mergeSet(r, f, t, tx, { vAlign: "top", size: opts.deptTable ? 13 : undefined }); });
+    [[[1, A[1]], lt], [B, rt]].forEach(([[f, t], ls]) => { const tx = ls.join("\n"); mx = Math.max(mx, calcLines(toHankakuKana(tx), segChars(f, t) * ((opts.deptTable !== false) ? 11 / 13 : 1)) * ((opts.deptTable !== false) ? 13 / 11 : 1)); mergeSet(r, f, t, tx, { vAlign: "top", size: (opts.deptTable !== false) ? 13 : undefined }); });
     ws.getRow(r).height = contentH(mx);
     noteTop = r; r++;
   }
   // ---- 左：部署を2つずつ（利用者・職員・配車）----
   const rowsOf = [];   // 部署の組ごとの行 {uH,uC,sH,sC,vH,vC}
-  if (opts.deptTable) {
+  if ((opts.deptTable !== false)) {
     // 部署を1行ずつの表（見出し：利用者｜職員｜配車、左の列に部署の名前を縦に）（2026-12-04 依頼者の見本。試し）
     const n3 = leftW, uW = Math.max(1, Math.round(n3 * 0.45)), sW = Math.max(1, Math.round(n3 * 0.35));
     const cU = [L0, L0 + uW - 1], cS = [L0 + uW, Math.min(L1 - 1, L0 + uW + sW - 1)], cV = [cS[1] + 1, L1];
@@ -4481,7 +4481,7 @@ function buildWorkbook(ExcelJS, master, sheet, date, opts = {}) {
     rowsOf.push(o); r = o.vC + 1;
   });
   const p1 = rowsOf[0], pz = rowsOf[rowsOf.length - 1];
-  const TF2 = opts.deptTable ? 13 : undefined;   // 部署の表の形では右の欄の文字も少し大きく（2026-12-04 依頼者「セルに対して小さい文字は適度な大きさに」）
+  const TF2 = (opts.deptTable !== false) ? 13 : undefined;   // 部署の表の形では右の欄の文字も少し大きく（2026-12-04 依頼者「セルに対して小さい文字は適度な大きさに」）
 
   if (hasRight) {
     // ---- 右：特記事項(利用者)の中身（送迎〜はじめの部署の利用者の行を縦にまとめる。多いときは列を分ける）----

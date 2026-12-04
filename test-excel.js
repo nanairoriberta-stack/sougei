@@ -3,6 +3,15 @@
 global.window = {};
 const assert = require("assert");
 const E = require("./eng.cjs");
+// Excelの下の部署の表（2026-12-04〜）を読む：{部署名: {cnt:"13→14", staff:[名前]}}（結合したセルは親だけ）
+const staffTable = (ws) => { const out = {};
+  const isChild = (c) => c.isMerged && c.master && c.master.address !== c.address;
+  ws.eachRow((r, ri) => r.eachCell((c, ci) => { const v = String(c.value || ""), mm = v.match(/^職員 (\d+→\d+)$/); if (!mm || isChild(c)) return;
+    let c1 = ci; while (String(r.getCell(c1 + 1).value || "") === v) c1++;
+    const names = []; for (let k = ci; k <= c1; k++) { const cc = ws.getRow(ri + 1).getCell(k); if (isChild(cc)) continue; String(cc.value || "").split("\n").filter(Boolean).forEach((x) => names.push(x.replace(/^(早|遅):/, ""))); }
+    out[String(r.getCell(1).value || "").replace(/\n/g, "")] = { cnt: mm[1], staff: names }; }));
+  return out; };
+const deptOf = (t, name) => t[Object.keys(t).find((k) => k.startsWith(name))];
 const ExcelJS = require("./pw/node_modules/exceljs");
 (async () => {
   const m = E.mergeSeedMaster(null, E.seedMaster());
@@ -55,20 +64,17 @@ const ExcelJS = require("./pw/node_modules/exceljs");
     mi.deptByDay = { 1: dY };
     const sh = Object.assign({}, sheet, { staffOv: { [mi.id]: { deptId: dT } } });
     const ws = E.buildWorkbook(ExcelJS, E.applyDayDept(m2, 1, sh.staffOv, null, null, date), sh, date).getWorksheet("送迎表");
-    let hr = 0; ws.eachRow((r, ri) => { if (!hr && r.getCell(1).value === "職員" && /^嫁島\(/.test(String(r.getCell(2).value))) hr = ri; });
-    assert.ok(hr, "職員の欄");
-    const col = (name) => { let c0 = 0; ws.getRow(hr).eachCell((c, ci) => { if (!c0 && String(c.value).startsWith(name)) c0 = ci; }); return String(ws.getRow(hr + 1).getCell(c0).value || ""); };
-    assert.ok(col("津田").split(/[\n･]/).includes("三島"), "三島は津田の欄 " + col("津田"));
-    assert.ok(!col("嫁島").split(/[\n･]/).includes("三島"), "嫁島の欄にはいない " + col("嫁島"));
-    const cnt = (name) => { let v = ""; ws.getRow(hr).eachCell((c) => { if (!v && String(c.value).startsWith(name)) v = String(c.value); }); return v; };
+    const t = staffTable(ws);
+    assert.ok(deptOf(t, "嫁島") && deptOf(t, "津田"), "職員の欄 " + Object.keys(t));
+    assert.ok(deptOf(t, "津田").staff.includes("三島"), "三島は津田の欄 " + deptOf(t, "津田").staff);
+    assert.ok(!deptOf(t, "嫁島").staff.includes("三島"), "嫁島の欄にはいない " + deptOf(t, "嫁島").staff);
     const ws0 = E.buildWorkbook(ExcelJS, E.applyDayDept(m2, 1, {}, null, null, date), sheet, date).getWorksheet("送迎表");
-    let t0 = ""; ws0.getRow(hr).eachCell((c) => { if (!t0 && String(c.value).startsWith("津田")) t0 = String(c.value); });
+    const t0 = deptOf(staffTable(ws0), "津田").cnt, cnt = (n) => deptOf(t, n).cnt;
     assert.notStrictEqual(cnt("津田"), t0, "津田の人数が変わる " + t0 + " → " + cnt("津田"));
     console.log("パートの本日の部署 OK", t0, "→", cnt("津田")); }
   { // ﾘﾍﾞﾙﾀのみ（2026-11-23 依頼者）：出勤の時刻のマスのいちばん上に「ﾘﾍﾞﾙﾀのみ」、下の部署の職員の欄に出さない。職員のタブ（いつも）・その日の staffOv.libOnly（カレンダー）
-    const hrOf = (ws) => { let hr = 0; ws.eachRow((r, ri) => { if (!hr && r.getCell(1).value === "職員" && /^嫁島\(/.test(String(r.getCell(2).value))) hr = ri; }); return hr; };
-    // 部署は2つずつ上下の段に並ぶ（2026-12-01〜）ので、「職員」の行をすべて読む（右側の連絡事項などは見ない）
-    const deptText = (ws) => { let t = ""; ws.eachRow((r) => { if (r.getCell(1).value !== "職員") return; r.eachCell((c, ci) => { if (ci <= Math.round((ws.columnCount - 1) * 0.5) + 1) t += "|" + String(c.value || ""); }); }); return t; };
+    // 部署の表（2026-12-04〜）の職員の名前をすべて
+    const deptText = (ws) => "|" + Object.values(staffTable(ws)).flatMap((x) => x.staff).join("|");
     const cellsOf = (ws) => { const out = []; ws.eachRow((r) => r.eachCell((c) => { if (c.isMerged && c.master && c.master.address !== c.address) return; out.push(String(c.value || "")); })); return out; };
     const m4 = JSON.parse(JSON.stringify(m)), yk = m4.staff.find((s) => s.name === "八壁");
     const ws0 = E.buildWorkbook(ExcelJS, E.applyDayDept(m4, 1, {}, null, null, date), sheet, date).getWorksheet("送迎表");
@@ -101,7 +107,7 @@ const ExcelJS = require("./pw/node_modules/exceljs");
     const sh2 = Object.assign({}, sheet, { staffOv: { [st1.id]: { end: "12:30" }, [st2.id]: { start: "13:30" } } });
     const wb2 = E.buildWorkbook(ExcelJS, dm, sh2, date); const b2 = new ExcelJS.Workbook(); await b2.xlsx.load(await wb2.xlsx.writeBuffer());
     const ws = b2.getWorksheet("送迎表"); let col1 = 0, col2 = 0, row12 = 0, row1230 = 0, row13 = 0;
-    ws.eachRow((row, rn) => row.eachCell((c, cn) => { const v = String(c.value || ""); if (v === st1.name) col1 = cn; if (v === st2.name) col2 = cn; if (cn === 1 && v === "12:00") row12 = rn; if (cn === 1 && v === "13:00") row13 = rn; }));
+    ws.eachRow((row, rn) => row.eachCell((c, cn) => { const v = String(c.value || ""); if (v === st1.name && !col1) col1 = cn; if (v === st2.name && !col2) col2 = cn; /* 上の表の名前の行（下の部署の表にも名前だけのセルがある） */ if (cn === 1 && v === "12:00") row12 = rn; if (cn === 1 && v === "13:00") row13 = rn; }));
     row1230 = row12 + 1;
     assert.ok(col1 && col2 && row12 && row13, "表の位置");
     assert.ok(String(ws.getRow(row12).getCell(col1).value || "").includes("退勤"), "PM休：12:00に退勤");
@@ -110,7 +116,7 @@ const ExcelJS = require("./pw/node_modules/exceljs");
     assert.strictEqual(fillOf(row13, col2), "FFF5F5F4", "AM休：13:00は灰色"); assert.notStrictEqual(fillOf(row13 + 1, col2), "FFF5F5F4", "AM休：13:30から白");
     // 退勤は同じマスのコマのいちばん下。画面で上へ動かした位置（leaveAt）なら上（2026-11-17 依頼者「何時退勤を同一マス内で上下動かせるように」）
     { const sh3 = Object.assign({}, sh2, { blocks: [...(sheet.blocks || []), { id: "bL", kind: "block", time: "12:00", staffId: st1.id, label: "片付け", vehicleId: "" }] });
-      const cellOf = async (sh) => { const w = E.buildWorkbook(ExcelJS, dm, sh, date), b = new ExcelJS.Workbook(); await b.xlsx.load(await w.xlsx.writeBuffer()); const x = b.getWorksheet("送迎表"); let c = 0, r = 0; x.eachRow((row, rn) => row.eachCell((cc, cn) => { const v = String(cc.value || ""); if (v === st1.name) c = cn; if (cn === 1 && v === "12:00") r = rn; })); return String(x.getRow(r).getCell(c).value || ""); };
+      const cellOf = async (sh) => { const w = E.buildWorkbook(ExcelJS, dm, sh, date), b = new ExcelJS.Workbook(); await b.xlsx.load(await w.xlsx.writeBuffer()); const x = b.getWorksheet("送迎表"); let c = 0, r = 0; x.eachRow((row, rn) => row.eachCell((cc, cn) => { const v = String(cc.value || ""); if (v === st1.name && !c) c = cn; if (cn === 1 && v === "12:00") r = rn; })); return String(x.getRow(r).getCell(c).value || ""); };
       const c1 = await cellOf(sh3); assert.ok(c1.indexOf("片付け") >= 0 && c1.indexOf("片付け") < c1.indexOf("退勤"), "はじめは下: " + JSON.stringify(c1));
       const c2 = await cellOf(Object.assign({}, sh3, { staffOv: { ...sh3.staffOv, [st1.id]: { end: "12:30", leaveAt: 0 } } })); assert.ok(c2.indexOf("退勤") < c2.indexOf("片付け"), "上へ動かした: " + JSON.stringify(c2));
       const x1 = E.buildExcelHtml(dm, Object.assign({}, sh3, { staffOv: { ...sh3.staffOv, [st1.id]: { end: "12:30", leaveAt: 0 } } }), date); assert.ok(x1.indexOf("退勤") < x1.indexOf("片付け"), ".xls も同じ位置"); }
@@ -122,7 +128,7 @@ const ExcelJS = require("./pw/node_modules/exceljs");
     const sh4 = Object.assign({}, sheet, { blocks: [...sheet.blocks.filter((b) => b.staffId !== yk.id), { id: "cal_evnk_" + yk.id, kind: "block", time: "13:00", durMin: 60, staffId: yk.id, label: "不在（日野 中抜け）", calId: "evnk" }] });
     const wb4 = E.buildWorkbook(ExcelJS, dm, sh4, date); const b4 = new ExcelJS.Workbook(); await b4.xlsx.load(await wb4.xlsx.writeBuffer());
     const ws = b4.getWorksheet("送迎表"); let cy = 0, cn2 = 0; const rowOf = {};
-    ws.eachRow((row, rn) => row.eachCell((c, cn) => { const v = String(c.value || ""); if (v === yk.name) cy = cn; if (v === ni.name) cn2 = cn; if (cn === 1 && /^\d{1,2}:\d{2}$/.test(v)) rowOf[v] = rn; }));
+    ws.eachRow((row, rn) => row.eachCell((c, cn) => { const v = String(c.value || ""); if (v === yk.name && !cy) cy = cn; if (v === ni.name && !cn2) cn2 = cn; if (cn === 1 && /^\d{1,2}:\d{2}$/.test(v)) rowOf[v] = rn; }));
     const fillOf = (r, c) => ((ws.getRow(r).getCell(c).fill || {}).fgColor || {}).argb, val = (r, c) => String(ws.getRow(r).getCell(c).value || "");
     assert.ok(cy && cn2 && rowOf["13:00"] && rowOf["14:00"] && rowOf["15:00"] && rowOf["16:00"], "表の位置 " + JSON.stringify(rowOf));
     assert.strictEqual(fillOf(rowOf["13:00"], cy), "FFF5F5F4", "中抜け（カレンダー）13:00は灰色"); assert.strictEqual(fillOf(rowOf["13:00"] + 1, cy), "FFF5F5F4");
@@ -134,7 +140,7 @@ const ExcelJS = require("./pw/node_modules/exceljs");
     { const lt = m.staff.find((x) => x.name === "日野"), m2 = JSON.parse(JSON.stringify(dm)); const t2 = m2.staff.find((x) => x.id === lt.id); t2.start = "13:00"; t2.end = "22:00"; t2.shiftByDay = {};
       const wb5 = E.buildWorkbook(ExcelJS, m2, sheet, date); const b5 = new ExcelJS.Workbook(); await b5.xlsx.load(await wb5.xlsx.writeBuffer());
       const w5 = b5.getWorksheet("送迎表"); let c5 = 0; const r5 = {};
-      w5.eachRow((row, rn) => row.eachCell((c, cn) => { const v = String(c.value || ""); if (v === lt.name) c5 = cn; if (cn === 1 && /^\d{1,2}:\d{2}$/.test(v)) r5[v] = rn; }));
+      w5.eachRow((row, rn) => row.eachCell((c, cn) => { const v = String(c.value || ""); if (v === lt.name && !c5) c5 = cn; if (cn === 1 && /^\d{1,2}:\d{2}$/.test(v)) r5[v] = rn; }));
       const f5 = (r) => ((w5.getRow(r).getCell(c5).fill || {}).fgColor || {}).argb;
       assert.strictEqual(f5(r5["12:00"]), "FFF5F5F4", "遅番の人の12:00は灰色"); assert.notStrictEqual(f5(r5["13:00"]), "FFF5F5F4", "13:00から白"); }
     console.log("中抜けのExcel OK");
@@ -219,17 +225,21 @@ const ExcelJS = require("./pw/node_modules/exceljs");
       assert.ok(/◆その他\n南小は1人で帰る/.test(nt), "◆その他に手で書いた特記事項");
       const helpIn = (nt.split("◆その他")[1] || "").split("\n").some((l) => /ﾍﾙﾌﾟ \d|ヘルプ \d/.test(l));
       assert.ok(!helpIn, "ヘルプは◆その他に入れない");
-      // 部署：嫁島・津田が上の段、川津・あいのてが下の段（左半分）。特記事項(利用者)は右
-      const hdr = cells.filter((x) => /^(嫁島|津田|川津|あいのて)\(\d+名\)$/.test(x.v));
-      const pos = Object.fromEntries(hdr.map((x) => [x.v.replace(/\(.*$/, ""), x]));
-      assert.ok(pos.嫁島 && pos.津田 && pos.川津 && pos.あいのて, "4つの部署 " + hdr.map((x) => x.v).join(","));
-      assert.ok(pos.嫁島.r === pos.津田.r && pos.川津.r === pos.あいのて.r && pos.川津.r > pos.嫁島.r, "嫁島・津田が上の段、川津・あいのてが下の段");
-      assert.ok(pos.嫁島.c < pos.津田.c && pos.嫁島.c === pos.川津.c && pos.津田.c === pos.あいのて.c, "左に2列にそろう");
+      // 部署：1行ずつの表（2026-12-04〜 依頼者の見本「利用者｜職員｜配車」）。左の列に部署の名前を縦に、上から 嫁島・津田・川津・あいのて。特記事項(利用者)は右
+      const vt = (n) => [...E.toHankakuKana(n)].join("\n");
+      const pos = Object.fromEntries(["嫁島", "津田", "川津", "あいのて"].map((n) => [n, cells.find((x) => x.c === 1 && x.v === vt(n))]));
+      assert.ok(pos.嫁島 && pos.津田 && pos.川津 && pos.あいのて, "4つの部署 " + JSON.stringify(cells.filter((x) => x.c === 1).map((x) => x.v).slice(-8)));
+      assert.ok(pos.嫁島.r < pos.津田.r && pos.津田.r < pos.川津.r && pos.川津.r < pos.あいのて.r, "上から 嫁島・津田・川津・あいのて");
+      ["嫁島", "津田", "川津", "あいのて"].forEach((n) => { const hs = cells.filter((x) => x.r === pos[n].r && /^(利用者 \d+名|職員 \d+→\d+|配車)$/.test(x.v)).sort((p, q) => p.c - q.c).map((x) => x.v.split(" ")[0]);
+        assert.deepStrictEqual(hs, ["利用者", "職員", "配車"], n + " の見出し（低い行） " + hs); });
       const noteH = cells.find((x) => x.v === "特記事項(利用者)"), sogeiH = cells.find((x) => x.v === "送迎");
-      assert.ok(noteH && sogeiH && noteH.r === sogeiH.r && noteH.c > pos.津田.c, "特記事項(利用者)は送迎と同じ段の右");
+      const leftEnd = Math.max(...cells.filter((x) => x.v === "配車").map((x) => x.c));
+      assert.ok(noteH && sogeiH && noteH.r === sogeiH.r && noteH.c > leftEnd, "特記事項(利用者)は送迎と同じ段の右");
       ["連絡事項", "特記事項(職員)", "訓練", "パート職員"].map((h) => E.toHankakuKana(h)).forEach((h) => { const x = cells.find((y) => y.v === h); assert.ok(x && x.c >= noteH.c && x.r > noteH.r, h + " は右側の下"); });
-      const lastRow = (h) => cells.find((y) => y.v === h).r;
-      assert.ok(lastRow(E.toHankakuKana("パート職員")) === Math.max(...cells.filter((x) => /^(川津|あいのて)$/.test(x.v)).map((x) => x.r)), "パート職員は下の段の配車の行（下までそろう）");
+      const rowOf2 = (h) => cells.find((y) => y.v === h).r;
+      assert.ok(rowOf2(E.toHankakuKana("パート職員")) === pos.あいのて.r, "パート職員はいちばん下の部署の見出しの行（下までそろう）");
+      assert.ok(rowOf2(E.toHankakuKana("連絡事項")) > pos.嫁島.r && cells.some((y) => y.r === rowOf2(E.toHankakuKana("連絡事項")) && y.c === 1), "連絡事項などの見出しは部署の見出しの低い行（2026-12-04 依頼者「項目のセルが大きすぎる」）");
+      assert.ok((ws5.getRow(rowOf2(E.toHankakuKana("連絡事項"))).height || 0) <= 30, "見出しの行は低い " + ws5.getRow(rowOf2(E.toHankakuKana("連絡事項"))).height);
       // 取り込むと戻る（◆の見出し・列に分かれていても）
       const back5 = E.importMondayGrid(aoa5, dm3);
       assert.ok(back5.userAbsent[b1.id] && back5.userAbsent[b2.id] && back5.noRide[b3.id] && back5.noRide[b3.id].meet === "家族送り", "取り込み：欠席・迎えなし " + JSON.stringify(back5.noRide));
@@ -518,7 +528,19 @@ const ExcelJS = require("./pw/node_modules/exceljs");
   const wd = 1, us = m.users.filter((u) => (u.days || []).includes(wd));
   const a = us[0], b = us.find((u) => u.deptId === a.deptId && u.id !== a.id);
   const sh = Object.assign(E11.emptySheet(), { runs: p.runs, blocks: p.blocks, userAbsent: { [a.id]: true, [b.id]: true } });
-  const wb = E11.buildWorkbook(ExcelJS, m, sh, date);
+  { // 2026-12-04〜 部署を1行ずつの表（いつもの形）：休みの人は名前の並びの後ろに「(休)名前」
+    const wt = E11.buildWorkbook(ExcelJS, m, sh, date), bt = new ExcelJS.Workbook(); await bt.xlsx.load(await wt.xlsx.writeBuffer());
+    const cs = []; bt.getWorksheet("送迎表").eachRow((r, ri) => r.eachCell((c, ci) => cs.push({ ri, ci, v: String(c.value && c.value.richText ? c.value.richText.map((x) => x.text).join("") : c.value || "") })));
+    const k2 = (s) => E11.toHankakuKana ? E11.toHankakuKana(s) : s;
+    assert.ok([a, b].every((u) => cs.some((x) => x.v.split("\n").includes("(休)" + k2(u.name)))), "表の形：休みの人は (休)名前");
+    const ur = cs.find((x) => x.v.split("\n").includes("(休)" + k2(a.name))).ri;   // 利用者の名前の行
+    assert.ok(!cs.some((x) => x.ri === ur && !x.v.startsWith("◆") && x.v.split("\n").includes(k2(a.name))), "表の形：休みの人は来る人の並びに入れない");
+    const dn = m.departments.find((d) => d.id === a.deptId).name;
+    assert.ok(cs.some((x) => x.ci === 1 && x.v === [...k2(dn)].join("\n")), "表の形：左の列に部署の名前を縦に " + dn);
+    assert.ok(cs.some((x) => /^利用者 \d+名$/.test(x.v)) && cs.some((x) => /^職員 \d+→\d+$/.test(x.v)), "表の形：部署ごとの見出し（利用者 N名｜職員 N→N）");
+    console.log("dept table OK");
+  }
+  const wb = E11.buildWorkbook(ExcelJS, m, sh, date, { deptTable: false });   // 以前の形（2つずつの部署）
   const back = new ExcelJS.Workbook(); await back.xlsx.load(await wb.xlsx.writeBuffer());
   const ws = back.getWorksheet("送迎表"), cells = [];
   ws.eachRow((r, ri) => r.eachCell((c, ci) => cells.push({ ri, ci, v: String(c.value && c.value.richText ? c.value.richText.map((x) => x.text).join("") : c.value || "") })));
