@@ -4417,7 +4417,7 @@ function buildWorkbook(ExcelJS, master, sheet, date, opts = {}) {
     const sendL = bigRuns.map((x, i) => [x, bigRunLines[i]]).filter(([x]) => x.kind === "send").map(([, l]) => l);
     const [lt, rt] = meetL.length && sendL.length ? [meetL, sendL] : [bigRunLines.slice(0, Math.ceil(bigRunLines.length / 2)), bigRunLines.slice(Math.ceil(bigRunLines.length / 2))];
     let mx = 1;
-    [[[1, A[1]], lt], [B, rt]].forEach(([[f, t], ls]) => { const tx = ls.join("\n"); mx = Math.max(mx, calcLines(toHankakuKana(tx), segChars(f, t))); mergeSet(r, f, t, tx, { vAlign: "top" }); });
+    [[[1, A[1]], lt], [B, rt]].forEach(([[f, t], ls]) => { const tx = ls.join("\n"); mx = Math.max(mx, calcLines(toHankakuKana(tx), segChars(f, t) * (opts.deptTable ? 11 / 13 : 1)) * (opts.deptTable ? 13 / 11 : 1)); mergeSet(r, f, t, tx, { vAlign: "top", size: opts.deptTable ? 13 : undefined }); });
     ws.getRow(r).height = contentH(mx);
     noteTop = r; r++;
   }
@@ -4427,39 +4427,38 @@ function buildWorkbook(ExcelJS, master, sheet, date, opts = {}) {
     // 部署を1行ずつの表（見出し：利用者｜職員｜配車、左の列に部署の名前を縦に）（2026-12-04 依頼者の見本。試し）
     const n3 = leftW, uW = Math.max(1, Math.round(n3 * 0.45)), sW = Math.max(1, Math.round(n3 * 0.35));
     const cU = [L0, L0 + uW - 1], cS = [L0 + uW, Math.min(L1 - 1, L0 + uW + sW - 1)], cV = [cS[1] + 1, L1];
-    setCell(r, 1, "", { fill: HEADBG });
-    [[cU, "利用者"], [cS, "職員"], [cV, "配車"]].forEach(([[f, t], h]) => mergeSet(r, f, t, h, { bold: true, fill: HEADBG, hAlign: "center", vAlign: "middle" }));
-    ws.getRow(r).height = 18;
-    if (!hasSogei && hasRight) mergeSet(r, R0, R1, "特記事項(利用者)", { bold: true, fill: YELLOW, hAlign: "center", vAlign: "middle" });
-    r++;
+    if (!hasSogei && hasRight) { mergeSet(r, R0, R1, "特記事項(利用者)", { bold: true, fill: YELLOW, hAlign: "center", vAlign: "middle" }); ws.getRow(r).height = 15; r++; }
     const sp2 = (t) => t.replace(/・/g, "　");
-    deptsOrd.forEach((d, di) => {
-      const last = di === deptsOrd.length - 1, r2 = last ? r + 1 : r;   // いちばん下の部署は2行（右にパート職員の見出しと中身）
+    deptsOrd.forEach((d) => {
+      // 部署ごとに2行（上の行は低い＝右の「連絡事項」「パート職員」などの見出しがこの高さで入る。2026-12-04 依頼者「項目のセルが大きすぎる」）
+      const r2 = r + 1;
       const ut = userTextOf(d.id), st = staffTextOf(d.id), vt = vehTextOf(d.id);
-      const cells = [[cS, `（${staffCountOf(d.id)}）\n` + sp2(st)], [cV, sp2(vt)]];
-      if (r2 > r) ws.mergeCells(r, 1, r2, 1);
-      setCell(r, 1, [...d.name].join("\n") + `\n${ut.n}名`, { bold: true, size: 12, fill: argbOf(d.id), hAlign: "center", vAlign: "middle" });
-      let mx = 2;
-      cells.forEach(([[f, t], tx]) => { ws.mergeCells(r, f, r2, t); setCell(r, f, tx, { vAlign: "top" }); mx = Math.max(mx, calcLines(toHankakuKana(tx), segChars(f, t))); });
-      // 利用者は名前を何列かに並べ、文字を大きく（2026-12-04 依頼者「利用者を複数列にして文字を大きく」）。休みの人は後ろに「(休)名前」
+      ws.mergeCells(r, 1, r2, 1);
+      setCell(r, 1, [...d.name].join("\n"), { bold: true, size: 14, fill: argbOf(d.id), hAlign: "center", vAlign: "middle" });
+      // 上の低い行：利用者 12名｜職員 13→14｜配車（部署の色）
+      [[cU, `利用者 ${ut.n}名`], [cS, `職員 ${staffCountOf(d.id)}`], [cV, "配車"]].forEach(([[f, t], h]) => mergeSet(r, f, t, h, { bold: true, size: 12, fill: argbOf(d.id), hAlign: "center", vAlign: "middle" }));
+      // 利用者・職員・配車とも名前を何列かに並べ、文字を大きく（2026-12-04 依頼者「利用者を複数列にして文字を大きく」「職員も車も列増やして 文字大きくして」）
       const UF = 16, nmU = master.users.filter((u) => u.deptId === d.id && (u.days || []).includes(wd));
-      const names = [...nmU.filter((u) => !absent[u.id]).map((u) => u.name), ...nmU.filter((u) => absent[u.id]).map((u) => "(休)" + u.name)];
-      const per1 = segChars(cU[0], cU[0]) * 1.2 * 11 / UF, longN = Math.max(2, ...names.map((x) => dispW(toHankakuKana(x))));
-      const subW = Math.max(1, Math.ceil(longN / per1)), nc = Math.max(1, Math.min(5, Math.floor(uW / subW)));
-      const nRow = Math.max(1, Math.ceil(names.length / nc));
-      for (let k = 0; k < nc; k++) {
-        const f = cU[0] + k * subW, t = k === nc - 1 ? cU[1] : f + subW - 1;
-        if (t > f || r2 > r) ws.mergeCells(r, f, r2, t);
-        const tx = names.filter((_, i) => i % nc === k).join("\n");
-        const c = setCell(r, f, tx, { vAlign: "top", size: UF, noBorder: true });
-        c.border = { top: thin, bottom: thin, left: k === 0 ? thin : undefined, right: k === nc - 1 ? thin : undefined };
-      }
-      mx = Math.max(mx, nRow * UF / 11 + 0.3, [...d.name].length + 1);
-      const o = { uH: r, uC: r, sH: r, sC: r, vH: r, vC: r2 };
-      if (last) { ws.getRow(r).height = 15; ws.getRow(r2).height = Math.max(17, contentH(mx) - 15); }
-      else ws.getRow(r).height = contentH(mx);
+      const uNames = [...nmU.filter((u) => !absent[u.id]).map((u) => u.name), ...nmU.filter((u) => absent[u.id]).map((u) => "(休)" + u.name)];
+      const sNames = []; String(st).split("\n").forEach((ln) => { let pre = ""; ln.split(/[・ ]/).filter(Boolean).forEach((x) => { const m2 = x.match(/^(早:|遅:)(.*)$/); if (m2) { pre = m2[1]; x = m2[2]; } if (x) sNames.push(pre + x); }); });
+      const vNames = String(vt).split("・").filter(Boolean);
+      let nRow = 1;
+      // 列の数は名前の長さに合わせて（いちばん長い名前が入る幅で、6列まで）
+      [[cU, uNames], [cS, sNames], [cV, vNames]].forEach(([[c0, c1], names]) => {
+        const span = c1 - c0 + 1, per1 = segChars(c0, c0) * 1.2 * 11 / UF, longN = Math.max(2, ...names.map((x) => dispW(toHankakuKana(x))));
+        const subW = Math.min(span, Math.max(1, Math.ceil(longN / per1))), nc = Math.max(1, Math.min(6, Math.floor(span / subW)));
+        nRow = Math.max(nRow, Math.ceil(names.length / nc));
+        for (let k = 0; k < nc; k++) {
+          const f = c0 + k * subW, t = k === nc - 1 ? c1 : f + subW - 1;
+          if (t > f) ws.mergeCells(r2, f, r2, t);
+          const c = setCell(r2, f, names.filter((_, i) => i % nc === k).join("\n"), { vAlign: "top", size: UF, noBorder: true });
+          c.border = { top: thin, bottom: thin, left: k === 0 ? thin : undefined, right: k === nc - 1 ? thin : undefined };
+        }
+      });
+      const mx = Math.max(2, nRow * UF / 11 + 0.3);
+      ws.getRow(r).height = 18; ws.getRow(r2).height = Math.max(contentH(mx), [...d.name].length * 21 - 10);
       if (noteTop == null) noteTop = r;
-      rowsOf.push(o); r = r2 + 1;
+      rowsOf.push({ uH: r, uC: r2, sH: r, sC: r2, vH: r, vC: r2 }); r = r2 + 1;
     });
     if (!rowsOf.length) { rowsOf.push({ uH: r, uC: r, sH: r, sC: r, vH: r, vC: r + 1 }); r += 2; }
   } else pairs.forEach((pair, pi) => {
@@ -4482,6 +4481,7 @@ function buildWorkbook(ExcelJS, master, sheet, date, opts = {}) {
     rowsOf.push(o); r = o.vC + 1;
   });
   const p1 = rowsOf[0], pz = rowsOf[rowsOf.length - 1];
+  const TF2 = opts.deptTable ? 13 : undefined;   // 部署の表の形では右の欄の文字も少し大きく（2026-12-04 依頼者「セルに対して小さい文字は適度な大きさに」）
 
   if (hasRight) {
     // ---- 右：特記事項(利用者)の中身（送迎〜はじめの部署の利用者の行を縦にまとめる。多いときは列を分ける）----
@@ -4542,21 +4542,21 @@ function buildWorkbook(ExcelJS, master, sheet, date, opts = {}) {
     panels.forEach((pn, pi) => {
       const w = pi === panels.length - 1 ? R1 - cur + 1 : Math.max(2, Math.round(total * pw[pi]));
       const f = cur, t = Math.min(R1, cur + w - 1); cur = t + 1;
-      mergeSet(pTop, f, t, pn.header, { bold: true, fill: YELLOW, hAlign: "center", vAlign: "middle" });
+      mergeSet(pTop, f, t, pn.header, { bold: true, size: TF2, fill: YELLOW, hAlign: "center", vAlign: "middle" });
       const tx = pn.lines.join("\n");
       if (pEnd > pTop + 1 || t > f) ws.mergeCells(pTop + 1, f, pEnd, t);
-      setCell(pTop + 1, f, tx, { vAlign: "top" });
+      setCell(pTop + 1, f, tx, { vAlign: "top", size: TF2 });
       for (let rr = pTop + 1; rr <= pEnd; rr++) for (let cc = f; cc <= t; cc++) ws.getCell(rr, cc).border = { top: rr === pTop + 1 ? thin : undefined, bottom: rr === pEnd ? thin : undefined, left: cc === f ? thin : undefined, right: cc === t ? thin : undefined };
     });
     // ---- 右：パート職員（いちばん下の組の配車の行）----
-    mergeSet(pz.vH, R0, R1, "パート職員", { bold: true, fill: YELLOW, hAlign: "center", vAlign: "middle" });
+    mergeSet(pz.vH, R0, R1, "パート職員", { bold: true, size: TF2, fill: YELLOW, hAlign: "center", vAlign: "middle" });
     const pc = Math.min(4, Math.max(1, Math.ceil(partList.length / 3)));
     const per2 = Math.ceil(partList.length / pc) || 1, cw2 = Math.floor(total / pc);
     let mxp = 1;
     for (let ci = 0; ci < pc; ci++) {
       const f = R0 + ci * cw2, t = ci === pc - 1 ? R1 : f + cw2 - 1, tx = partList.slice(ci * per2, (ci + 1) * per2).join("\n");
       if (t > f) ws.mergeCells(pz.vC, f, pz.vC, t);
-      setCell(pz.vC, f, tx, { vAlign: "top" }); mxp = Math.max(mxp, calcLines(toHankakuKana(tx), segChars(f, t)));
+      setCell(pz.vC, f, tx, { vAlign: "top", size: TF2 }); mxp = Math.max(mxp, calcLines(toHankakuKana(tx), segChars(f, t)));
       ws.getCell(pz.vC, f).border = { top: thin, bottom: thin, left: ci === 0 ? thin : undefined, right: ci === pc - 1 ? thin : undefined };
     }
     ws.getRow(pz.vC).height = Math.max(ws.getRow(pz.vC).height || 17, contentH(mxp));
@@ -4636,10 +4636,10 @@ function printScaleOf(ws) {
 }
 /* 用紙いっぱいに一番大きく印刷できる列の幅を選ぶ（2026-11-05 依頼者「余白がかなりあるので画面いっぱい使ってほしい。文字が大きくなるなら」）。
    縦に長いと横に余白が出るので、列を広げて折り返しを減らし、縦を短くする */
-function bestColW(ExcelJS, master, sheet, date) {
+function bestColW(ExcelJS, master, sheet, date, bo) {
   let best = { w: 11, s: 0 };   // 同じくらいなら狭いほう（今までの見た目に近い）
-  for (const w of [10.5, 11, 11.5, 12, 12.5, 13, 14, 15]) {
-    try { const sc = printScaleOf(buildWorkbook(ExcelJS, master, sheet, date, { colw: w }).getWorksheet("送迎表")); if (sc > best.s + 0.005) best = { w, s: sc }; } catch (e) { break; }
+  for (const w of [10.5, 11, 11.5, 12, 12.5, 13, 14, 15, 15.5, 16, 16.5, 17, 18]) {   // 15より広い幅も（2026-12-04 依頼者「横幅はちゃんと用紙いっぱいに」）
+    try { const sc = printScaleOf(buildWorkbook(ExcelJS, master, sheet, date, Object.assign({}, bo, { colw: w })).getWorksheet("送迎表")); if (sc > best.s + 0.005) best = { w, s: sc }; } catch (e) { break; }
   }
   return best.w;
 }
