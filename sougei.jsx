@@ -1502,6 +1502,10 @@ function calNoteLines(master, events, date, edition) {
     if ((e.biz === "houkago" ? "houkago" : "seikatsu") !== myBiz && !(t === "staff_off" || t === "hwork" || t === "shift")) continue;
     if (t === "user_time" || t === "user_extra" || t === "help_cancel" || t === "liberta") { if ((sg.users || []).some((n) => users.includes(n))) out.user.push(line); continue; }   // ヘルプキャンセルも特記事項(利用者)に
     if (t === "staff_off" || t === "hwork" || t === "shift") { if ((sg.staff || []).some((n) => staff.includes(n))) { out.staff.push(line);
+      // Excelの特記事項(職員)で「早退：窪田(10:00)・石倉(12:30)」「PM休み：村松」「休み：宮永・三島」のようにまとめる（2026-12-08 依頼者「休みを下部に　早退やAMPM休みをまとめて　表記を統一」）。メモつき・特別休暇・時刻未定はそのままの行
+      const kd = memo1 ? null : t === "staff_off" && !sg.toku ? (sg.half === "am" ? ["AM休み", ""] : sg.half === "pm" ? ["PM休み", ""] : (sg.reason === "中抜け" || sg.reason === "時間休み") && e.start && e.end ? [sg.reason, `${hm(e.start)}〜${hm(e.end)}`] : e.allDay && !sg.reason ? ["休み", ""] : null)
+        : t === "shift" && !sg.tbd ? ((e.label === "early" || sg.reason === "早退") && sg.wend ? ["早退", hm(sg.wend)] : (e.label === "late" || sg.reason === "遅刻") && sg.wstart ? ["遅刻", hm(sg.wstart)] : null) : null;
+      if (kd) (out.staffKinds = out.staffKinds || []).push({ line, kind: kd[0], det: kd[1], names: (sg.staff || []).filter((n) => staff.includes(n)) });
       // 1日休み（メモなし）は Excel の特記事項(職員)の先頭「休み：八壁・…」と同じなので、そこに名前があれば出さない（2026-11-13 依頼者「ここ2重にならないように」）
       if (t === "staff_off" && !sg.half && e.allDay && !memo1 && !sg.toku) (out.wholeOff = out.wholeOff || []).push({ line, staff: (sg.staff || []).slice() }); } continue; }
     if (t) continue;
@@ -1518,7 +1522,7 @@ function calNoteLines(master, events, date, edition) {
     else if (inText(staff, title) || (e.tanto || []).some((n) => staff.includes(n))) out.staff.push(line);
     else if ((e.biz === "houkago" ? "houkago" : "seikatsu") === myBiz) out.biz.push(line);
   }
-  return { user: [...new Set(out.user)], staff: [...new Set(out.staff)], biz: [...new Set(out.biz)], wholeOff: out.wholeOff || [] };
+  return { user: [...new Set(out.user)], staff: [...new Set(out.staff)], biz: [...new Set(out.biz)], wholeOff: out.wholeOff || [], staffKinds: out.staffKinds || [] };
 }
 
 // seedのパターン(名前ベース)を現在のマスタのIDに解決してpattern形式へ
@@ -1940,6 +1944,7 @@ function importAppExport(aoa, master) {
     if (staffNoteText) {
       let ls = staffNoteText.split("\n").map((x) => x.trim()).filter(Boolean);
       // 「休み：八壁・白戸」（出力のとき休みの職員の列は出さないので、ここで休みを読み戻す。2026-11-06）。この行は出力のたびに作り直すので特記事項には残さない
+      ls = ls.filter((ln) => !/^(遅刻|早退|AM休み|PM休み|中抜け|時間休み)[：:]/.test(ln));   // カレンダーからまとめた行（出力のたびに作り直す。2026-12-08）
       ls = ls.filter((ln) => { const mm = /^休み[：:](.*)$/.exec(ln); if (!mm) return true;
         mm[1].split(/[・､、,，\s]+/).map((x) => x.trim()).filter(Boolean).forEach((n) => { const sid = sByName[n]; if (sid) staffOvOut[sid] = { ...(staffOvOut[sid] || {}), off: true }; });
         return false; });
@@ -4373,7 +4378,18 @@ function buildWorkbook(ExcelJS, master, sheet, date, opts = {}) {
 
   // カレンダーの「八壁 休み」（1日休み）は、先頭の「休み：八壁」に名前があれば出さない（二重にしない。2026-11-13 依頼者）
   const offNames = new Set(offs.map((s) => s.name));
-  const calStaffLines = (calN.staff || []).filter((l) => !(calN.wholeOff || []).some((w) => w.line === l && w.staff.length && w.staff.every((n) => offNames.has(n))));
+  const calStaffLines0 = (calN.staff || []).filter((l) => !(calN.wholeOff || []).some((w) => w.line === l && w.staff.length && w.staff.every((n) => offNames.has(n))));
+  /* 特記事項(職員)の出勤のこと（2026-12-08 依頼者「休みを下部に　早退やAMPM休みをまとめてほしい　表記を統一できるものは統一して」）：
+     カレンダーの遅刻・早退・AM休み・PM休み・中抜け・時間休みは「早退：窪田(10:00)・石倉(12:30)」の形に1行ずつまとめ、
+     1日休みは表の列の休み（offs）とカレンダーの1日休み（パートなど列の無い人も）を合わせて、いちばん下に「休み：宮永・三島」。ほかの行はそのまま上に */
+  const KIND_ORD = ["遅刻", "早退", "AM休み", "PM休み", "中抜け", "時間休み"];
+  const kindsUsed = (calN.staffKinds || []).filter((k) => k.names.length);
+  const kindLines = new Set(kindsUsed.map((k) => k.line));
+  const calStaffLines = calStaffLines0.filter((l) => !kindLines.has(l));
+  const kindGroups = {}; kindsUsed.forEach((k) => { if (k.kind === "休み") return; k.names.forEach((n) => { const v = n + (k.det ? `(${k.det})` : ""); const g = (kindGroups[k.kind] = kindGroups[k.kind] || []); if (!g.includes(v)) g.push(v); }); });
+  const toMinK = (v) => { const m = /\((\d{1,2}):(\d{2})/.exec(v); return m ? Number(m[1]) * 60 + Number(m[2]) : 0; };
+  const kindRows = KIND_ORD.filter((k) => kindGroups[k]).map((k) => `${k}：${kindGroups[k].slice().sort((a, b) => toMinK(a) - toMinK(b)).join("・")}`);
+  const offAllNames = [...offs.map((s) => s.name)]; kindsUsed.filter((k) => k.kind === "休み").forEach((k) => k.names.forEach((n) => { if (!offAllNames.includes(n)) offAllNames.push(n); }));
   const allStaffToday = master.staff.filter((s) => !s.hideInStaffList && !libOnlyOf(s, ov[s.id]) && (!fxOff(s) || wToday(s)));   // ﾘﾍﾞﾙﾀのみの人は部署の職員の欄に出さない（2026-11-23 依頼者）
   const deptMembers = (deptId) => allStaffToday.filter((s) => (s.deptId === deptId || belongDeptOf(master, s, wd) === deptId) && !((ov[s.id] || {}).off));
   const effShiftRank = (s) => { const o = ov[s.id] || {}; const st = o.start || ((s.shiftByDay || {})[wd] || {}).start || s.start; return shiftRank({ start: st }); };
@@ -4535,7 +4551,7 @@ function buildWorkbook(ExcelJS, master, sheet, date, opts = {}) {
       for (let rr = cTop; rr <= cBottom; rr++) for (let cc = R0; cc <= R1; cc++) ws.getCell(rr, cc).border = { top: rr === cTop ? thin : undefined, bottom: rr === cBottom ? thin : undefined, left: cc === R0 ? thin : undefined, right: cc === R1 ? thin : undefined }; }
 
     // ---- 右：連絡事項｜特記事項(職員)｜訓練（はじめの部署の職員の行から、パート職員の上まで）----
-    const panels = [{ header: "連絡事項", lines: contactLines }, { header: "特記事項(職員)", lines: [...(offs.length ? ["休み：" + offs.map((s) => s.name).join("・")] : []), ...String(sheet.notesStaff || "").split("\n").filter(Boolean), ...staffNotes, ...calStaffLines] }, { header: "訓練", lines: trainingLines }];
+    const panels = [{ header: "連絡事項", lines: contactLines }, { header: "特記事項(職員)", lines: [...String(sheet.notesStaff || "").split("\n").filter(Boolean), ...staffNotes, ...calStaffLines, ...kindRows, ...(offAllNames.length ? ["休み：" + offAllNames.join("・")] : [])] }, { header: "訓練", lines: trainingLines }];
     const pTop = cBottom + 1, pEnd = Math.max(pTop + 1, pz.vH - 1);
     const total = R1 - R0 + 1, pw = [0.38, 0.38, 0.24];
     let cur = R0;
