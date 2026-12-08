@@ -4379,16 +4379,18 @@ function buildWorkbook(ExcelJS, master, sheet, date, opts = {}) {
   // カレンダーの「八壁 休み」（1日休み）は、先頭の「休み：八壁」に名前があれば出さない（二重にしない。2026-11-13 依頼者）
   const offNames = new Set(offs.map((s) => s.name));
   const calStaffLines0 = (calN.staff || []).filter((l) => !(calN.wholeOff || []).some((w) => w.line === l && w.staff.length && w.staff.every((n) => offNames.has(n))));
-  /* 特記事項(職員)の出勤のこと（2026-12-08 依頼者「休みを下部に　早退やAMPM休みをまとめてほしい　表記を統一できるものは統一して」）：
-     カレンダーの遅刻・早退・AM休み・PM休み・中抜け・時間休みは「早退：窪田(10:00)・石倉(12:30)」の形に1行ずつまとめ、
+  /* 特記事項(職員)の出勤のこと（2026-12-08 依頼者「休みを下部に　早退やAMPM休みをまとめてほしい　表記を統一できるものは統一して」
+     → 同じ日（その2）「種類ごとに1行は見づらい。職員ごとに1行はくずさないで」）：
+     カレンダーの遅刻・早退・AM休み・PM休み・中抜け・時間休みは職員ごとに1行「窪田 早退(10:00)」の形にそろえ、種類の順・時刻の順に並べる。
      1日休みは表の列の休み（offs）とカレンダーの1日休み（パートなど列の無い人も）を合わせて、いちばん下に「休み：宮永・三島」。ほかの行はそのまま上に */
   const KIND_ORD = ["遅刻", "早退", "AM休み", "PM休み", "中抜け", "時間休み"];
   const kindsUsed = (calN.staffKinds || []).filter((k) => k.names.length);
   const kindLines = new Set(kindsUsed.map((k) => k.line));
   const calStaffLines = calStaffLines0.filter((l) => !kindLines.has(l));
-  const kindGroups = {}; kindsUsed.forEach((k) => { if (k.kind === "休み") return; k.names.forEach((n) => { const v = n + (k.det ? `(${k.det})` : ""); const g = (kindGroups[k.kind] = kindGroups[k.kind] || []); if (!g.includes(v)) g.push(v); }); });
-  const toMinK = (v) => { const m = /\((\d{1,2}):(\d{2})/.exec(v); return m ? Number(m[1]) * 60 + Number(m[2]) : 0; };
-  const kindRows = KIND_ORD.filter((k) => kindGroups[k]).map((k) => `${k}：${kindGroups[k].slice().sort((a, b) => toMinK(a) - toMinK(b)).join("・")}`);
+  const toMinK = (det) => { const m = /^(\d{1,2}):(\d{2})/.exec(det || ""); return m ? Number(m[1]) * 60 + Number(m[2]) : 0; };
+  const kindRows = [];
+  kindsUsed.filter((k) => k.kind !== "休み").map((k, i) => [k, i]).sort((x, y) => (KIND_ORD.indexOf(x[0].kind) - KIND_ORD.indexOf(y[0].kind)) || (toMinK(x[0].det) - toMinK(y[0].det)) || x[1] - y[1])
+    .forEach(([k]) => k.names.forEach((n) => { const v = `${n} ${k.kind}${k.det ? `(${k.det})` : ""}`; if (!kindRows.includes(v)) kindRows.push(v); }));
   const offAllNames = [...offs.map((s) => s.name)]; kindsUsed.filter((k) => k.kind === "休み").forEach((k) => k.names.forEach((n) => { if (!offAllNames.includes(n)) offAllNames.push(n); }));
   const allStaffToday = master.staff.filter((s) => !s.hideInStaffList && !libOnlyOf(s, ov[s.id]) && (!fxOff(s) || wToday(s)));   // ﾘﾍﾞﾙﾀのみの人は部署の職員の欄に出さない（2026-11-23 依頼者）
   const deptMembers = (deptId) => allStaffToday.filter((s) => (s.deptId === deptId || belongDeptOf(master, s, wd) === deptId) && !((ov[s.id] || {}).off));
@@ -4551,7 +4553,7 @@ function buildWorkbook(ExcelJS, master, sheet, date, opts = {}) {
       for (let rr = cTop; rr <= cBottom; rr++) for (let cc = R0; cc <= R1; cc++) ws.getCell(rr, cc).border = { top: rr === cTop ? thin : undefined, bottom: rr === cBottom ? thin : undefined, left: cc === R0 ? thin : undefined, right: cc === R1 ? thin : undefined }; }
 
     // ---- 右：連絡事項｜特記事項(職員)｜訓練（はじめの部署の職員の行から、パート職員の上まで）----
-    const panels = [{ header: "連絡事項", lines: contactLines }, { header: "特記事項(職員)", lines: [...String(sheet.notesStaff || "").split("\n").filter(Boolean), ...staffNotes, ...calStaffLines, ...kindRows, ...(offAllNames.length ? ["休み：" + offAllNames.join("・")] : [])] }, { header: "訓練", lines: trainingLines }];
+    const panels = [{ header: "連絡事項", lines: contactLines }, { header: "特記事項(職員)", lines: [...String(sheet.notesStaff || "").split("\n").filter((l) => l && !kindRows.includes(l.trim())), ...staffNotes, ...calStaffLines, ...kindRows, ...(offAllNames.length ? ["休み：" + offAllNames.join("・")] : [])] }, { header: "訓練", lines: trainingLines }];
     const pTop = cBottom + 1, pEnd = Math.max(pTop + 1, pz.vH - 1);
     const total = R1 - R0 + 1, pw = [0.38, 0.38, 0.24];
     let cur = R0;
@@ -11234,6 +11236,7 @@ function AppInner() {
     addG("🚻", "男性が一日中いない", maleErr, "人数・男性カバー表で確認してください");
     addG("📋", "その他の警告", otherErr, "");
     addG("📌", "その他のルール(確認)", otherRuleList, "ルールタブ「⑨ その他のルール」で確認を求めている決まりごとです。守れていればそのまま進めてください");
+    addG("🚙", "利用者が乗っていない車", emptyCarRunWarn(sheetMaster, sheetData), "迎え・送りの便に車が入っていますが、利用者がだれも乗っていません。要らない便なら消してください");
 
     if (!groups.length) {
       notify("✓ チェックOK(エラーなし)。Excelを出力します");
@@ -13151,6 +13154,16 @@ function helpNoCarWarn(master, sheetData) {
     .sort((a, b) => (toMin(a.time) || 0) - (toMin(b.time) || 0))
     .map((b) => { const stf = master.staff.find((s) => s.id === b.staffId); return `${stf ? stf.name : "保留"} ${b.time}【ヘルプ】${canonHelpLabel(b.label || "")}: 車が入っていません(公用車・自車・バス・徒歩から選んでください)`; });
 }
+// 利用者が乗っていない車（2026-12-08 依頼者「利用者の乗ってない車があれば、エラーとして最後出るように」）：
+// 迎え・送りの便で車（公用車・自車）が入っているのに、乗る利用者がいない（欠席の人だけ・だれもいない）。バス・徒歩は除く
+function emptyCarRunWarn(master, sheetData) {
+  const absent = sheetData.userAbsent || {};
+  return (sheetData.runs || []).filter((r) => (r.kind === "meet" || r.kind === "send") && r.vehicleId && !NOT_CAR[r.vehicleId]
+      && !(r.userIds || []).some((id) => !absent[id] && master.users.some((u) => u.id === id)))
+    .sort((a, b) => (toMin(a.time) || 0) - (toMin(b.time) || 0))
+    .map((r) => { const stf = master.staff.find((s) => s.id === r.staffId); const v = resolveVehicle(master, r.vehicleId);
+      return `${stf ? stf.name : "保留"} ${r.time}【${RUN_KINDS[r.kind]}】${v ? v.name : "車"}: 利用者が乗っていません(便を消すか、利用者を乗せてください)`; });
+}
 function collectSheetChecks(sheetMaster, sheet, date, patDayArg) {
     const sheetData = { staffOv: {}, userAbsent: {}, userDept: {}, notes: "", contact: "", ...sheet, blocks: canonHelpBlocks((sheet && sheet.blocks) || []),
       runs: dropOffDayRiders((sheet && sheet.runs) || [], { ...sheetMaster, peopleUntil: [] }, date, sheet && sheet.userExtra),   // sheetMaster はもうその日の一覧
@@ -13290,6 +13303,7 @@ function collectSheetChecks(sheetMaster, sheet, date, patDayArg) {
     addG("🚻", "男性が一日中いない", maleErr, "人数・男性カバー表で確認してください");
     addG("📋", "その他の警告", otherErr, "");
     addG("📌", "その他のルール(確認)", otherRuleList, "ルールタブ「⑨ その他のルール」で確認を求めている決まりごとです。守れていればそのまま進めてください");
+    addG("🚙", "利用者が乗っていない車", emptyCarRunWarn(sheetMaster, sheetData), "迎え・送りの便に車が入っていますが、利用者がだれも乗っていません。要らない便なら消してください");
 
     return groups;
 }
