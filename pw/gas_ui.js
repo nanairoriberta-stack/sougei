@@ -1137,6 +1137,61 @@ const D = path.join(__dirname, "../gas/out");
     await A.pg.locator("#panel .ev-row", { hasText: "馬場 こちらから迎え" }).evaluate((b) => b.click()).catch(() => {}); await A.pg.waitForTimeout(400);
     if (await A.pg.locator('input[name="w-meet"]').count()) { assert.strictEqual(await A.pg.evaluate(() => document.querySelector('input[name="w-meet"]:checked').value), "go", "開き直しても"); await A.pg.keyboard.press("Escape"); await A.pg.waitForTimeout(300); }
     console.log("家族送迎の人をこちらから迎える:", ev.title); }
+  { // 迎え先だけ変えて時刻は未定（2026-12-09 依頼者「送迎の変更で、場所だけ変えて時間未定の場合もある」）
+    const D = "2026-11-30";
+    await add("ride"); await A.pg.fill("#f-date", D); await A.pg.fill("#f-enddate", D); await pick("users", "森"); await A.pg.waitForTimeout(200);
+    await A.pg.check('input[name="w-meet"][value="time"]'); await A.pg.waitForTimeout(300);
+    assert.ok(await A.pg.locator("#w-meett").count(), "はじめは時刻の欄");
+    await A.pg.check('input[name="w-mtm"][value="tbd"]'); await A.pg.waitForTimeout(300);
+    assert.strictEqual(await A.pg.locator("#w-meett").count(), 0, "時刻は未定 → 時刻の欄は出さない");
+    assert.ok(await A.pg.locator("[data-tbd-note]").isVisible(), "案内");
+    await A.pg.fill("#w-mplace", "実家"); await save(2000);
+    if (await A.pg.locator("#askOv").count()) { await A.pg.click('[data-ask-send="no"]'); await A.pg.waitForTimeout(300); }
+    const evs = Object.values(api(t, "docs.query", [{ col: "days", from: D, to: D }]).data.reduce((a, d) => Object.assign(a, d.events), {}));
+    const ev = evs.find((e) => /^森 /.test(e.title) && e.sg && e.sg.type === "user_time");
+    assert.ok(ev && ev.sg.meetTbd === true && !ev.sg.meet && ev.sg.meetPlace === "実家" && ev.title === "森 迎え時刻未定・迎え先実家", "予定 " + JSON.stringify(ev && { t: ev.title, sg: ev.sg }));
+    await A.pg.locator("#panel .ev-row", { hasText: "森 迎え時刻未定" }).evaluate((b) => b.click()).catch(() => {}); await A.pg.waitForTimeout(400);
+    if (await A.pg.locator('input[name="w-mtm"]').count()) { assert.ok(await A.pg.isChecked('input[name="w-mtm"][value="tbd"]'), "開き直しても時刻は未定"); await A.pg.keyboard.press("Escape"); await A.pg.waitForTimeout(300); }
+    console.log("迎え先だけ変えて時刻は未定:", ev.title); }
+  { // 時刻はいつもどおりで、送り先だけ変える（2026-12-09 依頼者「時間変わらず、場所だけ変わる場合もある」）
+    const D = "2026-11-29";
+    await add("rsend"); await A.pg.fill("#f-date", D); await A.pg.fill("#f-enddate", D); await pick("users", "森"); await A.pg.waitForTimeout(200);
+    await A.pg.check('input[name="w-send"][value="time"]'); await A.pg.waitForTimeout(300);
+    await A.pg.check('input[name="w-stm"][value="keep"]'); await A.pg.waitForTimeout(300);
+    assert.strictEqual(await A.pg.locator("#w-sendt").count(), 0, "いつもの時刻のまま → 時刻の欄は出さない");
+    assert.ok(await A.pg.locator("[data-keep-note]").isVisible(), "送り先を入れる案内");
+    await save(600); assert.match(await A.pg.locator("#f-err").textContent(), /送り先を入れて/, "送り先が要る");
+    await A.pg.fill("#w-splace", "病院"); await save(2000);
+    const evs = Object.values(api(t, "docs.query", [{ col: "days", from: D, to: D }]).data.reduce((a, d) => Object.assign(a, d.events), {}));
+    const ev = evs.find((e) => /^森 /.test(e.title) && e.sg && e.sg.type === "user_time");
+    assert.ok(ev && !ev.sg.send && !ev.sg.sendTbd && ev.sg.sendPlace === "病院" && ev.title === "森 送り先病院", "予定 " + JSON.stringify(ev && { t: ev.title, sg: ev.sg }));
+    await A.pg.locator("#panel .ev-row", { hasText: "森 送り先病院" }).evaluate((b) => b.click()).catch(() => {}); await A.pg.waitForTimeout(400);
+    if (await A.pg.locator('input[name="w-stm"]').count()) { assert.ok(await A.pg.isChecked('input[name="w-stm"][value="keep"]'), "開き直してもいつもの時刻のまま"); await A.pg.keyboard.press("Escape"); await A.pg.waitForTimeout(300); }
+    console.log("時刻はそのまま送り先だけ:", ev.title); }
+  { // 別の日にコピー（2026-12-09 依頼者「全く同じ内容を別日にコピーできる機能が全体的に欲しい」）
+    const D0 = "2026-12-01";
+    const cpc = async (sel) => { await A.pg.locator(sel).first().evaluate((b) => b.scrollIntoView({ block: "center" })); await A.pg.waitForTimeout(100); await A.pg.click(sel); };
+    await add("user"); await A.pg.fill("#f-date", D0); await A.pg.fill("#f-enddate", D0); await pick("users", "猪原"); await A.pg.waitForTimeout(200);
+    await cpc("[data-copy-open]"); await A.pg.waitForTimeout(300);
+    assert.ok(await A.pg.locator("[data-copy-box]").isVisible(), "コピーの欄");
+    await cpc('[data-copy-next="1"]'); await A.pg.waitForTimeout(200); await cpc('[data-copy-next="7"]'); await A.pg.waitForTimeout(200);
+    assert.deepStrictEqual(await A.pg.$$eval("[data-copy-date]", (o) => o.map((x) => x.dataset.copyDate)), ["2026-12-02", "2026-12-09"], "次の日・1週間後");
+    await A.pg.fill("#cp-date", "2026-12-04"); await cpc("[data-copy-add]"); await A.pg.waitForTimeout(200);
+    await cpc('[data-copy-del="2026-12-09"]'); await A.pg.waitForTimeout(200);
+    assert.match(await A.pg.locator("[data-copy-go]").innerText(), /2日に入れる/, "2日");
+    await cpc("[data-copy-go]"); await A.pg.waitForTimeout(2500);
+    const q = (d) => Object.values(api(t, "docs.query", [{ col: "days", from: d, to: d }]).data.reduce((a, x) => Object.assign(a, x.events), {})).filter((e) => !e.deleted && e.sg && e.sg.type === "user_absent" && (e.sg.users || []).includes("猪原"));
+    assert.strictEqual(q("2026-12-02").length, 1, "12/2 に入った"); assert.strictEqual(q("2026-12-04").length, 1, "12/4 に入った"); assert.strictEqual(q("2026-12-09").length, 0, "外した日は入らない");
+    assert.ok(await A.pg.locator("#ov").count(), "入力画面はそのまま（元の予定はまだ保存していない）");
+    assert.strictEqual(q(D0).length, 0, "元の予定はそのまま（まだ入っていない）");
+    // 同じ日にもう一度 → 入れない
+    await cpc("[data-copy-open]"); await A.pg.waitForTimeout(300); await cpc('[data-copy-next="1"]'); await A.pg.waitForTimeout(200);
+    await cpc("[data-copy-go]"); await A.pg.waitForTimeout(800);
+    assert.match(await A.pg.locator("#f-err").textContent(), /同じ予定がもう入っています/, "二重には入れない");
+    assert.strictEqual(q("2026-12-02").length, 1, "12/2 は1つのまま");
+    await cpc("[data-copy-cancel]"); await A.pg.waitForTimeout(200);
+    await save(1500); assert.strictEqual(q(D0).length, 1, "元の予定を保存");
+    console.log("別の日にコピー OK"); }
   { // 送迎なしの理由に「その他」（送り・迎えそれぞれ。2026-11-12 依頼者）
     const D25 = "2026-11-27";
     await add("ride"); await A.pg.fill("#f-date", D25); await A.pg.fill("#f-enddate", D25); await pick("users", "森"); await A.pg.waitForTimeout(200);

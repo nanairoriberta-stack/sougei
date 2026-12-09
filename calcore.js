@@ -98,6 +98,7 @@ function normSg(x) {
     dept: x.type === "hwork" || x.type === "shift" ? str(x.dept, 40) : "",       // その日の部署は送迎表の名前で持つ
     wstart: x.type === "shift" ? t(x.wstart) : "", wend: x.type === "shift" ? t(x.wend) : "",  // 勤務時間変更：出勤・退勤の時刻（空ならいつもどおり）
     meetPlace: x.type === "user_time" || x.type === "user_extra" ? str(x.meetPlace, 40) : "", sendPlace: x.type === "user_time" || x.type === "user_extra" ? str(x.sendPlace, 40) : "",
+    ...((x.type === "user_time" || x.type === "user_extra") && x.meetTbd === true ? { meetTbd: true } : {}), ...((x.type === "user_time" || x.type === "user_extra") && x.sendTbd === true ? { sendTbd: true } : {}),   // 迎え・送りの時刻は未定（場所だけ変える。2026-12-09）
     ...(x.type === "shift" && x.noRide === true ? { noRide: true } : {}),
     ...((x.type === "shift" || x.type === "hwork") && x.libOnly === true ? { libOnly: true } : {}),
     ...(x.type === "hwork" && x.shuku === true ? { shuku: true } : {}),
