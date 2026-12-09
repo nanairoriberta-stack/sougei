@@ -350,6 +350,36 @@ const D = path.join(__dirname, "../gas/out");
     assert.match(await P.pg.locator("#sghAttMsg").innerText(), /出しました/);
     await P.pg.click("#sghAttClose"); await P.pg.waitForTimeout(200);
     console.log("期間の出欠（Excel）:", got.name, "○", marks); }
+  { // 申請もれのお知らせ（2026-12-09 依頼者「残業や有給申請がある場合、別から持ってきたデータ読み込ませて、個人ごとに通知」「ほかのシステムから出したExcel・CSV」）
+    const [n1, n2] = rows().filter((r) => r[1] && r[1] !== "管理者").slice(1, 3).map((r) => String(r[1]));
+    await P.pg.click(".sgh-chip"); await P.pg.waitForTimeout(200); await P.pg.click('.sgh-menu [data-a="remind"]'); await P.pg.waitForSelector("[data-remind]");
+    // CSV（見出しの上に題の行・名前は空白入り・知らない名前）
+    const csv = `勤怠チェック 2026年12月\n社員番号,氏名,対象日,区分\n1,"${n1}",2026/12/05,有給\n2,${n1},2026/12/08,残業\n3,${n2},12/6,残業\n4,ほげ山,12/7,有給\n`;
+    await P.pg.setInputFiles("[data-rm-file]", { name: "check.csv", mimeType: "text/csv", buffer: Buffer.from(csv, "utf8") });
+    await P.pg.waitForSelector("[data-rm-check]");
+    assert.strictEqual(await P.pg.$eval("[data-rm-name]", (x) => x.selectedOptions[0].textContent), "氏名", "名前の列を見出しから選ぶ");
+    assert.strictEqual(await P.pg.$eval("[data-rm-kind]", (x) => x.selectedOptions[0].textContent), "区分");
+    assert.match(await P.pg.textContent("[data-rm-ex]"), new RegExp(`${n1} さんに「12/5\\(土\\) 有給の申請がされていません」（全部で 4件）`));
+    await P.pg.click("[data-rm-check]"); await P.pg.waitForSelector("[data-rm-list]");
+    assert.deepStrictEqual(await P.pg.$$eval("[data-rm-person]", (l) => l.map((x) => x.dataset.rmPerson)), [n1, n2], "2人");
+    assert.match(await P.pg.textContent(`[data-rm-person="${n1}"]`), /12\/8\(火\) 残業の申請がされていません/);
+    assert.match(await P.pg.textContent("[data-rm-miss]"), /ほげ山.*職員の名前に見つかりません/);
+    assert.ok(await P.pg.locator("[data-rm-nodev]").count() >= 1, "通知を受け取る設定のない人に注意");
+    await P.pg.locator(`[data-rm-person="${n2}"] input`).uncheck();
+    await P.pg.click("[data-rm-send]"); await P.pg.waitForSelector("[data-rm-done]");
+    const lg = g.sheets.get("変更履歴").data.filter((r) => String(r[4]) === "申請もれのお知らせ").pop();
+    assert.ok(lg && new RegExp(`^1人（2件）`).test(String(lg[5])), "チェックした人の分だけ送る " + (lg && lg[5]));
+    // Excel（日付のセル）
+    const ExcelJS = require("exceljs"), wb = new ExcelJS.Workbook(), ws = wb.addWorksheet("一覧");
+    ws.addRow(["名前", "日付", "内容"]); ws.addRow([n2, new Date(Date.UTC(2026, 11, 10)), "有給"]);
+    await P.pg.setInputFiles("[data-rm-file]", { name: "check.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from(await wb.xlsx.writeBuffer()) });
+    await P.pg.waitForFunction(() => /12\/10\(木\) 有給の申請がされていません/.test((document.querySelector("[data-rm-ex]") || {}).textContent || ""), null, { timeout: 15000 })
+      .catch(async (e) => { throw new Error("Excel: " + await P.pg.evaluate(() => [(document.querySelector("[data-rm-ex]") || {}).textContent, document.getElementById("sghRmMsg").textContent].join(" / "))); });
+    // Shift_JIS のCSV（日本のシステムに多い）
+    await P.pg.setInputFiles("[data-rm-file]", { name: "sjis.csv", mimeType: "text/csv", buffer: require("iconv-lite").encode(`氏名,日付,種別\r\n${n1},2026/12/11,残業\r\n`, "Shift_JIS") });
+    await P.pg.waitForFunction((n) => (((document.querySelector("[data-rm-ex]") || {}).textContent) || "").includes(n + " さんに「12/11(金) 残業の申請がされていません」"), n1, { timeout: 15000 });
+    await P.pg.click("#sghRmClose"); await P.pg.waitForTimeout(200);
+    console.log("申請もれのお知らせ OK", n1, n2); }
   { // 訓練のタブ（2026-11-30 依頼者「訓練のタブはこちらで記入したものを使いたいので、送迎パターンなどから拾わないように。追加・削除・変更を簡単に」「松本を訓練送り、訓練迎えを入れてほしい」）
     const mv = api(t, "kv.get", ["v2:master"]).data.value, u1 = mv.users.find((u) => u.name !== "松本"), st = mv.staff[0];
     // 送迎表の訓練の便は拾わない

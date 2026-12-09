@@ -9,7 +9,7 @@
  */
 
 var APP = {
-  VERSION: '2026.12.09c',
+  VERSION: '2026.12.09d',
   SESSION_DAYS: 3650,   // ログアウトするまで出ない（2026-11-07 依頼者。以前は120日）。使っているあいだは期限をのばす（session_）
   PIN_FAIL_LIMIT: 5,
   PIN_LOCK_MIN: 15,
@@ -189,6 +189,44 @@ function pushTestDaily_(me) {
   var trig = ScriptApp.getProjectTriggers().map(function (t) { return t.getHandlerFunction(); });
   log_(me, '通知', '今日の予定を送ってみる', '登録の端末 ' + devices + '台・送れた ' + (r.sent || 0) + '台');
   return { sent: r.sent || 0, devices: devices, daily: trig.indexOf('pushDaily') >= 0, tomorrow: trig.indexOf('pushTomorrow') >= 0 };
+}
+/* 申請もれのお知らせ（2026-12-09 依頼者「残業や有給申請がある場合、別から持ってきたデータ読み込ませて、個人ごとに通知」→「ほかのシステムから出したExcel・CSV」「有給申請されていません・残業申請されていませんを本人に」）
+   画面（gashost の showRemind）がファイルを読み、名前と文を {name, text} にして送る。サーバーは名前を職員ID シートの名前に合わせ（空白は見ない・名字だけでも1人に決まれば）、
+   人ごとに1つの通知にまとめて、その人の端末にだけ送る。dry＝送らずに合わせた結果だけ返す（画面の確認用）。送迎表の担当者・管理者だけ */
+function remindMatch_(name, list) {
+  var k = String(name || '').normalize('NFKC').replace(/[\s　・]/g, ''); if (!k) return { st: 'none' };
+  var ex = list.filter(function (s) { return s.key === k; }); if (ex.length === 1) return { st: 'ok', s: ex[0] }; if (ex.length > 1) return { st: 'many', c: ex };
+  var c = list.filter(function (s) { return s.key && (s.key.indexOf(k) === 0 || k.indexOf(s.key) === 0); });   // 「橋本」＝「橋本 太郎」、「橋本太郎」＝「橋本」
+  if (c.length === 1) return { st: 'ok', s: c[0] }; return c.length ? { st: 'many', c: c } : { st: 'none' };
+}
+function pushRemind_(me, a) {
+  if (!(me.role === '管理者' || me.role === '送迎表')) throw { code: 'invalid_argument', message: '申請もれのお知らせは、送迎表の担当者・管理者だけが送れます' };
+  var items = (a && a.items || []).slice(0, 2000).map(function (x) { return { name: String(x && x.name || '').slice(0, 40).trim(), text: String(x && x.text || '').replace(/\s+/g, ' ').slice(0, 120).trim() }; }).filter(function (x) { return x.name && x.text; });
+  if (!items.length) throw { code: 'invalid_argument', message: '送る内容がありません（名前とお知らせの文が入った行がありません）' };
+  var list = staffList_().map(function (s) { return { no: s.no, name: s.name, key: String(s.name).normalize('NFKC').replace(/[\s　・]/g, '') }; });
+  var sh = pushSheet_(), n = sh.getLastRow(), dev = {};
+  if (n > 1) sh.getRange(2, 1, n - 1, 1).getValues().forEach(function (r) { var k = normNo_(r[0]); dev[k] = (dev[k] || 0) + 1; });
+  var people = {}, order = [], miss = [];
+  items.forEach(function (x, xi) {
+    var m = remindMatch_(x.name, list);
+    if (m.st !== 'ok') { miss.push({ name: x.name, text: x.text, why: m.st === 'many' ? '同じ名前の人が' + m.c.length + '人います（' + m.c.map(function (s) { return s.name; }).slice(0, 4).join('・') + '）' : '職員の名前に見つかりません' }); return; }
+    var p = people[m.s.no]; if (!p) { p = people[m.s.no] = { no: m.s.no, name: m.s.name, texts: [], idx: [], devices: dev[m.s.no] || 0 }; order.push(m.s.no); }
+    p.idx.push(xi); if (p.texts.indexOf(x.text) < 0) p.texts.push(x.text);
+  });
+  var res = { people: order.map(function (k) { return people[k]; }), miss: miss, entry: !!entryUrl_() };
+  if (a.dry) return res;
+  var title = String(a.title || '📝 申請がされていません').slice(0, 40), sent = 0, gone = 0, got = 0;
+  res.people.forEach(function (p) {
+    if (!p.devices) { p.sent = 0; return; }
+    var only = {}; only[normNo_(p.no)] = 1;
+    var body = p.texts.slice(0, 8).join('\n') + (p.texts.length > 8 ? '\nほか' + (p.texts.length - 8) + '件' : '');
+    var r = pushSend_({ title: title, body: body, tag: 'remind', url: '/?page=calendar' }, null, only) || {};
+    p.sent = r.sent || 0; sent += p.sent; gone += r.gone || 0; if (p.sent) got++;
+  });
+  var noDev = res.people.filter(function (p) { return !p.sent; }).map(function (p) { return p.name; });
+  log_(me, '通知', '申請もれのお知らせ', res.people.length + '人（' + items.length + '件）・届いた人 ' + got + '人（端末' + sent + '台）' + (noDev.length ? '・届かなかった人：' + noDev.slice(0, 30).join('・') : '') + (miss.length ? '・名前が合わない ' + miss.length + '件' : ''));
+  res.sent = sent; res.got = got; res.gone = gone;
+  return res;
 }
 function ensurePushTomorrow_() {
   if (ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'pushTomorrow'; })) return;
@@ -463,6 +501,7 @@ var HANDLERS = {
   'push.prefs': function (me) { try { ensurePushTriggers_(); } catch (e) {} return pushPrefs_(me.no); },
   'push.testDaily': function (me) { return pushTestDaily_(me); },
   'push.setPrefs': function (me, a) { return pushPrefsSet_(me, a[0]); },
+  'push.remind': function (me, a) { return pushRemind_(me, a[0] || {}); },
   'log.list': function (me, a) { if (me.role !== '管理者') throw { code: 'denied', message: '管理者のみ' }; return logList_(a[0] || 200); },
   'ai.messages': function (me, a) { return aiMessages_(me, a[0]); },
   'prop.list': function (me) { if (me.role !== '管理者' && me.role !== '送迎表') return []; return propList_(); },

@@ -398,6 +398,23 @@ async function bootstrap() {
       assert.ok(tr.devices === 1 && tr.sent === 1 && tr.daily && tr.tomorrow, JSON.stringify(tr));
       assert.deepStrictEqual(calls.filter((c) => c.u.endsWith("/push/send")).flatMap((c) => c.body.items.map((x) => x.endpoint)), ["https://web.push.apple.com/YAKABE1"], "試し送りは自分の端末だけ");
       assert.ok(g.sheets.get("変更履歴").data.some((r) => String(r[4]) === "今日の予定"), "毎朝の通知を送ったことが変更履歴に残る"); }
+    { // 申請もれのお知らせ（2026-12-09 依頼者「残業や有給申請…個人ごとに通知」「有給申請されていません・残業申請されていませんを本人に」）
+      const items = [{ name: "日野", text: "12/5(金) 有給の申請がされていません" }, { name: "日 野", text: "12/8(月) 残業の申請がされていません" }, { name: "八壁", text: "12/6(土) 残業の申請がされていません" },
+        { name: "井川", text: "12/7 有給の申請がされていません" }, { name: "ほげ山", text: "12/7 有給の申請がされていません" }];
+      await b.call("push.remind", { items, dry: true }).then(() => assert.fail("一般の職員は送れない"), (e) => assert.strictEqual(e.code, "invalid_argument"));
+      g.sheets.get("職員ID").data.find((r) => String(r[0]) === noOf(g, "八壁"))[2] = "送迎表"; try { g.ctx.CacheService.getScriptCache().removeAll && g.ctx.CacheService.getScriptCache().removeAll([]); } catch (e) {}
+      const a2 = device(g); await a2.login(noOf(g, "八壁"), pinOf(g, "八壁"));
+      calls.length = 0; const dr = await a2.call("push.remind", { items, dry: true });
+      assert.strictEqual(calls.filter((c) => c.u.endsWith("/push/send")).length, 0, "確かめるだけでは送らない");
+      assert.deepStrictEqual(dr.people.map((p) => [p.name, p.texts.length, p.devices > 0, p.idx]), [["日野", 2, true, [0, 1]], ["八壁", 1, true, [2]], ["井川", 1, false, [3]]], JSON.stringify(dr.people));
+      assert.deepStrictEqual(dr.miss.map((m) => m.name), ["ほげ山"], "名前が合わない行");
+      calls.length = 0; const sr = await a2.call("push.remind", { items: items.slice(0, 2).concat(items.slice(3, 4)) });
+      const ss = calls.filter((c) => c.u.endsWith("/push/send")).map((c) => c.body);
+      assert.deepStrictEqual(ss.map((x) => x.items.map((i) => i.endpoint)), [["https://web.push.apple.com/HINO2"]], "日野の端末にだけ（八壁は送らなかった・井川は端末なし）");
+      assert.strictEqual(ss[0].payload.title, "📝 申請がされていません");
+      assert.strictEqual(ss[0].payload.body, "12/5(金) 有給の申請がされていません\n12/8(月) 残業の申請がされていません", "1人に1つの通知にまとめる");
+      assert.ok(sr.got === 1 && sr.people.find((p) => p.name === "井川").sent === 0, JSON.stringify(sr));
+      assert.ok(g.sheets.get("変更履歴").data.some((r) => String(r[4]) === "申請もれのお知らせ" && /届かなかった人：井川/.test(String(r[5]))), "変更履歴に残る"); }
     return d.payload.title + " / " + sent[0].body.payload.body;
   });
   await test("アイコン・題名：「設定」シートB6のGoogleドライブの画像をアイコンに、題名は「なないろ…」（2026-11-16 依頼者のアイコン）", async () => {

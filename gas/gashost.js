@@ -57,6 +57,12 @@ const css = `
 .sgh-card input{height:48px;border:1px solid #cfd8d4;border-radius:10px;padding:0 14px;font-size:22px;letter-spacing:.2em;font-family:ui-monospace,Menlo,monospace}
 .sgh-warn{background:#fff7ed;border:1px solid #fdba74;border-radius:8px;padding:8px;font-size:13px}.sgh-steps{font-size:13px;margin:6px 0 0 18px;padding:0}.sgh-card a.go{display:flex;align-items:center;justify-content:center;height:48px;border-radius:10px;background:#1d4ed8;color:#fff;font-weight:700;text-decoration:none;margin:6px 0}.sgh-card button.go{height:48px;border:0;border-radius:10px;background:#13795b;color:#fff;font-size:16px;font-weight:700}
 .sgh-card button.go:disabled{opacity:.5}
+.sgh-card[data-remind]{width:min(640px,100%);max-height:calc(100vh - 32px);overflow:auto}
+.sgh-card[data-remind] input:not([type=file]):not([type=checkbox]),.sgh-card[data-remind] select{height:40px;font-size:15px;letter-spacing:normal;font-family:inherit;border:1px solid #cfd8d4;border-radius:10px;padding:0 10px}
+.sgh-card[data-remind] input[type=file]{height:auto;font-size:14px;letter-spacing:normal;border:0;padding:0}
+.sgh-rm-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}.sgh-rm-list{border:1px solid #e2e8e5;border-radius:10px;font-size:13px;max-height:42vh;overflow:auto}
+.sgh-rm-p{display:flex;gap:8px;align-items:flex-start;padding:8px 10px;border-bottom:1px solid #eef2f0}.sgh-rm-p:last-child{border-bottom:0}.sgh-rm-p input{height:auto!important;margin-top:3px}
+.sgh-rm-p small{color:#64748b}.sgh-rm-nodev{color:#b45309;font-size:12px}.sgh-rm-miss{background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:8px;font-size:12px;color:#991b1b}
 .sgh-err{color:#c23a32;font-size:13px;min-height:1em}
 .sgh-chip{position:fixed;right:max(10px,env(safe-area-inset-right,0px));bottom:max(10px,env(safe-area-inset-bottom,0px));z-index:4000;background:#18201d;color:#fff;border:0;border-radius:999px;padding:7px 14px;font:12px system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.2)}
 .sgh-chip{transition:opacity .2s} body:has(.fixed.inset-0) .sgh-chip,body:has(.fixed.inset-0) .sgh-chipbox{display:none}
@@ -221,11 +227,11 @@ function toggleMenu() {
   else if (page !== "calendar") links.push(`<a href="${esc(url("?page=calendar" + dq))}" target="_top">📅 カレンダー</a>`);
   if (isExec(BASE) && page !== "shift") links.push(`<a href="${esc(url("?page=shift"))}" target="_top">🗓 シフト表（希望休）</a>`);   // マンション職員の早番・遅番（2026-11-02）
   if (isExec(BASE) && (me.canSougei || me.admin)) [["v1", "現体制版"], ["v2", "新体制版"], ["v3", "りんく・ぷれいす版"]].forEach(([e, l]) => { if (!(page === "sougei" && e === ED)) links.push(`<a href="${esc(url("?page=sougei&e=" + e + dq))}" target="_top">🚌 送迎表（${l}）</a>`); });
-  menu.innerHTML = `<small>${esc(me.no)} ${esc(me.name)}（${esc(me.role)}）</small>${links.join("")}<button data-a="keep">📱 ログインしたままにする（iPhone）</button><button data-a="push">🔔 通知の設定</button>${me.canSougei || me.admin ? `<button data-a="att">📋 期間の出欠（Excel）</button>` : ""}${me.admin ? `<button data-a="log">📝 変更履歴</button>` : ""}<button data-a="pin">🔑 暗証番号を変更</button><button data-a="out">ログアウト</button><small>版 ${esc(me.version || "")}</small>`;
+  menu.innerHTML = `<small>${esc(me.no)} ${esc(me.name)}（${esc(me.role)}）</small>${links.join("")}<button data-a="keep">📱 ログインしたままにする（iPhone）</button><button data-a="push">🔔 通知の設定</button>${me.canSougei || me.admin ? `<button data-a="att">📋 期間の出欠（Excel）</button><button data-a="remind">📝 申請もれのお知らせ</button>` : ""}${me.admin ? `<button data-a="log">📝 変更履歴</button>` : ""}<button data-a="pin">🔑 暗証番号を変更</button><button data-a="out">ログアウト</button><small>版 ${esc(me.version || "")}</small>`;
   menu.onclick = (e) => {
     const a = e.target.closest("[data-a]"); if (!a) return;
     menu.remove(); menu = null;
-    if (a.dataset.a === "out") logout(); else if (a.dataset.a === "pin") askNewPin(false); else if (a.dataset.a === "log") showLog(); else if (a.dataset.a === "att") showAttendance(); else if (a.dataset.a === "keep") showKeepLink(); else if (a.dataset.a === "push") showPushMenu();
+    if (a.dataset.a === "out") logout(); else if (a.dataset.a === "pin") askNewPin(false); else if (a.dataset.a === "log") showLog(); else if (a.dataset.a === "att") showAttendance(); else if (a.dataset.a === "remind") showRemind(); else if (a.dataset.a === "keep") showKeepLink(); else if (a.dataset.a === "push") showPushMenu();
   };
   document.body.appendChild(menu);
 }
@@ -279,6 +285,116 @@ function showAttendance() {
       msg.textContent = "出しました。";
     } catch (e) { msg.textContent = (e && e.message) || "出せませんでした"; }
     go.disabled = false;
+  };
+}
+/* 📝 申請もれのお知らせ（2026-12-09 依頼者「残業や有給申請がある場合、別から持ってきたデータ読み込ませて、個人ごとに通知」「ほかのシステムから出したExcel・CSV」「有給申請されていません・残業申請されていませんを本人に」）
+   ファイルはこの端末の中で読む（外へは送らない）→ 名前の列・日付の列・内容の列を選ぶ → 文の形「{日付} {内容}の申請がされていません」→ サーバーで名前を職員に合わせて確かめる（dry）→ 送る */
+const RM_WD = ["日", "月", "火", "水", "木", "金", "土"];
+function rmCellText(v) {
+  if (v == null) return "";
+  if (v instanceof Date) { const d = new Date(v.getTime() + v.getTimezoneOffset() * 6e4); return `${d.getMonth() + 1}/${d.getDate()}(${RM_WD[d.getDay()]})`; }   // Excelの日付（世界時で入っている）
+  if (typeof v === "object") { if (v.richText) return v.richText.map((x) => x.text).join(""); if ("result" in v) return rmCellText(v.result); if (v.text) return String(v.text); return ""; }
+  return String(v).trim();
+}
+function rmDate(t) {   // 「2026/12/05」「2026-12-05」「12/5」→「12/5(金)」（年が分かれば曜日も）
+  const m = /^(?:(\d{4})[\/\-.年])?(\d{1,2})[\/\-.月](\d{1,2})日?/.exec(String(t || "").normalize("NFKC").trim());
+  if (!m) return String(t || "").trim();
+  const y = m[1] ? Number(m[1]) : null, mo = Number(m[2]), d = Number(m[3]);
+  const w = /[（(]([日月火水木金土])[)）]/.exec(String(t));   // 曜日が付いていればそのまま（Excelの日付のセルは「12/10(木)」で来る）
+  return y ? `${mo}/${d}(${RM_WD[new Date(y, mo - 1, d).getDay()]})` : w ? `${mo}/${d}(${w[1]})` : `${mo}/${d}`;
+}
+function rmCsv(text) {
+  const rows = []; let row = [], cur = "", q = false;
+  const t = String(text).replace(/^﻿/, "");
+  const sep = (t.split("\n")[0].match(/\t/g) || []).length > (t.split("\n")[0].match(/,/g) || []).length ? "\t" : ",";
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (q) { if (c === '"') { if (t[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c; continue; }
+    if (c === '"') q = true; else if (c === sep) { row.push(cur.trim()); cur = ""; } else if (c === "\n" || c === "\r") { if (c === "\r" && t[i + 1] === "\n") i++; row.push(cur.trim()); rows.push(row); row = []; cur = ""; } else cur += c;
+  }
+  if (cur || row.length) { row.push(cur.trim()); rows.push(row); }
+  return rows;
+}
+async function rmReadFile(f) {
+  const buf = await f.arrayBuffer();
+  if (/\.(xlsx|xlsm)$/i.test(f.name)) {
+    const X = await loadExcelJs(), wb = new X.Workbook(); await wb.xlsx.load(buf);
+    const ws = wb.worksheets.find((w) => w.rowCount > 0) || wb.worksheets[0]; if (!ws) return [];
+    const rows = []; ws.eachRow({ includeEmpty: false }, (r) => { const a = []; for (let c = 1; c <= r.cellCount; c++) a.push(rmCellText(r.getCell(c).value)); rows.push(a); });
+    return rows;
+  }
+  if (/\.xls$/i.test(f.name)) throw new Error("古い形のExcel（.xls）は読めません。Excelで開いて「名前を付けて保存」で .xlsx か CSV にしてください");
+  let text; try { text = new TextDecoder("utf-8", { fatal: true }).decode(buf); } catch (e) { text = new TextDecoder("shift_jis").decode(buf); }   // 日本のシステムのCSVはShift_JISが多い
+  return rmCsv(text);
+}
+function showRemind() {
+  const st = { rows: [], head: 0, file: "" };
+  showOverlay(`<div class="sgh-card" data-remind><h1>📝 申請もれのお知らせ</h1>
+    <p>ほかのシステムから出したExcel・CSVを読み込んで、<b>「有給の申請がされていません」「残業の申請がされていません」</b>などのお知らせを、<b>その職員のスマホにだけ</b>送ります。ファイルはこの端末の中で読みます（外へは送りません）。</p>
+    <label>ファイル（Excel .xlsx・CSV）<input type="file" id="sghRmFile" accept=".xlsx,.xlsm,.csv,.txt,.tsv" data-rm-file></label>
+    <div id="sghRmCols"></div><div id="sghRmOut"></div><p class="err" id="sghRmMsg"></p>
+    <button class="go" style="background:#eef3f1;color:#18201d" id="sghRmClose">閉じる</button></div>`);
+  const $ = (id) => document.getElementById(id), msg = (t) => { $("sghRmMsg").textContent = t || ""; };
+  $("sghRmClose").onclick = hideOverlay;
+  const guess = (hd, re) => { const i = hd.findIndex((h) => re.test(h)); return i; };
+  const items = () => {
+    const ni = Number($("sghRmName").value), di = Number($("sghRmDate").value), ki = Number($("sghRmKind").value), tpl = $("sghRmTpl").value || "{日付} {内容}の申請がされていません";
+    return st.rows.slice(st.head + 1).map((r) => {
+      const name = String(r[ni] || "").trim(); if (!name) return null;
+      const date = di >= 0 ? rmDate(r[di]) : "", kind = ki >= 0 ? String(r[ki] || "").trim() : "";
+      const text = tpl.replace(/\{日付\}/g, date).replace(/\{内容\}/g, kind).replace(/\s+/g, " ").trim();
+      return text ? { name, text } : null;
+    }).filter(Boolean);
+  };
+  const cols = () => {
+    const hd = (st.rows[st.head] || []).map((h, i) => String(h || "").trim() || `${i + 1}列目`);
+    const opt = (sel, none) => (none ? `<option value="-1">（使わない）</option>` : "") + hd.map((h, i) => `<option value="${i}"${i === sel ? " selected" : ""}>${esc(h)}</option>`).join("");
+    const nI = Math.max(0, guess(hd, /氏名|名前|職員名|社員名|従業員|スタッフ/)), dI = guess(hd, /日付|年月日|^日$|対象日|勤務日/), kI = guess(hd, /種別|区分|内容|申請|項目|勤怠|種類/);
+    $("sghRmCols").innerHTML = `<p>「${esc(st.file)}」：${st.rows.length - st.head - 1}行。見出しの行と、使う列を選んでください。</p>
+      <label>見出しの行<select id="sghRmHead">${st.rows.slice(0, 10).map((r, i) => `<option value="${i}"${i === st.head ? " selected" : ""}>${i + 1}行目：${esc(r.filter(Boolean).slice(0, 4).join("｜").slice(0, 40))}</option>`).join("")}</select></label>
+      <div class="sgh-rm-row"><label>名前の列<select id="sghRmName" data-rm-name>${opt(nI)}</select></label><label>日付の列<select id="sghRmDate" data-rm-date>${opt(dI, true)}</select></label><label>内容の列（有給・残業など）<select id="sghRmKind" data-rm-kind>${opt(kI, true)}</select></label></div>
+      <label>お知らせの文（{日付}・{内容} に列の中身が入ります）<input id="sghRmTpl" data-rm-tpl value="{日付} {内容}の申請がされていません"></label>
+      <p id="sghRmEx" data-rm-ex></p>
+      <button class="go" id="sghRmCheck" data-rm-check>名前を確かめる</button>`;
+    const ex = () => { const it = items(); $("sghRmEx").innerHTML = it.length ? `例：<b>${esc(it[0].name)}</b> さんに「${esc(it[0].text)}」（全部で ${it.length}件）` : "送る行がありません（名前の列を確かめてください）"; $("sghRmOut").innerHTML = ""; };
+    ["sghRmName", "sghRmDate", "sghRmKind"].forEach((id) => { $(id).onchange = ex; }); $("sghRmTpl").oninput = ex;
+    $("sghRmHead").onchange = () => { st.head = Number($("sghRmHead").value); cols(); };
+    $("sghRmCheck").onclick = check; ex();
+  };
+  const check = async () => {
+    const it = items(); if (!it.length) { msg("送る行がありません"); return; }
+    msg("名前を確かめています…"); $("sghRmCheck").disabled = true;
+    try {
+      const r = await call("push.remind", { items: it, dry: true }); msg("");
+      const ps = r.people || [];
+      $("sghRmOut").innerHTML = `${r.entry ? "" : `<p class="sgh-warn">⚠ スマホへの通知が使えるようになっていません（「設定」シートB7の入口のページ）。</p>`}
+        <p><b>${ps.length}人</b>に送ります。送らない人はチェックを外してください。</p>
+        <div class="sgh-rm-list" data-rm-list>${ps.map((p, i) => `<label class="sgh-rm-p" data-rm-person="${esc(p.name)}"><input type="checkbox" checked data-rm-i="${i}"><span><b>${esc(p.name)}</b> <small>${p.texts.length}件</small>${p.devices ? "" : ` <span class="sgh-rm-nodev" data-rm-nodev>※通知を受け取る設定をしていないので届きません（直接伝えてください）</span>`}<br><small>${p.texts.map(esc).join("<br>")}</small></span></label>`).join("")}</div>
+        ${(r.miss || []).length ? `<div class="sgh-rm-miss" data-rm-miss>名前が合わず送れない行 ${r.miss.length}件：<br>${r.miss.slice(0, 30).map((m) => `${esc(m.name)}「${esc(m.text)}」— ${esc(m.why)}`).join("<br>")}${r.miss.length > 30 ? "<br>…" : ""}</div>` : ""}
+        <button class="go" id="sghRmSend" data-rm-send>チェックした人に送る</button>`;
+      $("sghRmSend").onclick = async () => {
+        const pick = [...document.querySelectorAll("[data-rm-i]")].filter((c) => c.checked).map((c) => ps[Number(c.dataset.rmI)]);
+        if (!pick.length) { msg("送る人がいません"); return; }
+        $("sghRmSend").disabled = true; msg("送っています…");
+        try {
+          const s2 = await call("push.remind", { items: pick.flatMap((p) => (p.idx || []).map((j) => it[j])) });
+          const no = (s2.people || []).filter((p) => !p.sent).map((p) => p.name);
+          msg(""); $("sghRmOut").insertAdjacentHTML("beforeend", `<p data-rm-done><b>送りました：${s2.got || 0}人</b>（端末 ${s2.sent || 0}台）${no.length ? `<br>届かなかった人（通知を受け取る設定がない）：${no.map(esc).join("・")}` : ""}</p>`);
+        } catch (e) { msg((e && e.message) || "送れませんでした"); $("sghRmSend").disabled = false; }
+      };
+    } catch (e) { msg((e && e.message) || "確かめられませんでした"); }
+    $("sghRmCheck").disabled = false;
+  };
+  $("sghRmFile").onchange = async () => {
+    const f = $("sghRmFile").files[0]; if (!f) return;
+    msg("読んでいます…"); $("sghRmCols").innerHTML = ""; $("sghRmOut").innerHTML = "";
+    try {
+      const rows = (await rmReadFile(f)).filter((r) => r.some((x) => String(x || "").trim()));
+      if (rows.length < 2) throw new Error("中身の行が見つかりません");
+      st.rows = rows; st.file = f.name;
+      st.head = Math.max(0, rows.slice(0, 10).findIndex((r) => r.some((h) => /氏名|名前|職員|社員|従業員/.test(String(h || "")))));
+      msg(""); cols();
+    } catch (e) { msg((e && e.message) || "読めませんでした"); }
   };
 }
 const DEPT_ORD = ["嫁島", "津田", "川津", "あいのて", "リベ", "ぷれいす"];
