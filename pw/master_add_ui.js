@@ -281,7 +281,23 @@ const D = path.join(__dirname, "../gas/out");
       await P.pg.locator("[data-pattern-side] button", { hasText: "閉じる" }).click(); await P.pg.waitForTimeout(300);
       assert.strictEqual(await P.pg.locator("[data-pattern-unasg]").count(), 0, "閉じられる");
       await P.pg.click("[data-pattern-side-open]"); await P.pg.waitForSelector("[data-pattern-unasg]");
-      console.log("週間パターンの未割当 OK", shown.length + "人（迎え）"); }
+      console.log("週間パターンの未割当 OK", shown.length + "人（迎え）");
+      { // 迎え不要・送り不要（理由あり）もパターンに（2026-12-09 依頼者「週間パターンの未割当パネルにも送りや迎えの変更のこれがないといけない」）
+        assert.strictEqual(await P.pg.locator("[data-pattern-noride]").count(), 2, "迎え・送りの欄");
+        const chip = P.pg.locator('[data-pattern-unasg] [data-unasg="meet"] button').first(), nm = (await chip.textContent()).replace(/[◆♿].*$/, "").replace(/\d{1,2}:\d{2}.*$/, "").trim();
+        const u = mv.users.find((x) => nm === x.name || nm.startsWith(x.name));
+        await chip.dragTo(P.pg.locator('[data-pattern-noride="meet"] > div'));
+        await P.pg.locator('[data-pattern-noride="meet"] button', { hasText: "家族送" }).first().click();
+        await P.pg.waitForFunction((n) => [...document.querySelectorAll('[data-pattern-noride="meet"] button')].some((b) => b.textContent === n + "(家族送)"), u.name, { timeout: 5000 });
+        await P.pg.waitForTimeout(2500);
+        let pv2 = api(t, "kv.get", ["v2:pattern:1"]).data.value;
+        assert.strictEqual(((pv2.noRide || {})[u.id] || {}).meet, "家族送", "パターンに保存");
+        assert.ok(!(await P.pg.$$eval('[data-pattern-unasg] [data-unasg="meet"] button', (l) => l.map((x) => x.textContent))).some((x) => x.startsWith(u.name)), "迎えの未割当から消える");
+        await P.pg.locator('[data-pattern-noride="meet"] span', { hasText: u.name + "(家族送)" }).locator('button[title="解除して未割当に戻す"]').click();
+        await P.pg.waitForTimeout(2500);
+        pv2 = api(t, "kv.get", ["v2:pattern:1"]).data.value;
+        assert.ok(!((pv2.noRide || {})[u.id] || {}).meet, "✕で外れる");
+        console.log("週間パターンの迎え不要・送り不要 OK", u.name); } }
     // ダウンロードは画面の中で受け取る（ファイル名と中身）
     await P.pg.evaluate(() => { window.__dl = null; const o = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { if (this.download) { window.__dl = { name: this.download, href: this.href }; return; } return o.call(this); }; });
     await P.pg.click("[data-pattern-print]");

@@ -8878,9 +8878,12 @@ function UnassignedPanel({ master, data, weekday, onPick, onToggleAbsent, extraU
       onDragOver={(e) => { if (DRAG && DRAG.t === "user" && DRAG.fromRunId) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; if (!over) setOver(true); } }}
       onDragLeave={(e) => { if (e.currentTarget === e.target || !e.currentTarget.contains(e.relatedTarget)) setOver(false); }}
       onDrop={(e) => { if (DRAG && DRAG.t === "user" && DRAG.fromRunId) { e.preventDefault(); onRemoveUserFromRun(DRAG); DRAG = null; } setOver(false); }}>
-      <div className="text-[11px] text-stone-400 mb-2">利用者のタブで{DAYS[weekday]}曜日に利用する人のうち、この曜日のパターンの便に入っていない人です（いつもの家族送り・家族迎えの人は出しません）。便から利用者をここへドラッグすると便から外せます。</div>
+      <div className="text-[11px] text-stone-400 mb-2">利用者のタブで{DAYS[weekday]}曜日に利用する人のうち、この曜日のパターンの便に入っていない人です（迎え不要・送り不要の人は下の欄）。便から利用者をここへドラッグすると便から外せます。</div>
+      {/* 迎え不要・送り不要（理由あり）もパターンに（2026-12-09 依頼者「週間パターンの未割当パネルにも送りや迎えの変更のこれがないといけない」）。パターンを読み込むとその日の送迎表に入る */}
       {row("meet", "迎え")}
+      {onSetNoRide && <div data-pattern-noride="meet"><NoRideZone master={master} weekday={weekday} noRide={noRide} kind="meet" label="迎え" onSetNoRide={onSetNoRide} absent={{}} /></div>}
       {row("send", "送り")}
+      {onSetNoRide && <div data-pattern-noride="send"><NoRideZone master={master} weekday={weekday} noRide={noRide} kind="send" label="送り" onSetNoRide={onSetNoRide} absent={{}} /></div>}
     </div>
   );
   return (
@@ -12130,7 +12133,17 @@ function AppInner() {
                       <button className="text-xs text-stone-500 hover:text-stone-800 border border-stone-300 rounded px-2 py-1 bg-white" onClick={() => setSidePanel(false)}>✕ 閉じる</button>
                     </div>
                     <div className="flex-1 overflow-y-auto p-2">
-                      <UnassignedPanel pattern master={patternMaster} data={dataForGrid} weekday={weekday} onRemoveUserFromRun={removeUserFromRun} />
+                      <UnassignedPanel pattern master={patternMaster} data={dataForGrid} weekday={weekday} onRemoveUserFromRun={removeUserFromRun}
+                        onSetNoRide={(userId, kind, reason) => updatePattern((prev) => {
+                          // パターンの noRide は人ごとに利用者タブのいつもの送迎なしを上書きする（{} を残すと、いつもの家族送りもこの曜日はなし）
+                          const def = noRideDefaults(master, weekday)[userId] || {};
+                          const nr = { ...((prev && prev.noRide) || {}) };
+                          const cur = { ...(nr[userId] || def) };
+                          if (reason) cur[kind] = reason; else delete cur[kind];
+                          const same = ["meet", "send"].every((k) => (cur[k] || "") === (def[k] || ""));
+                          if (same) delete nr[userId]; else nr[userId] = cur;
+                          return { ...prev, noRide: nr };
+                        })} />
                     </div>
                   </div>
                 </div>
