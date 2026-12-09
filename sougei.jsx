@@ -1500,12 +1500,26 @@ function calNoteLines(master, events, date, edition) {
     if (!title || t === "help" || t === "staff_plan" || t === "user_absent") continue;
     // ほかの事業の予定は出さない（2026-11-25 依頼者「生活介護のカレンダーの予定がりんくぷれいす版にも表示されている」）。職員の休み・休日出勤・時間変更だけは、その職員がこの版にいれば出す
     if ((e.biz === "houkago" ? "houkago" : "seikatsu") !== myBiz && !(t === "staff_off" || t === "hwork" || t === "shift")) continue;
-    if (t === "user_time" || t === "user_extra" || t === "help_cancel" || t === "liberta") { if ((sg.users || []).some((n) => users.includes(n))) out.user.push(line); continue; }   // ヘルプキャンセルも特記事項(利用者)に
+    // 送迎の変更（user_time）は Excel の特記事項(利用者)で「◆迎え変更」「◆送り変更」に分ける（2026-12-09 依頼者「◆送り変更　◆迎え変更も特記事項に入れる事できる？」）
+    //   1人1行「森(9:30・迎え先：実家)」。迎えなし・送りなし（家族送りなど）は◆迎えなし・◆送りなしに出るのでここには入れない
+    if (t === "user_time") { const us = (sg.users || []).filter((n) => users.includes(n));
+      if (us.length) { const rc = [];
+        [["meet", "迎え", sg.meet, sg.meetTbd, sg.meetPlace, sg.goMeet, sg.noMeet], ["send", "送り", sg.send, sg.sendTbd, sg.sendPlace, sg.goSend, sg.noSend]].forEach(([dir, w, tm, tbd, pl, go, no]) => {
+          if (no) return;   // 迎えなし・送りなし（受診後来所 10:30 など）は今までどおり（◆迎えなし・◆送りなし＋◆その他の行）
+          const ps = [go ? `こちらから${w === "迎え" ? "迎え" : "送り"}` : "", tm ? hm(tm) : tbd ? "時刻未定" : "", pl ? `${w}先：${pl}` : ""].filter(Boolean);
+          if (ps.length) us.forEach((n) => rc.push({ dir, name: n, text: `${n}(${ps.join("・")}${memo1 ? `・${memo1}` : ""})`, time: !!tm }));
+        });
+        (out.rideChg = out.rideChg || []).push(...rc);
+        out.user.push(line);   // 画面の特記事項の自動の欄にはそのまま。Excelでは◆迎え変更・◆送り変更（・◆迎えなし・◆送りなし）に出た行を◆その他に出さない（rideLines）
+        if (rc.length) (out.rideLines = out.rideLines || []).push(line); }
+      continue; }
+    if (t === "user_extra" || t === "help_cancel" || t === "liberta") { if ((sg.users || []).some((n) => users.includes(n))) out.user.push(line); continue; }   // ヘルプキャンセルも特記事項(利用者)に
     if (t === "staff_off" || t === "hwork" || t === "shift") { if ((sg.staff || []).some((n) => staff.includes(n))) { out.staff.push(line);
       // Excelの特記事項(職員)で「早退：窪田(10:00)・石倉(12:30)」「PM休み：村松」「休み：宮永・三島」のようにまとめる（2026-12-08 依頼者「休みを下部に　早退やAMPM休みをまとめて　表記を統一」）。メモつき・特別休暇・時刻未定はそのままの行
-      const kd = memo1 ? null : t === "staff_off" && !sg.toku ? (sg.half === "am" ? ["AM休み", ""] : sg.half === "pm" ? ["PM休み", ""] : (sg.reason === "中抜け" || sg.reason === "時間休み") && e.start && e.end ? [sg.reason, `${hm(e.start)}〜${hm(e.end)}`] : e.allDay && !sg.reason ? ["休み", ""] : null)
+      // メモつきも同じ種類にまとめ、メモは後ろに「三島 PM休み（13:00まで）」（2026-12-09 依頼者「PM休みがまとまってないから　まとめて」）。1日休みのメモつきはそのままの行
+      const kd = t === "staff_off" && !sg.toku ? (sg.half === "am" ? ["AM休み", ""] : sg.half === "pm" ? ["PM休み", ""] : (sg.reason === "中抜け" || sg.reason === "時間休み") && e.start && e.end ? [sg.reason, `${hm(e.start)}〜${hm(e.end)}`] : e.allDay && !sg.reason && !memo1 ? ["休み", ""] : null)
         : t === "shift" && !sg.tbd ? ((e.label === "early" || sg.reason === "早退") && sg.wend ? ["早退", hm(sg.wend)] : (e.label === "late" || sg.reason === "遅刻") && sg.wstart ? ["遅刻", hm(sg.wstart)] : null) : null;
-      if (kd) (out.staffKinds = out.staffKinds || []).push({ line, kind: kd[0], det: kd[1], names: (sg.staff || []).filter((n) => staff.includes(n)) });
+      if (kd) (out.staffKinds = out.staffKinds || []).push({ line, kind: kd[0], det: kd[1], memo: memo1, names: (sg.staff || []).filter((n) => staff.includes(n)) });
       // 1日休み（メモなし）は Excel の特記事項(職員)の先頭「休み：八壁・…」と同じなので、そこに名前があれば出さない（2026-11-13 依頼者「ここ2重にならないように」）
       if (t === "staff_off" && !sg.half && e.allDay && !memo1 && !sg.toku) (out.wholeOff = out.wholeOff || []).push({ line, staff: (sg.staff || []).slice() }); } continue; }
     if (t) continue;
@@ -1522,7 +1536,7 @@ function calNoteLines(master, events, date, edition) {
     else if (inText(staff, title) || (e.tanto || []).some((n) => staff.includes(n))) out.staff.push(line);
     else if ((e.biz === "houkago" ? "houkago" : "seikatsu") === myBiz) out.biz.push(line);
   }
-  return { user: [...new Set(out.user)], staff: [...new Set(out.staff)], biz: [...new Set(out.biz)], wholeOff: out.wholeOff || [], staffKinds: out.staffKinds || [] };
+  return { user: [...new Set(out.user)], staff: [...new Set(out.staff)], biz: [...new Set(out.biz)], wholeOff: out.wholeOff || [], staffKinds: out.staffKinds || [], rideChg: out.rideChg || [], rideLines: out.rideLines || [] };
 }
 
 // seedのパターン(名前ベース)を現在のマスタのIDに解決してpattern形式へ
@@ -1895,6 +1909,7 @@ function importAppExport(aoa, master) {
         if (hn === "迎えなし") { sec = "noMeet"; manual = false; continue; }   // 2026-11-27〜 迎えなし・送りなしを分けて出す
         if (hn === "送りなし") { sec = "noSend"; manual = false; continue; }
         if (hn === "ヘルプ") { sec = "skip"; manual = false; continue; }   // ヘルプは表のコマから出る（取り込みでは読まない）
+        if (hn === "迎え変更" || hn === "送り変更") { sec = "skip"; manual = false; continue; }   // カレンダーの送迎の変更から出る（2026-12-09〜。取り込みでは読まない）
         if (hn === "その他") { sec = null; manual = true; continue; }       // 手で書いた特記事項など
         if (sec === "skip") continue;
         if (/^【[^】]*】(\(続き\))?$/.test(ln3) || deptNames.has(ln3) || ln3 === "その他") continue;   // 部署の見出し（「嫁島」。2026-12-02〜）
@@ -4296,8 +4311,13 @@ function buildWorkbook(ExcelJS, master, sheet, date, opts = {}) {
     const tab = ((u.timeByDay || {})[wd] || {}).send || u.sendTime || "";
     if (tab) return toMin(s) !== toMin(tab);
     return !!(calUT[u.id] && calUT[u.id].send); };
+  // カレンダーの送迎の変更（◆迎え変更・◆送り変更。2026-12-09）。欠席の人は出さない
+  const rideChg = (calN.rideChg || []).filter((x) => { const u = master.users.find((v) => v.name === x.name); return !(u && absent[u.id]); });
+  const meetChgLines = [...new Set(rideChg.filter((x) => x.dir === "meet").map((x) => x.text))];
+  const sendChgLines = [...new Set(rideChg.filter((x) => x.dir === "send").map((x) => x.text))];
+  const sendChgTimed = new Set(rideChg.filter((x) => x.dir === "send" && x.time).map((x) => x.name));   // ◆送り変更に時刻が出る人は◆利用時間変更に出さない
   const timeChangeLines = master.users
-    .filter((u) => (u.days || []).includes(wd) && !absent[u.id] && sendChanged(u))
+    .filter((u) => (u.days || []).includes(wd) && !absent[u.id] && sendChanged(u) && !(sendChgTimed.has(u.name) && calUT[u.id] && calUT[u.id].send))
     .map((u) => { const t = userTimeMap[u.id]; return `${u.name}(送${t.send})`; });
   const absentNoteLines = master.users.filter((u) => (u.days || []).includes(wd) && absent[u.id]).map((u) => u.name);
   // 特記事項(利用者)は「◆見出し」ごとに1人（1件）1行、見出しのあいだは1行あける（2026-12-01 依頼者「◆欠席 ○○ 1行開けて ◆迎えなし 〇〇…」「◆ヘルプも分けて」「◆その他作って」）
@@ -4306,14 +4326,15 @@ function buildWorkbook(ExcelJS, master, sheet, date, opts = {}) {
   // ◆ヘルプの見出しの下なので「ヘルプ」の字は出さない（2026-12-01 依頼者「黒田ﾍﾙﾌﾟ 8:00〜 は 黒田 8:00〜 のようにﾍﾙﾌﾟという文字を消して」）
   const noHelpWord = (l) => String(l).replace(/[（(]ヘルプ[）)]/g, "").replace(/ヘルプ/g, " ").replace(/\s+([（(])/g, "$1").replace(/\s+/g, " ").trim();
   const helpLines = [...new Set([...(helpNotes || []).map(noHelpWord), ...calHelp])];
-  const otherAuto = [...userNotes.filter((l) => !helpSet.has(l)), ...(calN.user || []).filter((l) => !/ヘルプキャンセル/.test(l))];
+  const rideLineSet = new Set(calN.rideLines || []);
+  const otherAuto = [...userNotes.filter((l) => !helpSet.has(l)), ...(calN.user || []).filter((l) => !/ヘルプキャンセル/.test(l) && !rideLineSet.has(l))];
   const otherLines = [...new Set([...manualNoteLines, ...otherAuto])];   // 手で書いた特記事項が先。取り込んだExcelの行と同じものは1つに
   // 2026-12-02 依頼者「特記事項のヘルプ以外の部分を部署ごとにさらに枠をつくって。◆迎えなし 嫁島 中村（家族送り） 津田 馬場。この外に囲いを図で入れるなどして直感的にわかりやすく」
   // → 見出しのまとまり（◆欠席・◆迎えなし…）ごとに太い線の枠、その中を部署ごとの小さい枠（部署の色の薄い背景・【嫁島】）。◆ヘルプ・◆その他は部署に分けない
   const uOf = (name) => master.users.find((u) => u.name === name);
   const itemsOf = (lines) => lines.map((t) => { const nm = String(t).replace(/\(.*$/, ""); const u = uOf(nm); return { t, d: u ? u.deptId : "" }; });
   const noteSecs = [
-    ["欠席", absentNoteLines, true], ["迎えなし", noMeetLines, true], ["送りなし", noSendLines, true], ["利用時間変更", timeChangeLines, true],
+    ["欠席", absentNoteLines, true], ["迎えなし", noMeetLines, true], ["送りなし", noSendLines, true], ["迎え変更", meetChgLines, true], ["送り変更", sendChgLines, true], ["利用時間変更", timeChangeLines, true],
     ["リベルタ泊あり(臨時)", libOnLines, true], ["リベルタ泊なし", libOffLines, true], ["ヘルプ", helpLines, false], ["その他", otherLines, false],
   ].filter(([, ls]) => ls.length);
   // 枠（box）＝{sec, si（まとまりの番号）, head（まとまりの最初）, dept, lines}
@@ -4383,14 +4404,14 @@ function buildWorkbook(ExcelJS, master, sheet, date, opts = {}) {
      → 同じ日（その2）「種類ごとに1行は見づらい。職員ごとに1行はくずさないで」）：
      カレンダーの遅刻・早退・AM休み・PM休み・中抜け・時間休みは職員ごとに1行「窪田 早退(10:00)」の形にそろえ、種類の順・時刻の順に並べる。
      1日休みは表の列の休み（offs）とカレンダーの1日休み（パートなど列の無い人も）を合わせて、いちばん下に「休み：宮永・三島」。ほかの行はそのまま上に */
-  const KIND_ORD = ["遅刻", "早退", "AM休み", "PM休み", "中抜け", "時間休み"];
+  const KIND_ORD = ["AM休み", "PM休み", "遅刻", "早退", "中抜け", "時間休み"];   // 2026-12-09 依頼者の例「三島 PM休み／白戸 PM休み／石倉 早退」＝休みを先に
   const kindsUsed = (calN.staffKinds || []).filter((k) => k.names.length);
   const kindLines = new Set(kindsUsed.map((k) => k.line));
   const calStaffLines = calStaffLines0.filter((l) => !kindLines.has(l));
   const toMinK = (det) => { const m = /^(\d{1,2}):(\d{2})/.exec(det || ""); return m ? Number(m[1]) * 60 + Number(m[2]) : 0; };
   const kindRows = [];
   kindsUsed.filter((k) => k.kind !== "休み").map((k, i) => [k, i]).sort((x, y) => (KIND_ORD.indexOf(x[0].kind) - KIND_ORD.indexOf(y[0].kind)) || (toMinK(x[0].det) - toMinK(y[0].det)) || x[1] - y[1])
-    .forEach(([k]) => k.names.forEach((n) => { const v = `${n} ${k.kind}${k.det ? `(${k.det})` : ""}`; if (!kindRows.includes(v)) kindRows.push(v); }));
+    .forEach(([k]) => k.names.forEach((n) => { const v = `${n} ${k.kind}${k.det ? `(${k.det})` : ""}${k.memo ? `（${k.memo}）` : ""}`; if (!kindRows.includes(v)) kindRows.push(v); }));
   const offAllNames = [...offs.map((s) => s.name)]; kindsUsed.filter((k) => k.kind === "休み").forEach((k) => k.names.forEach((n) => { if (!offAllNames.includes(n)) offAllNames.push(n); }));
   const allStaffToday = master.staff.filter((s) => !s.hideInStaffList && !libOnlyOf(s, ov[s.id]) && (!fxOff(s) || wToday(s)));   // ﾘﾍﾞﾙﾀのみの人は部署の職員の欄に出さない（2026-11-23 依頼者）
   const deptMembers = (deptId) => allStaffToday.filter((s) => (s.deptId === deptId || belongDeptOf(master, s, wd) === deptId) && !((ov[s.id] || {}).off));
@@ -4457,7 +4478,7 @@ function buildWorkbook(ExcelJS, master, sheet, date, opts = {}) {
       [[cU, `利用者 ${ut.n}名`], [cS, `職員 ${staffCountOf(d.id)}`], [cV, "配車"]].forEach(([[f, t], h]) => mergeSet(r, f, t, h, { bold: true, size: 12, fill: argbOf(d.id), hAlign: "center", vAlign: "middle" }));
       // 利用者・職員・配車とも名前を何列かに並べ、文字を大きく（2026-12-04 依頼者「利用者を複数列にして文字を大きく」「職員も車も列増やして 文字大きくして」）
       const UF = 16, nmU = master.users.filter((u) => u.deptId === d.id && (u.days || []).includes(wd));
-      const uNames = [...nmU.filter((u) => !absent[u.id]).map((u) => u.name), ...nmU.filter((u) => absent[u.id]).map((u) => "(休)" + u.name)];
+      const uNames = nmU.filter((u) => !absent[u.id]).map((u) => u.name);   // 休みの人は出さない（2026-12-09 依頼者「この（休）○○は不要」。休みは特記事項の◆欠席）
       const sNames = []; String(st).split("\n").forEach((ln) => { let pre = ""; ln.split(/[・ ]/).filter(Boolean).forEach((x) => { const m2 = x.match(/^(早:|遅:)(.*)$/); if (m2) { pre = m2[1]; x = m2[2]; } if (x) sNames.push(pre + x); }); });
       const vNames = String(vt).split("・").filter(Boolean);
       let nRow = 1;

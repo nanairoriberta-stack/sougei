@@ -490,12 +490,14 @@ const ExcelJS = require("./pw/node_modules/exceljs");
     assert.ok(oall.includes("白戸 休み（通院）") && oall.includes("三島 PM休み"), "メモつきはそのまま・PM休は「三島 PM休み」"); }
   // 特記事項(職員)：早退・遅刻・AM/PM休み・中抜けは種類ごとに1行、休みはいちばん下（2026-12-08 依頼者「休みを下部に　早退やAMPM休みをまとめて　表記を統一」）
   { const part = m.staff.find((x) => x.emp === "パート" && !["三島", "春日", "安部", "日野", "白戸", "八壁"].includes(x.name)), P = part.name;
+    const M2 = m.staff.find((x) => x.emp !== "パート" && !x.retireDate && !["三島", "春日", "安部", "日野", "白戸", "八壁"].includes(x.name)).name;   // メモつきのPM休み（2026-12-09）
     const ov = [ev("k1", "八壁 休み", { sg: { type: "staff_off", staff: ["八壁"] } }), ev("k2", P + " 休み", { sg: { type: "staff_off", staff: [P] } }),
       Object.assign(ev("k3", "白戸 12:30早退", { sg: { type: "shift", staff: ["白戸"], wend: "12:30", reason: "早退" } }), { label: "early" }),
       Object.assign(ev("k4", "日野 10:00早退", { sg: { type: "shift", staff: ["日野"], wend: "10:00", reason: "早退" } }), { label: "early" }),
       ev("k5", "三島 PM休み", { sg: { type: "staff_off", staff: ["三島"], half: "pm" } }), ev("k6", "春日 AM休み", { sg: { type: "staff_off", staff: ["春日"], half: "am" } }),
       Object.assign(ev("k7", "安部 10:00出勤（遅刻）", { sg: { type: "shift", staff: ["安部"], wstart: "10:00", reason: "遅刻" } }), { label: "late" }),
-      ev("k8", "八壁 研修", { label: "sother", tanto: ["八壁"] })];
+      ev("k8", "八壁 研修", { label: "sother", tanto: ["八壁"] }),
+      Object.assign(ev("k9", M2 + " PM休み", { sg: { type: "staff_off", staff: [M2], half: "pm" } }), { memo: "13:00まで" })];
     const os = C9.reconcile(m, E9.emptySheet(), ov, date), on = E9.calNoteLines(m, ov, date, "v1");
     const ow = E9.buildWorkbook(ExcelJS, m, Object.assign({}, os, { calNotes: on, notesStaff: "手で書いた連絡" }), date);
     const ob = new ExcelJS.Workbook(); await ob.xlsx.load(await ow.xlsx.writeBuffer());
@@ -504,9 +506,10 @@ const ExcelJS = require("./pw/node_modules/exceljs");
     assert.ok(box, "早退の行がある " + JSON.stringify(cell.filter((v) => v.includes("早退"))));
     const L = box.split("\n").map((x) => x.replace(/･/g, "・"));
     console.log("特記事項(職員):", JSON.stringify(L));
-    const W = ["安部 遅刻(10:00)", "日野 早退(10:00)", "白戸 早退(12:30)", "春日 AM休み", "三島 PM休み"];
+    // 2026-12-09 依頼者「PM休みがまとまってないから　まとめて（三島 PM休み／白戸 PM休み／石倉 早退）」：メモつきも同じ種類に・AM/PM休みが先
+    const W = ["春日 AM休み", "三島 PM休み", M2 + " PM休み（13:00まで）", "安部 遅刻(10:00)", "日野 早退(10:00)", "白戸 早退(12:30)"];
     W.forEach((x) => assert.ok(L.includes(x), "職員ごとに1行 " + x));
-    for (let i = 1; i < W.length; i++) assert.ok(L.indexOf(W[i - 1]) < L.indexOf(W[i]), "遅刻・早退(時刻の順)・AM・PM の順 " + W[i]);
+    for (let i = 1; i < W.length; i++) assert.ok(L.indexOf(W[i - 1]) < L.indexOf(W[i]), "AM・PM・遅刻・早退(時刻の順) の順 " + W[i]);
     assert.ok(L.indexOf("手で書いた連絡") < L.indexOf(W[0]), "ほかの行が上");
     assert.strictEqual(L[L.length - 1], "休み：八壁・" + P, "休みはいちばん下（列の無いパートも）");
     assert.ok(!L.some((x) => /[：:].*・/.test(x) && !/^休み：/.test(x)), "休み以外は種類でまとめない");
@@ -522,6 +525,25 @@ const ExcelJS = require("./pw/node_modules/exceljs");
       const L2 = c2.find((v) => v.includes("日野 早退(10:00)")).split("\n").map((x) => x.replace(/･/g, "・"));
       assert.strictEqual(L2.filter((x) => x === "日野 早退(10:00)").length, 1, "取り込んで出し直しても二重にならない " + JSON.stringify(L2)); }
     const hk = m.staff.find((x) => x.name === "八壁"); assert.ok(res.staffOv[hk.id] && res.staffOv[hk.id].off, "休みは読み戻す"); }
+  { // ◆迎え変更・◆送り変更（2026-12-09 依頼者「◆送り変更　◆迎え変更も特記事項に入れる事できる？」）
+    const us = m.users.filter((u) => (u.days || []).includes(new Date(date + "T00:00:00").getDay()));
+    const [u1, u2, u3] = us.map((u) => u.name);
+    const ov = [ev("r1", u1 + " 迎え9:30・迎え先実家", { label: "ride", sg: { type: "user_time", users: [u1], meet: "09:30", meetPlace: "実家" } }),
+      ev("r2", u2 + " 送り時刻未定・送り先病院", { label: "rsend", sg: { type: "user_time", users: [u2], sendTbd: true, sendPlace: "病院" } }),
+      ev("r3", u3 + " 送り15:30", { label: "rsend", sg: { type: "user_time", users: [u3], send: "15:30" } })];
+    const os = C9.reconcile(m, E9.emptySheet(), ov, date), on = E9.calNoteLines(m, ov, date, "v1");
+    assert.ok(on.user.some((l) => l.startsWith(u1 + " 迎え")), "画面の特記事項の自動の欄には今までどおり出る");
+    const ow = E9.buildWorkbook(ExcelJS, m, Object.assign({}, os, { calNotes: on }), date);
+    const ob = new ExcelJS.Workbook(); await ob.xlsx.load(await ow.xlsx.writeBuffer());
+    const cs = []; ob.getWorksheet("送迎表").eachRow((r) => r.eachCell((c) => cs.push(String(c.value && c.value.richText ? c.value.richText.map((x) => x.text).join("") : c.value || ""))));
+    const all = cs.join("\n").replace(/･/g, "・"), K = (x) => (E9.toHankakuKana ? E9.toHankakuKana(x) : x).replace(/･/g, "・");
+    const lines = all.split("\n");
+    assert.ok(lines.some((l) => /^◆迎え変更/.test(l)) && lines.some((l) => /^◆送り変更/.test(l)), "◆迎え変更・◆送り変更の見出し " + JSON.stringify(lines.filter((l) => l.startsWith("◆"))));
+    assert.ok(lines.includes(K(u1 + "(9:30・迎え先：実家)")), "迎え変更の行 " + K(u1) + JSON.stringify(lines.slice(lines.findIndex((l) => l.startsWith("◆迎え変更")), lines.findIndex((l) => l.startsWith("◆迎え変更")) + 8)));
+    assert.ok(lines.includes(K(u2 + "(時刻未定・送り先：病院)")) && lines.includes(K(u3 + "(15:30)")), "送り変更の行");
+    assert.ok(!lines.some((l) => l.startsWith(K(u1 + " 迎え")) || l.startsWith(K(u3 + " 送り"))), "◆その他に元の行は出さない");
+    assert.ok(!lines.includes(K(u3 + "(送15:30)")), "◆利用時間変更と二重にしない");
+    console.log("ride change notes OK"); }
   { // 特別休暇（忌引・育休など。2026-11-30 依頼者）：送迎表は休み（列も出さない）、特記事項(職員)に「八壁 特別休暇（忌引）」を残す
     const T = require("./calcore.js"), ov = [ev("t1", "八壁 特別休暇（忌引）", { sg: T.normSg({ type: "staff_off", staff: ["八壁"], toku: true, note: "忌引" }) })];
     assert.ok(ov[0].sg.toku === true && ov[0].sg.note === "忌引", "特別休暇の印が残る");
@@ -577,13 +599,15 @@ const ExcelJS = require("./pw/node_modules/exceljs");
   const wd = 1, us = m.users.filter((u) => (u.days || []).includes(wd));
   const a = us[0], b = us.find((u) => u.deptId === a.deptId && u.id !== a.id);
   const sh = Object.assign(E11.emptySheet(), { runs: p.runs, blocks: p.blocks, userAbsent: { [a.id]: true, [b.id]: true } });
-  { // 2026-12-04〜 部署を1行ずつの表（いつもの形）：休みの人は名前の並びの後ろに「(休)名前」
+  { // 2026-12-04〜 部署を1行ずつの表（いつもの形）。2026-12-09〜 休みの人は表に出さない（依頼者「この（休）○○は不要」）
     const wt = E11.buildWorkbook(ExcelJS, m, sh, date), bt = new ExcelJS.Workbook(); await bt.xlsx.load(await wt.xlsx.writeBuffer());
     const cs = []; bt.getWorksheet("送迎表").eachRow((r, ri) => r.eachCell((c, ci) => cs.push({ ri, ci, v: String(c.value && c.value.richText ? c.value.richText.map((x) => x.text).join("") : c.value || "") })));
     const k2 = (s) => E11.toHankakuKana ? E11.toHankakuKana(s) : s;
-    assert.ok([a, b].every((u) => cs.some((x) => x.v.split("\n").includes("(休)" + k2(u.name)))), "表の形：休みの人は (休)名前");
-    const ur = cs.find((x) => x.v.split("\n").includes("(休)" + k2(a.name))).ri;   // 利用者の名前の行
-    assert.ok(!cs.some((x) => x.ri === ur && !x.v.startsWith("◆") && x.v.split("\n").includes(k2(a.name))), "表の形：休みの人は来る人の並びに入れない");
+    assert.ok(!cs.some((x) => x.v.includes("(休)")), "表の形：(休)名前 は出さない");
+    const pres = us.find((u) => u.deptId === a.deptId && !sh.userAbsent[u.id]);
+    const ur = cs.find((x) => !x.v.startsWith("◆") && x.v.split("\n").includes(k2(pres.name))).ri;   // 利用者の名前の行
+    assert.ok(![a, b].some((u) => cs.some((x) => x.ri === ur && !x.v.startsWith("◆") && x.v.split("\n").includes(k2(u.name)))), "表の形：休みの人は来る人の並びに入れない");
+    assert.ok(cs.some((x) => x.v.includes("◆欠席")) && [a, b].every((u) => cs.some((x) => x.v.includes(k2(u.name)) && x.ri !== ur)), "休みの人は特記事項の◆欠席に出る");
     const dn = m.departments.find((d) => d.id === a.deptId).name;
     assert.ok(cs.some((x) => x.ci === 1 && x.v === [...k2(dn)].join("\n")), "表の形：左の列に部署の名前を縦に " + dn);
     assert.ok(cs.some((x) => /^利用者 \d+名$/.test(x.v)) && cs.some((x) => /^職員 \d+→\d+$/.test(x.v)), "表の形：部署ごとの見出し（利用者 N名｜職員 N→N）");
