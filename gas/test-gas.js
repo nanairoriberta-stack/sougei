@@ -923,6 +923,19 @@ async function bootstrap() {
     assert.ok(logs.includes("活動計画書を貼る") && logs.includes("活動計画書を消す"), "変更履歴");
     return "入れる人だけ・送迎表に出ない・活動計画書 OK";
   });
+  await test("就業規則のチャットボット：「就業規則Q&A」シートを読む・見本の行・空の行は出さない・数式にしない（2026-12-10 依頼者）", async () => {
+    const { g, admin } = await bootstrap();
+    const b = device(g); await b.login(noOf(g, "日野"), pinOf(g, "日野"));
+    const r1 = await b.call("faq.list");
+    assert.strictEqual(r1.items.length, 2, "はじめは見本の2行");
+    assert.ok(r1.items[0].q.startsWith("（例）") && r1.items[0].k.includes("年休"), "見本 " + JSON.stringify(r1.items[0]));
+    const sh = g.sheets.get("就業規則Q&A");
+    assert.deepStrictEqual(sh.data[0].slice(0, 4), ["質問", "答え", "言いかえの言葉（、で区切る）", "分類"]);
+    sh.data.push(["制服は？", "2着支給", "ユニフォーム", "その他"], ["答えのない行", "", "", ""], ["", "質問のない行", "", ""], ["=1+1の意味", "-は引く", "", ""]);
+    const r2 = await b.call("faq.list");
+    assert.deepStrictEqual(r2.items.slice(2).map((x) => [x.q, x.a, x.k, x.c]), [["制服は？", "2着支給", "ユニフォーム", "その他"], ["=1+1の意味", "-は引く", "", ""]], "空の行は出さない・すぐ反映");
+    return "見本2行・追加がすぐ出る";
+  });
   await test("シフト表作成システムとの連携（?page=export）：キーで読むだけ・シフト表と予定がv1の形で出る（2026-11-10 依頼）", async () => {
     const { g, admin } = await bootstrap();
     const get = (p) => JSON.parse(g.ctx.doGet({ parameter: p }).getContent());

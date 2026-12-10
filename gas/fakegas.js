@@ -29,7 +29,7 @@ function makeGas(files) {
       getLastColumn: () => Math.max(0, ...data.map((r) => r.length)),
       getMaxColumns: () => maxCols,
       insertColumnsAfter: (_, n) => { maxCols += n; },
-      setFrozenRows() {}, hideSheet() { hidden = true; },
+      setFrozenRows() {}, setColumnWidth() {}, hideSheet() { hidden = true; },
       deleteRow: (r) => { stats.writes++; if (r >= 1 && r <= data.length) data.splice(r - 1, 1); },   // 本物と同じく下の行が上に詰まる
       appendRow: (vals) => { stats.writes++; const r = self.getLastRow() + 1; if (vals.length > maxCols) maxCols = vals.length; vals.forEach((v, i) => set(r, i + 1, v)); },
       getRange: (r, c, nr, nc) => {

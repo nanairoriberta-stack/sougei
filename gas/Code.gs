@@ -9,7 +9,7 @@
  */
 
 var APP = {
-  VERSION: '2026.12.09d',
+  VERSION: '2026.12.10a',
   SESSION_DAYS: 3650,   // ログアウトするまで出ない（2026-11-07 依頼者。以前は120日）。使っているあいだは期限をのばす（session_）
   PIN_FAIL_LIMIT: 5,
   PIN_LOCK_MIN: 15,
@@ -321,6 +321,33 @@ function confSheet_() {
   return sh;
 }
 
+/* ================= 就業規則のチャットボット（2026-12-10 依頼者「就業規則などのチャットボットをカレンダーから」→ AIを使わない・中身はシートで） =================
+   「就業規則Q&A」シート：A=質問・B=答え・C=言いかえの言葉（、で区切る）・D=分類（なくてよい）。管理者がシートで直せばすぐ反映（キャッシュなし）。
+   探すのは画面（faqcore.js の SGFaq.search）。外へは何も送らない */
+var FAQ_SHEET = '就業規則Q&A';
+var FAQ_SAMPLE = [
+  ['（例）有給休暇はいつから使えますか？', '（例）入職から6か月たつと使えます。くわしくは就業規則の第○条を見てください。※この行は見本です。シートで書きかえてください', '有休、有給、年休、年次有給休暇', '休み'],
+  ['（例）残業の申請はどうしますか？', '（例）残業した日のうちに上司に申請してください。※この行は見本です', '時間外、残業申請、超過勤務', '勤務']
+];
+function faqSheet_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName(FAQ_SHEET);
+  if (!sh) {
+    sh = ss.insertSheet(FAQ_SHEET);
+    sh.getRange(1, 1, 1, 4).setValues([['質問', '答え', '言いかえの言葉（、で区切る）', '分類']]);
+    sh.getRange(2, 1, FAQ_SAMPLE.length, 4).setValues(FAQ_SAMPLE.map(function (r) { return r.map(safe_); }));
+    sh.setFrozenRows(1); sh.setColumnWidth(1, 280); sh.setColumnWidth(2, 480); sh.setColumnWidth(3, 240);
+  }
+  return sh;
+}
+function faqList_() {
+  var sh = faqSheet_(), n = sh.getLastRow() - 1, items = [];
+  if (n > 0) sh.getRange(2, 1, Math.min(n, 2000), 4).getValues().forEach(function (r) {
+    var q = String(r[0] || '').trim(), a = String(r[1] || '').trim();
+    if (q && a) items.push({ q: q, a: a, k: String(r[2] || '').trim(), c: String(r[3] || '').trim() });
+  });
+  return { items: items };
+}
+
 /* ================= 動作の確認画面（?page=check） =================
    画面が真っ白・「接続中…」のままのとき、どこまで動いているかを一覧で見せる。
    ファイル（calendar / sougei）に頼らずにここだけで作るので、ファイルが壊れていても開ける。秘密の情報は出さない */
@@ -473,6 +500,7 @@ var HANDLERS = {
   'kv.getMany': function (me, a) { var idx = docIndex_(); return (a[0] || []).slice(0, 60).map(function (k) { var d = docGet_(kvPath_(String(k)), idx); return { key: String(k), rev: d ? d.rev : 0, value: d ? d.value.v : null }; }); },
   'names.list': function (me) { return namesList_(); },
   'cal.search': function (me, a) { return calSearch_(a[0] || {}); },
+  'faq.list': function (me, a) { return faqList_(); },
   'cal.ttLeaveFix': function (me, a) { return ttLeaveFix_(me, !!((a[0] || {}).run)); },
   'app.base': function (me) { return appUrl_(); },   // 画面どうしのリンクに使う公開URL（開いたときに届かなかった場合の予備）
   'kv.importMany': function (me, a) { return kvImportMany_(me, a[0] || []); },

@@ -829,7 +829,7 @@ const D = path.join(__dirname, "../gas/out");
   const pick = async (kind, name) => { await A.pg.fill("#f-sgq-" + kind, name); await A.pg.click(`[data-sgpick="${kind}"][data-name="${name}"]`); };
   await A.pg.click("#addBtn"); await A.pg.waitForTimeout(300);
   assert.deepStrictEqual(await A.pg.$$eval('input[name="f-grp"]', (o) => o.map((x) => x.value)), ["staff", "user", "other"], "ラベルの1段目の並び");
-  assert.deepStrictEqual(await A.pg.$$eval('input[name="f-label"]', (o) => o.map((x) => x.value)), ["help", "hcancel", "user", "ride", "rsend", "extra", "monitor", "shien", "nintei", "liberta", "ikiiki", "uother"], "利用者の中の並び");
+  assert.deepStrictEqual(await A.pg.$$eval('input[name="f-label"]', (o) => o.map((x) => x.value)), ["help", "hcancel", "user", "ride", "rsend", "extra", "monitor", "shien", "nintei", "idou", "liberta", "ikiiki", "uother"], "利用者の中の並び");
   assert.strictEqual(await A.pg.evaluate(() => { const c = document.querySelector('input[name="f-label"]:checked'); return c && c.value + (document.activeElement === c ? ":focus" : ""); }), "help:focus", "開いたときはヘルプ");
   await A.pg.keyboard.press("Escape"); await A.pg.waitForTimeout(200);
   const add = async (label) => { if (await A.pg.locator("#askOv").count()) { await A.pg.click('[data-ask-send="no"]'); await A.pg.waitForTimeout(200); } await A.pg.click("#addBtn"); await A.pg.waitForTimeout(300); await pickLabel(A.pg, label); await A.pg.waitForTimeout(300); };
@@ -1281,6 +1281,23 @@ const D = path.join(__dirname, "../gas/out");
     await A.pg.click("[data-imp-close]"); await A.pg.waitForTimeout(300);
     assert.strictEqual(await A.pg.locator("[data-imp-box]").count(), 0, "閉じる");
     console.log("文字・画像から予定を入れる OK"); }
+  { // 就業規則などのチャットボット（2026-12-10 依頼者。AIを使わない・中身は「就業規則Q&A」シート）
+    const sh = g.sheets.get("就業規則Q&A") || (api(t, "faq.list", []), g.sheets.get("就業規則Q&A"));
+    sh.data.push(["忌引休暇は何日もらえますか？", "親は5日です。\n届けを出してください。", "忌引、葬式、お葬式", "休み"]);
+    await A.pg.click("#faqBtn"); await A.pg.waitForTimeout(600);
+    assert.ok(await A.pg.locator("[data-faq-box]").isVisible(), "チャットの画面");
+    assert.ok((await A.pg.locator("[data-faq-hello] [data-faq-pick]").count()) >= 3, "はじめに質問の一覧");
+    await A.pg.fill("#faq-in", "お葬式で休みたい"); await A.pg.click("[data-faq-send]"); await A.pg.waitForTimeout(300);
+    const ans = await A.pg.locator("[data-faq-ans]").last().textContent();
+    assert.ok(ans.includes("忌引休暇は何日") && ans.includes("親は5日"), "答え " + ans);
+    assert.strictEqual(await A.pg.inputValue("#faq-in"), "", "送ったら欄は空");
+    await A.pg.fill("#faq-in", "駐車場はどこ"); await A.pg.press("#faq-in", "Enter"); await A.pg.waitForTimeout(300);
+    assert.ok(await A.pg.locator("[data-faq-none]").isVisible(), "見つからないとき");
+    await A.pg.locator("[data-faq-none] [data-faq-pick]").first().click(); await A.pg.waitForTimeout(200);
+    assert.ok((await A.pg.locator("[data-faq-ans]").last().textContent()).includes("（例）有給休暇"), "一覧から押すと答え");
+    await A.pg.keyboard.press("Escape"); await A.pg.waitForTimeout(200);
+    assert.strictEqual(await A.pg.locator("#faqOv").count(), 0, "Escで閉じる");
+    console.log("就業規則のチャットボット OK"); }
   { // ヘルプキャンセル（いつものヘルプをその日だけなし。2026-11-07 依頼者）
     const D25 = "2026-11-27";
     await add("hcancel"); await A.pg.fill("#f-date", D25); await A.pg.fill("#f-enddate", D25);

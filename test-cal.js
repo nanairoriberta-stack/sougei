@@ -278,6 +278,14 @@ console.log('place OK');
  const T=require('./calcore.js');
  assert.strictEqual(T.normEvent({date:D,title:'支援会議',label:'shien'},'abcdef12',0).label,'shien');
  assert.strictEqual(T.normEvent({date:D,title:'会議',label:'meeting'},'abcdef13',0).label,'other','以前の「会議」は支援会議にならない');
+ // 移動支援（2026-12-10 依頼者）：モニタリングと同じ入れ方（担当職員の欄・空なら保留）
+ assert.strictEqual(T.normEvent({date:D,title:'移動支援（森）',label:'idou'},'abcdef14',0).label,'idou');
+ const I=[{id:'id1',rev:1,date:D,endDate:D,allDay:false,start:'13:00',end:'15:00',label:'idou',title:'移動支援（森）',sg:{type:'staff_plan',staff:['日野'],users:['森']}},
+          {id:'id2',rev:1,date:D,endDate:D,allDay:false,start:'10:00',end:'11:00',label:'idou',title:'移動支援（森）',sg:{type:'staff_plan',staff:[],users:['森']}}];
+ const y=C.reconcile(m,sheet,I,D);
+ const b1=y.blocks.find(b=>b.id===`cal_id1_${S('日野').id}`);
+ assert.ok(b1&&b1.time==='13:00'&&b1.durMin===120&&b1.label==='移動支援（森）','移動支援は担当職員の欄に');
+ assert.ok(y.blocks.some(b=>b.id==='cal_id2_hold'&&b.staffId==='__hold__'),'担当なしの移動支援は保留に');
 }
 console.log('monitor OK');
 // ===== 利用日外利用：その日だけ利用日にする（送迎表の「今日だけ利用」）。迎え・送りの変更も一緒に =====

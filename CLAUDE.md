@@ -51,6 +51,7 @@ Claudeアプリ ─(カスタムコネクタ/MCP)─▶ Cloudflare中継 ─▶ 
 | `gas/kvgas.js` | 送迎表の保存エンジン（端末保存・再送・マージ・ポーリング） | ◯ |
 | `gas/sougei_boot.js` | 送迎表ページの起動 | ◯ |
 | `calcore.js` | カレンダーの共通部品（画面とサーバーで同じコード。→ `Lib1_calcore.gs`） | ◯ |
+| `faqcore.js` | 就業規則のチャットボットの探し方（calendar.html に入る） | ◯ |
 | `calimport.js` | 文字から予定を読む（カレンダーの「📝 文字・画像から予定を入れる」。calendar.html に入る） | ◯ |
 | `kvsync.js` | merge3・eq・encKey（→ `Lib2_merge.gs`） | ◯ |
 | `calsync.js` | カレンダー→送迎表の反映 `SGCal.reconcile`（→ `Lib3_calsync.gs`） | ◯ |
@@ -468,6 +469,10 @@ Excel出力の前の確認（`exportCheck`）の2つめ以降に「← 前のチ
   `names.list` の `helps`（生活介護。新体制版→現体制版）・`kidHelps`（放課後デイ）＝名前→曜日→[{t,l}]（週間パターンのヘルプで `SGCal.helpOfUser` が合うもの。キャッシュ名 `names9`）。
   カレンダー：利用者を選ぶと「いつものヘルプ（月曜日）」の一覧（`data-hc-def`・`.hc-def`、`defHelps`）。「なしにするヘルプ」＝この日のヘルプ全部（いつもはN回）／選ぶ（`w-hc`=all|pick。以前の `time` は pick と同じ）。選ぶ＝いつものヘルプのチェック（`w-hcs`・`data-hc-pick`、いくつでも）＋ほかの時刻（`w-hct`）。1つなら `sg.at`、2つ以上は `sg.ats`（`hcTimes`。`normSg` は help_cancel だけ・12まで）。題名「黒田 8:00・16:00のヘルプキャンセル」。反映 `helpCancelHits` は ats と at の時刻すべて。テスト `test-cal.js`・`gas/test-gas.js`・`pw/gas_ui.js`
 
+### 移動支援（2026-12-10 依頼者「利用者のラベルに移動支援入れてください」）
+- カレンダーの「利用者」の中、認定調査の次に「移動支援」（`idou`、`LABEL_KEYS`・`PLAN_LABELS`）。入れ方はモニタリング・支援会議・認定調査と同じ＝利用者・時間・場所・担当職員（空けてよい・何人でも）
+- 送迎表：担当職員の欄にコマ「移動支援（森）」、担当が空なら保留の欄（`cal_<ID>_hold`）。日の一覧の枠は「🚶 移動支援」（`BOXES` の move、色 `--l-idou`）。文字から読む（`calimport` の「移動支援」）も。テスト `test-cal.js`・`test-import.js`・`pw/gas_ui.js`
+
 ### リベルタ利用（2026-11-07 依頼者「ﾏﾝｼｮﾝ(リベルタ)利用者はリベルタに泊まらずに自宅に帰ることがある」）
 - カレンダーの「利用者」の中、その他の前に「リベルタ利用」（`liberta`、`sg.type:"liberta"`、終日・何日も続けられる）。利用者・リベルタに 泊まらない（なし `lib:"off"`）／泊まる（あり `"on"`）・開始日の 朝から／夜から（`lfrom`）・終了日の 朝まで／夜まで（`lto`）
 - 反映（`calsync`）：その日に当たる朝・夜（`libParts`：開始日は「夜から」なら夜だけ、終了日は「朝まで」なら朝だけ、間の日は両方）を `libertaOff`（なし）/`libertaOn`（あり）の `{am,pm}` に入れる＝送迎表の「リベルタ泊の調整」と同じ欄（朝＝迎え・夜＝送り）。予定を消すと戻る・パターン読込で消えたら入れ直す（heal・revert に libertaOff/On を足した。Excelの取り込みでもカレンダー優先 `calWinsOverImport`）
@@ -566,6 +571,11 @@ Excel出力の前の確認（`exportCheck`）の2つめ以降に「← 前のチ
   言葉→ラベル：ヘルプキャンセル／ヘルプ（利用者・時刻）／休日出勤／遅刻・「10時出勤」／早退／モニタリング・支援会議・認定調査／利用日外／家族送り・受診後（迎えなし）・家族迎え（送りなし）・迎え・送り（時刻）／休み・欠席（職員＝職員休み・AM/PM、利用者＝利用者休み。職員と利用者で同じ名前は「欠席」なら利用者）／時間変更／ほかは 職員その他・利用者その他・その他予定
 - 入れ方はふつうの保存と同じ（`save()` から分けた `evFromForm`）。入れられないもの（名前が無いなど）は赤で「直す」、同じ予定がもう入っているものはチェックなし（`dupOf`）。「直す」（`impEdit`）＝入力画面で開き、保存・キャンセルで一覧に戻る（`IMP.editing`、`closeEditor`）
 - 画像：「🖼 画像から文字を読む」（`data-imp-img`）→ この端末の中で文字を読む（tesseract.js 5.1.1 日本語を jsdelivr からそのときだけ読む `loadTess`、読み取りの部品と日本語のデータだけ取ってくる・画像は外に送らない）→ 字のあいだの空白・全角をそろえて欄へ（`SGImport.norm(…, true)`）→ 読み取る。手書きは読めない。本物の端末では未確認。テスト `test-import.js`・`pw/gas_ui.js`（文字読みの部品は差し替えて試す）
+
+## 就業規則などのチャットボット（2026-12-10 依頼者「就業規則などのチャットボットをカレンダーから入れるように。中身はあとから調整」→「AIを使わない」「スプレッドシートのシート」）
+- カレンダーの上の💬（`#faqBtn`）→ チャットの画面（`faqOpen`・`#faqRoot`・`data-faq-box`）：はじめに質問の一覧（分類ごと、`data-faq-pick`）、打った質問（`#faq-in`・`data-faq-send`・Enter）に近い答え「Q. 質問＋答え」（`data-faq-ans`）と「ほかに近い質問」、見つからなければ「見つかりませんでした…」と一覧（`data-faq-none`）。Esc・×・外を押すと閉じる
+- 中身はスプレッドシートの「就業規則Q&A」シート（A=質問・B=答え・C=言いかえの言葉（、で区切る）・D=分類）。はじめて開いたときに見出しと見本の2行（「（例）…」）を作る（`faqSheet_`・`FAQ_SAMPLE`）。管理者がシートを直せば次に開いたときから反映（`faq.list`＝`faqList_`、キャッシュなし。質問か答えが空の行は出さない・2000行まで）。読めないときは前に読めた分（端末の `sg:faq1`）
+- 探し方は `faqcore.js`（`SGFaq.search`、calendar.html に入る）：全角・カタカナ・空白・「について」「ですか」などをそろえて、言いかえの言葉が入っていれば強く・質問の文字の2文字ずつの重なりで近さ。AIは使わない・外へ送らない。テスト `test-faq.js`・`gas/test-gas.js`・`pw/gas_ui.js`
 
 ## アイコン・題名（2026-11-16 依頼者がアイコンの画像「なないろ Calendar」を送った）
 - 題名：なないろカレンダー／なないろ送迎表（版）／なないろシフト表（iPhoneのホーム画面の名前もこれ）。`doGet`。**`addMetaTag` は viewport・apple-mobile-web-app-capable・apple-mobile-web-app-status-bar-style・mobile-web-app-capable・google-site-verification だけ**（2026-11-16 実機：`apple-mobile-web-app-title` を入れたら「指定したメタタグはこのコンテキストでは使用できません」で全部の画面が開かなくなった。fakegas もほかの名前は例外にした）

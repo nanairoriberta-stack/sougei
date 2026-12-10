@@ -4,7 +4,7 @@
   --bg:#f3f5f4; --surface:#ffffff; --sunken:#eaeeec; --ink:#18201d; --muted:#5f6b66; --line:#dde3e0;
   --accent:#13795b; --accent-ink:#ffffff; --accent-soft:#dff1ea;
   --sun:#c93838; --sat:#2a62c4; --danger:#c23a32; --warn:#9a6a00; --warn-soft:#fbf1d6; --ok:#13795b;
-  --l-meeting:#3f63cf; --l-visit:#11897a; --l-deadline:#d0443a; --l-leave:#b8901a; --l-event:#8352c9; --l-user:#c2410c; --l-help:#3f63cf; --l-ride:#11897a; --l-rsend:#11897a; --l-hwork:#8352c9; --l-shift:#0e7490; --l-monitor:#be185d; --l-shien:#4d7c0f; --l-nintei:#9a3412; --l-extra:#a16207; --l-other:#6f7c86; --l-sother:#8a7a4a; --l-uother:#9a5a3a; --l-late:#0e7490; --l-hcancel:#64748b; --l-liberta:#7c3aed; --l-ikiiki:#0d9488; --l-early:#0e7490; --l-mevent:#0f766e;
+  --l-meeting:#3f63cf; --l-visit:#11897a; --l-deadline:#d0443a; --l-leave:#b8901a; --l-event:#8352c9; --l-user:#c2410c; --l-help:#3f63cf; --l-ride:#11897a; --l-rsend:#11897a; --l-hwork:#8352c9; --l-shift:#0e7490; --l-monitor:#be185d; --l-shien:#4d7c0f; --l-nintei:#9a3412; --l-idou:#0369a1; --l-extra:#a16207; --l-other:#6f7c86; --l-sother:#8a7a4a; --l-uother:#9a5a3a; --l-late:#0e7490; --l-hcancel:#64748b; --l-liberta:#7c3aed; --l-ikiiki:#0d9488; --l-early:#0e7490; --l-mevent:#0f766e;
   --font:"Zen Kaku Gothic New","Hiragino Kaku Gothic ProN","Yu Gothic",system-ui,sans-serif;
   --mono:"DM Mono",ui-monospace,"SFMono-Regular",Menlo,monospace;
   --radius:10px;
@@ -13,13 +13,13 @@
   --bg:#111614; --surface:#18201d; --sunken:#1f2925; --ink:#e6ece9; --muted:#97a49e; --line:#2b3632;
   --accent:#43c08f; --accent-ink:#0b1a14; --accent-soft:#1d3a2f;
   --sun:#ff8282; --sat:#86afff; --danger:#ff7d73; --warn:#f0c252; --warn-soft:#3a2f12; --ok:#43c08f;
-  --l-meeting:#7d9bff; --l-visit:#3fc7b2; --l-deadline:#ff7d70; --l-leave:#e2bd4a; --l-event:#b58cf2; --l-user:#fb923c; --l-help:#7d9bff; --l-ride:#3fc7b2; --l-rsend:#3fc7b2; --l-hwork:#b58cf2; --l-shift:#22b8cf; --l-monitor:#f472b6; --l-shien:#a3d65c; --l-nintei:#fb923c; --l-extra:#facc15; --l-other:#9aa7b0; --l-sother:#c7b27a; --l-uother:#e0a07a; --l-late:#22b8cf; --l-hcancel:#94a3b8; --l-liberta:#a78bfa; --l-ikiiki:#2dd4bf; --l-early:#22b8cf; --l-mevent:#2dd4bf;
+  --l-meeting:#7d9bff; --l-visit:#3fc7b2; --l-deadline:#ff7d70; --l-leave:#e2bd4a; --l-event:#b58cf2; --l-user:#fb923c; --l-help:#7d9bff; --l-ride:#3fc7b2; --l-rsend:#3fc7b2; --l-hwork:#b58cf2; --l-shift:#22b8cf; --l-monitor:#f472b6; --l-shien:#a3d65c; --l-nintei:#fb923c; --l-idou:#38bdf8; --l-extra:#facc15; --l-other:#9aa7b0; --l-sother:#c7b27a; --l-uother:#e0a07a; --l-late:#22b8cf; --l-hcancel:#94a3b8; --l-liberta:#a78bfa; --l-ikiiki:#2dd4bf; --l-early:#22b8cf; --l-mevent:#2dd4bf;
   color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#111614; --surface:#18201d; --sunken:#1f2925; --ink:#e6ece9; --muted:#97a49e; --line:#2b3632;
   --accent:#43c08f; --accent-ink:#0b1a14; --accent-soft:#1d3a2f;
   --sun:#ff8282; --sat:#86afff; --danger:#ff7d73; --warn:#f0c252; --warn-soft:#3a2f12; --ok:#43c08f;
-  --l-meeting:#7d9bff; --l-visit:#3fc7b2; --l-deadline:#ff7d70; --l-leave:#e2bd4a; --l-event:#b58cf2; --l-user:#fb923c; --l-help:#7d9bff; --l-ride:#3fc7b2; --l-rsend:#3fc7b2; --l-hwork:#b58cf2; --l-shift:#22b8cf; --l-monitor:#f472b6; --l-shien:#a3d65c; --l-nintei:#fb923c; --l-extra:#facc15; --l-other:#9aa7b0; --l-sother:#c7b27a; --l-uother:#e0a07a; --l-late:#22b8cf; --l-hcancel:#94a3b8; --l-liberta:#a78bfa; --l-ikiiki:#2dd4bf; --l-early:#22b8cf; --l-mevent:#2dd4bf;
+  --l-meeting:#7d9bff; --l-visit:#3fc7b2; --l-deadline:#ff7d70; --l-leave:#e2bd4a; --l-event:#b58cf2; --l-user:#fb923c; --l-help:#7d9bff; --l-ride:#3fc7b2; --l-rsend:#3fc7b2; --l-hwork:#b58cf2; --l-shift:#22b8cf; --l-monitor:#f472b6; --l-shien:#a3d65c; --l-nintei:#fb923c; --l-idou:#38bdf8; --l-extra:#facc15; --l-other:#9aa7b0; --l-sother:#c7b27a; --l-uother:#e0a07a; --l-late:#22b8cf; --l-hcancel:#94a3b8; --l-liberta:#a78bfa; --l-ikiiki:#2dd4bf; --l-early:#22b8cf; --l-mevent:#2dd4bf;
   color-scheme:dark}
 *{box-sizing:border-box}
 body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:14px;line-height:1.55}
@@ -338,7 +338,7 @@ html[data-biz] .biztabs button[aria-selected="true"]{color:var(--bz);box-shadow:
   #sghChipSlot{order:4;margin-left:auto}
   .bar-in .seg{order:6;flex:none} .seg button{height:30px;padding:0 8px;font-size:12px;white-space:nowrap}
   #syncBtn{order:7;margin-left:auto;height:28px;padding:0 8px;font-size:11px}
-  #todayBtn{order:8;height:30px;padding:0 10px;margin:0} #searchBtn{order:9;width:32px;height:30px} #importBtn{order:9;width:32px;height:30px}
+  #todayBtn{order:8;height:30px;padding:0 10px;margin:0} #searchBtn{order:9;width:32px;height:30px} #importBtn{order:9;width:32px;height:30px} #faqBtn{order:9;width:32px;height:30px}
   #shiftBtn{order:4;width:34px;height:32px;padding:0} #shiftBtn .sb-t{display:none}   /* スマホは1段目の名前の横に🗓だけ */
   .bar-in #addBtn{order:10;position:fixed;right:16px;bottom:calc(18px + env(safe-area-inset-bottom,0px));width:58px;height:58px;padding:0;border-radius:50%;font-size:0;z-index:15;box-shadow:0 6px 18px color-mix(in srgb,#000 28%,transparent)}
   .bar-in #addBtn::before{content:"＋";font-size:30px;line-height:1;font-weight:400}
@@ -473,3 +473,19 @@ html[data-biz] .daysheet .ds-row:hover,html[data-biz] .daysheet .ds-row:active{b
 .imp-err{margin:4px 0 0 26px;color:#b42318;font-size:12.5px}
 .imp-warn{margin:4px 0 0 26px;color:#9a5b00;font-size:12.5px}
 .imp-row [data-imp-edit]{margin:6px 0 0 26px}
+
+/* 就業規則のチャットボット（2026-12-10） */
+.faq-box{width:min(560px,100%);height:min(680px,100%);display:flex;flex-direction:column;background:var(--surface,#fff);border-radius:16px;overflow:hidden}
+.faq-box .sheet-head{flex:none}
+.faq-log{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:8px;background:color-mix(in srgb,#888 7%,transparent)}
+.faq-msg{max-width:88%;padding:8px 11px;border-radius:14px;font-size:14px;line-height:1.6;white-space:pre-wrap;word-break:break-word}
+.faq-msg.me{align-self:flex-end;background:#2563eb;color:#fff;border-bottom-right-radius:4px}
+.faq-msg.bot{align-self:flex-start;background:#fff;color:#1f2937;border:1px solid color-mix(in srgb,#888 25%,transparent);border-bottom-left-radius:4px}
+.faq-msg .faq-q{display:block;font-weight:700;margin-bottom:2px;color:#0f766e}
+.faq-sug{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.faq-sug button{font:inherit;font-size:12.5px;border:1px solid #99c7c0;background:#f0fdfa;color:#0f766e;border-radius:999px;padding:4px 10px;cursor:pointer;text-align:left}
+.faq-cat{font-size:12px;color:#64748b;margin:6px 0 2px;width:100%}
+.faq-form{flex:none;display:flex;gap:6px;padding:10px;border-top:1px solid color-mix(in srgb,#888 25%,transparent);padding-bottom:max(10px,env(safe-area-inset-bottom,0px))}
+.faq-form input{flex:1;min-width:0;font-size:16px}
+.faq-note{font-size:11.5px;color:#64748b;padding:0 12px 6px;flex:none}
+@media (max-width:560px){#faqOv{padding:0}.faq-box{width:100%;height:100%;border-radius:0}}

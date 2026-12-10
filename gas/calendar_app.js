@@ -3,9 +3,9 @@
 const APP_VERSION="2026.11.16c";   // 予備（ログインするとサーバーの版 SGHost.me.version を出す。2026-11-16〜 版を上げるのは Code.gs だけ＝依頼者の差し替えを少なく）
 const appVer=()=>{try{return(window.SGHost&&SGHost.me&&SGHost.me.version)||APP_VERSION}catch{return APP_VERSION}};
 const C=window.TCCore;
-const LABELS=[{k:"leave",n:"職員休み"},{k:"late",n:"遅刻"},{k:"early",n:"早退"},{k:"shift",n:"職員時間変更"},{k:"hwork",n:"休日出勤"},{k:"sother",n:"職員その他"},{k:"help",n:"ヘルプ"},{k:"hcancel",n:"ヘルプキャンセル"},{k:"user",n:"利用者休み"},{k:"ride",n:"迎え変更"},{k:"rsend",n:"送り変更"},{k:"extra",n:"利用日外利用"},{k:"monitor",n:"モニタリング"},{k:"shien",n:"支援会議"},{k:"nintei",n:"認定調査"},{k:"liberta",n:"リベルタ利用"},{k:"ikiiki",n:"いきいき"},{k:"uother",n:"利用者その他"},{k:"other",n:"その他予定"},{k:"mevent",n:"ﾏﾝｼｮﾝイベント"}];   // ﾏﾝｼｮﾝイベント＝マンションのタブだけ（2026-11-17）
+const LABELS=[{k:"leave",n:"職員休み"},{k:"late",n:"遅刻"},{k:"early",n:"早退"},{k:"shift",n:"職員時間変更"},{k:"hwork",n:"休日出勤"},{k:"sother",n:"職員その他"},{k:"help",n:"ヘルプ"},{k:"hcancel",n:"ヘルプキャンセル"},{k:"user",n:"利用者休み"},{k:"ride",n:"迎え変更"},{k:"rsend",n:"送り変更"},{k:"extra",n:"利用日外利用"},{k:"monitor",n:"モニタリング"},{k:"shien",n:"支援会議"},{k:"nintei",n:"認定調査"},{k:"idou",n:"移動支援"},{k:"liberta",n:"リベルタ利用"},{k:"ikiiki",n:"いきいき"},{k:"uother",n:"利用者その他"},{k:"other",n:"その他予定"},{k:"mevent",n:"ﾏﾝｼｮﾝイベント"}];   // ﾏﾝｼｮﾝイベント＝マンションのタブだけ（2026-11-17）
 /* ラベルは2段（2026-11-05 依頼者）：1段目 職員／利用者／その他予定、2段目はその中のラベル（その他予定は2段目なし）。ヘルプは利用者を選んで入れるので利用者の中 */
-const GRP=[{k:"staff",n:"職員",ls:[["leave","休み"],["late","遅刻"],["early","早退"],["shift","時間変更"],["hwork","休日出勤"],["sother","その他"]]},{k:"user",n:"利用者",ls:[["help","ヘルプ"],["hcancel","ヘルプキャンセル"],["user","休み"],["ride","迎え変更"],["rsend","送り変更"],["extra","利用日外利用"],["monitor","モニタリング"],["shien","支援会議"],["nintei","認定調査"],["liberta","リベルタ利用"],["ikiiki","いきいき"],["uother","その他"]]},{k:"other",n:"その他予定",ls:[["other","その他予定"]]}];
+const GRP=[{k:"staff",n:"職員",ls:[["leave","休み"],["late","遅刻"],["early","早退"],["shift","時間変更"],["hwork","休日出勤"],["sother","その他"]]},{k:"user",n:"利用者",ls:[["help","ヘルプ"],["hcancel","ヘルプキャンセル"],["user","休み"],["ride","迎え変更"],["rsend","送り変更"],["extra","利用日外利用"],["monitor","モニタリング"],["shien","支援会議"],["nintei","認定調査"],["idou","移動支援"],["liberta","リベルタ利用"],["ikiiki","いきいき"],["uother","その他"]]},{k:"other",n:"その他予定",ls:[["other","その他予定"]]}];
 const grpOf=k=>(GRP.find(g=>g.ls.some(l=>l[0]===k))||GRP[2]);
 const NAME_FIRST=k=>k==="sother"||k==="uother";   // 職員・利用者の「その他」は名前を上に、タイトル・時間・場所はその下（2026-11-07 依頼者）
 /* 一覧・月のマスに出す題名：職員・利用者の「その他」は「名前 内容」（以前に入れた「PM検診」も「横田 PM検診」と出す。2026-11-07 依頼者） */
@@ -152,9 +152,9 @@ function renderGrid(vis){
 /* 予定を種類ごとの枠でまとめて囲む（2026-11-26 依頼者「カレンダーの項目をもう少し直感的に分かりやすく。職員の休みだけで枠を囲むような。3個あれば3個の外側に囲むように」
    →「ヘルプやその他の項目もある程度判断して枠つくって」）。枠はその種類の1つ目の予定の場所に。日の欄（パソコン）・日の一覧（スマホ）・リスト。色は代表のラベルの色 */
 const BOXES=[{k:"leave",n:"職員の休み",ic:"🏖",ls:["leave"]},{k:"work",n:"職員の勤務",ic:"🕘",ls:["late","early","shift","hwork"]},{k:"help",n:"ヘルプ",ic:"🆘",ls:["help","hcancel"]},
-  {k:"uoff",n:"利用者の休み",ic:"🏠",ls:["user"]},{k:"ride",n:"送迎",ic:"🚐",ls:["ride","rsend","extra"]},{k:"meet",n:"面談・会議",ic:"📝",ls:["monitor","shien","nintei"]},
+  {k:"uoff",n:"利用者の休み",ic:"🏠",ls:["user"]},{k:"ride",n:"送迎",ic:"🚐",ls:["ride","rsend","extra"]},{k:"meet",n:"面談・会議",ic:"📝",ls:["monitor","shien","nintei"]},{k:"move",n:"移動支援",ic:"🚶",ls:["idou"]},
   {k:"lib",n:"リベルタ",ic:"🏢",ls:["liberta"]},{k:"stay",n:"いきいき（泊まり）",ic:"🛏",ls:["ikiiki"]},{k:"misc",n:"その他",ic:"📌",ls:["sother","uother","other","mevent"]}];
-const BOX_COL={leave:"#e11d48",work:"var(--l-shift)",help:"var(--l-help)",uoff:"var(--l-user)",ride:"var(--l-ride)",meet:"var(--l-monitor)",lib:"var(--l-liberta)",stay:"var(--l-ikiiki)",misc:"var(--l-other)"};
+const BOX_COL={leave:"#e11d48",work:"var(--l-shift)",help:"var(--l-help)",uoff:"var(--l-user)",ride:"var(--l-ride)",meet:"var(--l-monitor)",move:"var(--l-idou)",lib:"var(--l-liberta)",stay:"var(--l-ikiiki)",misc:"var(--l-other)"};
 const boxOf=l=>BOXES.find(b=>b.ls.includes(l))||BOXES[BOXES.length-1];
 function boxed(evs,row){const by={};for(const e of evs)(by[boxOf(e.label).k]=by[boxOf(e.label).k]||[]).push(e);let out="";const done={};
   for(const e of evs){const b=boxOf(e.label);if(done[b.k])continue;done[b.k]=1;const l=by[b.k];
@@ -568,7 +568,7 @@ const goHint=(L,k,w)=>{if(L!=="ride"&&L!=="rsend")return"";const f=famOf(w,k);if
 const nrOpts=(k,cur)=>{const l=nrList(k).slice(),c=nrReason(k,cur);if(c&&!l.includes(c))l.push(c);return l.map(t=>["r:"+t,t])};
 const nrList=k=>{const d=k==="meet"?["家族送り","受診後送り"]:["家族迎え"];const l=SGN.noRide&&Array.isArray(SGN.noRide[k])?SGN.noRide[k]:d;return l.length?l:d};
 const LABEL_OF_SG={staff_off:"leave",user_absent:"user",user_time:"ride",user_extra:"extra",help:"help",hwork:"hwork",shift:"shift",staff_plan:"other",help_cancel:"hcancel",liberta:"liberta"};
-const PLAN_LABELS=["monitor","shien","nintei"];   // 認定調査（2026-11-12 依頼者）もモニタリング・支援会議と同じ入れ方
+const PLAN_LABELS=["monitor","shien","nintei","idou"];   // 移動支援（2026-12-10 依頼者「利用者のラベルに移動支援」）も同じ入れ方   // 認定調査（2026-11-12 依頼者）もモニタリング・支援会議と同じ入れ方
 const LE_LABELS=["late","early"];   // 遅刻（○時出勤）・早退（○時早退）＝中身は職員時間変更（2026-11-06 依頼者）             // モニタリング・支援会議：利用者・時間・場所・対応者。対応者の予定として送迎表に入る
 let SGN={staff:[],users:[],depts:[],places:[],yomi:{},staffDept:{},noRide:null,loaded:false};
 /* 職員のその日のいつもの部署（送迎表の版：放課後デイ＝りんく・ぷれいす版、生活介護は11/1から新体制版）。曜日で違う人はその曜日の部署 */
@@ -1261,6 +1261,66 @@ async function planRestore(file){
   }catch{slot.innerHTML=`<p class="err">このファイルはバックアップとして読み込めませんでした。チームカレンダーで保存したJSONファイルを選んでください。</p>`}
 }
 
+
+/* ---------- 就業規則などのチャットボット（2026-12-10 依頼者「就業規則などのチャットボットをカレンダーから」→ AIを使わない・中身はスプレッドシートのシート） ----------
+   💬（#faqBtn）→ 質問を打つと「就業規則Q&A」シート（A=質問・B=答え・C=言いかえ・D=分類）から近い答えを出す（SGFaq.search＝faqcore.js、この端末の中で探す）。
+   開くたびにシートを読み直す（管理者がシートを直せばすぐ反映）。読めないときは前に読めた分（端末の sg:faq1） */
+let FAQ=null;
+function faqOpen(){
+  if(!FAQ)FAQ={items:null,err:"",log:[],busy:true};
+  faqDraw();faqLoad();
+  setTimeout(()=>{const i=$("faq-in");i&&i.focus()},40);
+}
+async function faqLoad(){
+  FAQ.busy=true;FAQ.err="";faqDraw();
+  try{const r=await SGHost.call("faq.list");FAQ.items=(r&&r.items)||[];try{ls&&ls.setItem("sg:faq1",JSON.stringify(FAQ.items))}catch{}}
+  catch(e){let old=null;try{old=JSON.parse((ls&&ls.getItem("sg:faq1"))||"null")}catch{}
+    if(old){FAQ.items=old}else FAQ.err=(e&&e.message)||"通信"}
+  FAQ.busy=false;faqDraw();
+}
+function faqClose(){$("faqRoot").innerHTML=""}
+function faqTop(){   // はじめに出す質問（分類ごと）
+  const it=FAQ.items||[];if(!it.length)return"";
+  const by=new Map();it.forEach((x,i)=>{const c=x.c||"よくある質問";if(!by.has(c))by.set(c,[]);by.get(c).push(i)});
+  let h="";by.forEach((l,c)=>{h+=`<div class="faq-cat">${esc(c)}</div>`+l.map(i=>`<button type="button" data-faq-pick="${i}">${esc(it[i].q)}</button>`).join("")});
+  return`<div class="faq-sug" data-faq-list>${h}</div>`;
+}
+function faqAsk(text){
+  text=String(text||"").trim();if(!text)return;
+  FAQ.log.push({me:true,t:text});
+  const it=FAQ.items||[],r=window.SGFaq?SGFaq.search(it,text):[];
+  if(r.length){FAQ.log.push({i:r[0].i,more:r.slice(1,4).map(x=>x.i)})}
+  else FAQ.log.push({none:true});
+  faqDraw(true);
+}
+function faqPick(i){const x=(FAQ.items||[])[i];if(!x)return;FAQ.log.push({me:true,t:x.q},{i,more:[]});faqDraw(true)}
+function faqDraw(toEnd){
+  const root=$("faqRoot");if(!root||!FAQ)return;
+  const it=FAQ.items||[],keep=$("faq-in")?$("faq-in").value:"";
+  const sug=l=>l.length?`<div class="faq-sug">${l.map(i=>`<button type="button" data-faq-pick="${i}">${esc(it[i].q)}</button>`).join("")}</div>`:"";
+  const msg=m=>m.me?`<div class="faq-msg me" data-faq-me>${esc(m.t)}</div>`
+    :m.none?`<div class="faq-msg bot" data-faq-none>見つかりませんでした。ちがう言い方で打つか、下の一覧から選んでください。わからないときは管理者に聞いてください。${faqTop()}</div>`
+    :`<div class="faq-msg bot" data-faq-ans><span class="faq-q">Q. ${esc((it[m.i]||{}).q)}</span>${esc((it[m.i]||{}).a)}${m.more&&m.more.length?`<div class="faq-cat">ほかに近い質問</div>${sug(m.more)}`:""}</div>`;
+  const hello=FAQ.busy&&!FAQ.items?`<div class="faq-msg bot">読み込み中…</div>`
+    :FAQ.err?`<div class="faq-msg bot" data-faq-err>質問と答えを読み込めませんでした（${esc(FAQ.err)}）。<div class="faq-sug"><button type="button" data-faq-retry>もう一度読む</button></div></div>`
+    :!it.length?`<div class="faq-msg bot" data-faq-empty>まだ質問と答えが入っていません。${S.isAdmin?"スプレッドシートの「就業規則Q&A」シートに入れてください（A列＝質問・B列＝答え・C列＝言いかえの言葉）。":"管理者が入れるまでお待ちください。"}</div>`
+    :`<div class="faq-msg bot" data-faq-hello>就業規則などの質問に答えます。下の欄に打つか、質問を押してください。${faqTop()}</div>`;
+  root.innerHTML=`<div class="overlay" id="faqOv"><div class="faq-box" role="dialog" aria-modal="true" aria-labelledby="faq-t" data-faq-box>
+    <div class="sheet-head"><h2 id="faq-t">💬 就業規則などの質問</h2><button class="icon-btn" data-faq-close aria-label="閉じる">×</button></div>
+    <div class="faq-log" id="faq-log">${hello}${FAQ.log.map(msg).join("")}</div>
+    <p class="faq-note">答えは「就業規則Q&A」シートの内容です（AIは使っていません）。${S.isAdmin?"中身はスプレッドシートのそのシートで直せます。":""}</p>
+    <form class="faq-form" data-faq-form><input class="input" id="faq-in" data-faq-in placeholder="例：有給はいつから？" autocomplete="off" enterkeyhint="send"><button class="primary" type="submit" data-faq-send>送る</button></form>
+  </div></div>`;
+  const i=$("faq-in");if(i){i.value=keep}
+  const lg=$("faq-log");if(lg&&toEnd)lg.scrollTop=lg.scrollHeight;
+}
+$("faqBtn").onclick=faqOpen;
+$("faqRoot").addEventListener("submit",e=>{if(e.target.closest("[data-faq-form]")){e.preventDefault();const i=$("faq-in");const v=i?i.value:"";if(i)i.value="";faqAsk(v);setTimeout(()=>{const j=$("faq-in");j&&j.focus()},20)}});
+$("faqRoot").addEventListener("click",e=>{const t=e.target;
+  if(t.closest("[data-faq-close]")||(t.id==="faqOv"&&PDOWN===t)){faqClose();return}
+  if(t.closest("[data-faq-retry]")){faqLoad();return}
+  const p=t.closest("[data-faq-pick]");if(p){faqPick(Number(p.dataset.faqPick));return}});
+
 /* ---------- 操作 ---------- */
 $("prev").onclick=()=>go(-1);$("next").onclick=()=>go(1);
 $("searchBtn").onclick=openSearch;
@@ -1367,6 +1427,7 @@ document.addEventListener("click",async e=>{
 });
 document.addEventListener("keydown",e=>{
   if(e.key==="Enter"&&(e.target.id==="f-sgq-staff"||e.target.id==="f-sgq-users")){e.preventDefault();const b=$("sghits-"+e.target.id.slice(6))?.querySelector("[data-sgpick]");if(b)b.click();return}
+  if(e.key==="Escape"&&$("faqOv")){faqClose();return}
   if(e.key==="Escape"&&$("askOv")){answerAskSend(false);return}
   if(e.key==="Escape"&&$("ov")){if(ed){if(!ed.ro&&(ed.dirty||!!dT))draftFlush();closeEditor(true)}else $("sheetRoot").innerHTML="";return}
   if(e.key==="Escape"&&S.dayOpen){S.dayOpen=false;render();return}
