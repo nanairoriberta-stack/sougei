@@ -3,9 +3,9 @@
 const APP_VERSION="2026.11.16c";   // 予備（ログインするとサーバーの版 SGHost.me.version を出す。2026-11-16〜 版を上げるのは Code.gs だけ＝依頼者の差し替えを少なく）
 const appVer=()=>{try{return(window.SGHost&&SGHost.me&&SGHost.me.version)||APP_VERSION}catch{return APP_VERSION}};
 const C=window.TCCore;
-const LABELS=[{k:"leave",n:"職員休み"},{k:"late",n:"遅刻"},{k:"early",n:"早退"},{k:"shift",n:"職員時間変更"},{k:"hwork",n:"休日出勤"},{k:"sother",n:"職員その他"},{k:"help",n:"ヘルプ"},{k:"hcancel",n:"ヘルプキャンセル"},{k:"user",n:"利用者休み"},{k:"ride",n:"迎え変更"},{k:"rsend",n:"送り変更"},{k:"extra",n:"利用日外利用"},{k:"monitor",n:"モニタリング"},{k:"shien",n:"支援会議"},{k:"nintei",n:"認定調査"},{k:"idou",n:"移動支援"},{k:"liberta",n:"リベルタ利用"},{k:"ikiiki",n:"いきいき"},{k:"uother",n:"利用者その他"},{k:"other",n:"その他予定"},{k:"mevent",n:"ﾏﾝｼｮﾝイベント"}];   // ﾏﾝｼｮﾝイベント＝マンションのタブだけ（2026-11-17）
+const LABELS=[{k:"leave",n:"職員休み"},{k:"late",n:"遅刻"},{k:"early",n:"早退"},{k:"shift",n:"職員時間変更"},{k:"hwork",n:"休日出勤"},{k:"sother",n:"職員その他"},{k:"help",n:"ヘルプ"},{k:"hcancel",n:"ヘルプキャンセル"},{k:"user",n:"利用者休み"},{k:"ride",n:"迎え変更"},{k:"rsend",n:"送り変更"},{k:"extra",n:"利用日外利用"},{k:"monitor",n:"モニタリング"},{k:"shien",n:"支援会議"},{k:"nintei",n:"認定調査"},{k:"idou",n:"移動支援"},{k:"mendan",n:"面談"},{k:"liberta",n:"リベルタ利用"},{k:"ikiiki",n:"いきいき"},{k:"uother",n:"利用者その他"},{k:"other",n:"その他予定"},{k:"mevent",n:"ﾏﾝｼｮﾝイベント"}];   // ﾏﾝｼｮﾝイベント＝マンションのタブだけ（2026-11-17）
 /* ラベルは2段（2026-11-05 依頼者）：1段目 職員／利用者／その他予定、2段目はその中のラベル（その他予定は2段目なし）。ヘルプは利用者を選んで入れるので利用者の中 */
-const GRP=[{k:"staff",n:"職員",ls:[["leave","休み"],["late","遅刻"],["early","早退"],["shift","時間変更"],["hwork","休日出勤"],["sother","その他"]]},{k:"user",n:"利用者",ls:[["help","ヘルプ"],["hcancel","ヘルプキャンセル"],["user","休み"],["ride","迎え変更"],["rsend","送り変更"],["extra","利用日外利用"],["monitor","モニタリング"],["shien","支援会議"],["nintei","認定調査"],["idou","移動支援"],["liberta","リベルタ利用"],["ikiiki","いきいき"],["uother","その他"]]},{k:"other",n:"その他予定",ls:[["other","その他予定"]]}];
+const GRP=[{k:"staff",n:"職員",ls:[["leave","休み"],["late","遅刻"],["early","早退"],["shift","時間変更"],["hwork","休日出勤"],["sother","その他"]]},{k:"user",n:"利用者",ls:[["help","ヘルプ"],["hcancel","ヘルプキャンセル"],["user","休み"],["ride","迎え変更"],["rsend","送り変更"],["extra","利用日外利用"],["monitor","モニタリング"],["shien","支援会議"],["nintei","認定調査"],["mendan","面談"],["idou","移動支援"],["liberta","リベルタ利用"],["ikiiki","いきいき"],["uother","その他"]]},{k:"other",n:"その他予定",ls:[["other","その他予定"]]}];
 const grpOf=k=>(GRP.find(g=>g.ls.some(l=>l[0]===k))||GRP[2]);
 const NAME_FIRST=k=>k==="sother"||k==="uother";   // 職員・利用者の「その他」は名前を上に、タイトル・時間・場所はその下（2026-11-07 依頼者）
 /* 一覧・月のマスに出す題名：職員・利用者の「その他」は「名前 内容」（以前に入れた「PM検診」も「横田 PM検診」と出す。2026-11-07 依頼者） */
@@ -152,7 +152,7 @@ function renderGrid(vis){
 /* 予定を種類ごとの枠でまとめて囲む（2026-11-26 依頼者「カレンダーの項目をもう少し直感的に分かりやすく。職員の休みだけで枠を囲むような。3個あれば3個の外側に囲むように」
    →「ヘルプやその他の項目もある程度判断して枠つくって」）。枠はその種類の1つ目の予定の場所に。日の欄（パソコン）・日の一覧（スマホ）・リスト。色は代表のラベルの色 */
 const BOXES=[{k:"leave",n:"職員の休み",ic:"🏖",ls:["leave"]},{k:"work",n:"職員の勤務",ic:"🕘",ls:["late","early","shift","hwork"]},{k:"help",n:"ヘルプ",ic:"🆘",ls:["help","hcancel"]},
-  {k:"uoff",n:"利用者の休み",ic:"🏠",ls:["user"]},{k:"ride",n:"送迎",ic:"🚐",ls:["ride","rsend","extra"]},{k:"meet",n:"面談・会議",ic:"📝",ls:["monitor","shien","nintei"]},{k:"move",n:"移動支援",ic:"🚶",ls:["idou"]},
+  {k:"uoff",n:"利用者の休み",ic:"🏠",ls:["user"]},{k:"ride",n:"送迎",ic:"🚐",ls:["ride","rsend","extra"]},{k:"meet",n:"面談・会議",ic:"📝",ls:["monitor","shien","nintei","mendan"]},{k:"move",n:"移動支援",ic:"🚶",ls:["idou"]},
   {k:"lib",n:"リベルタ",ic:"🏢",ls:["liberta"]},{k:"stay",n:"いきいき（泊まり）",ic:"🛏",ls:["ikiiki"]},{k:"misc",n:"その他",ic:"📌",ls:["sother","uother","other","mevent"]}];
 const BOX_COL={leave:"#e11d48",work:"var(--l-shift)",help:"var(--l-help)",uoff:"var(--l-user)",ride:"var(--l-ride)",meet:"var(--l-monitor)",move:"var(--l-idou)",lib:"var(--l-liberta)",stay:"var(--l-ikiiki)",misc:"var(--l-other)"};
 const boxOf=l=>BOXES.find(b=>b.ls.includes(l))||BOXES[BOXES.length-1];
@@ -568,7 +568,8 @@ const goHint=(L,k,w)=>{if(L!=="ride"&&L!=="rsend")return"";const f=famOf(w,k);if
 const nrOpts=(k,cur)=>{const l=nrList(k).slice(),c=nrReason(k,cur);if(c&&!l.includes(c))l.push(c);return l.map(t=>["r:"+t,t])};
 const nrList=k=>{const d=k==="meet"?["家族送り","受診後送り"]:["家族迎え"];const l=SGN.noRide&&Array.isArray(SGN.noRide[k])?SGN.noRide[k]:d;return l.length?l:d};
 const LABEL_OF_SG={staff_off:"leave",user_absent:"user",user_time:"ride",user_extra:"extra",help:"help",hwork:"hwork",shift:"shift",staff_plan:"other",help_cancel:"hcancel",liberta:"liberta"};
-const PLAN_LABELS=["monitor","shien","nintei","idou"];   // 移動支援（2026-12-10 依頼者「利用者のラベルに移動支援」）も同じ入れ方   // 認定調査（2026-11-12 依頼者）もモニタリング・支援会議と同じ入れ方
+const PLAN_LABELS=["monitor","shien","nintei","idou","mendan"];   // 面談（2026-12-11 依頼者のツリー「ﾓﾆﾀﾘﾝｸﾞ等」）もモニタリングと同じ入れ方
+   // 移動支援（2026-12-10 依頼者「利用者のラベルに移動支援」）も同じ入れ方   // 認定調査（2026-11-12 依頼者）もモニタリング・支援会議と同じ入れ方
 const LE_LABELS=["late","early"];   // 遅刻（○時出勤）・早退（○時早退）＝中身は職員時間変更（2026-11-06 依頼者）             // モニタリング・支援会議：利用者・時間・場所・対応者。対応者の予定として送迎表に入る
 let SGN={staff:[],users:[],depts:[],places:[],yomi:{},staffDept:{},noRide:null,loaded:false};
 /* 職員のその日のいつもの部署（送迎表の版：放課後デイ＝りんく・ぷれいす版、生活介護は11/1から新体制版）。曜日で違う人はその曜日の部署 */
@@ -913,10 +914,11 @@ const ikTitle=d=>`${(d.w.users||[])[0]||"利用者"} いきいき（${mdOf(d.dat
 function ikOpen(d){if(d.label==="ikiiki"&&d.stay){d.date=d.stay.from;d.endDate=d.stay.to;d.start=d.stay.fromT||"17:00";d.end=d.stay.toT||"09:00";d.allDay=false}return d}
 function ikStore(ev,d){if(d.label!=="ikiiki")return ev;
   return Object.assign(ev,{stay:{from:d.date,fromT:d.start,to:d.endDate,toT:d.end},allDay:true,start:"",end:"",endDate:d.endDate>d.date?dayBefore(d.endDate):d.date,users:[...(d.w.users||[])]})}
-function openEditor(ev,day,draft){
+function openEditor(ev,day,draft,noChat){
   // 書きかけが残っているときに別の予定を開くと、書きかけが上書きされていた（2026-11-24 依頼者「絶対消えないように」）→ 先に書きかけを開くか聞く
   if(!draft){const od=draftGet();if(od&&od.form&&(!ev||od.id!==ev.id)){
     if(confirm(`書きかけの予定「${od.form.title||(LMAP[od.form.label]||{}).n||"（無題）"}」が残っています。先にそちらを開きますか？\n（「キャンセル」で新しく開きます。新しい方に入力すると、書きかけは置きかわります）`)){const cur=od.id?allEvents().find(x=>x.id===od.id):null;return openEditor(cur||od.base||null,null,od)}}}
+  if(!ev&&!draft&&!noChat&&chatOn()&&db&&S.canWrite&&core&&newBiz()!=="mansion")return chatOpen(day);   // 会話で入れる（お試し）を選んだ人は＋で会話の画面（2026-12-11）
   const ro=!(db&&S.canWrite&&core);
   const base=ev||null;
   // 新しい予定は「ヘルプ」から（ヘルプを入れられない一般職員は「職員休み」から）
@@ -957,6 +959,7 @@ function drawSheet(){
   <div class="sheet-head"><h2 id="sh-t">${ed.id?"予定の詳細":"新しい予定"}</h2><button class="icon-btn" data-close aria-label="閉じる">×</button>${ro||ed.confirmDel?"":`<button type="button" class="primary head-save" data-hsave>保存</button>`}</div>
   <form class="sheet-body" id="evForm" novalidate>
     ${ro?`<div class="note warn" data-ro-why><p>${ed.roWhy==="loading"?"まだ読み込み中のため、入力できません。少し待つと入力できるようになります。":ed.roWhy==="mansion"?"マンションの予定は、マンションの勤務の人と管理者だけが入れる・直すことができます。見るだけです。":ed.roWhy==="label"?`この予定（${esc(LMAP[d.label]?.n||"")}）は送迎表の担当者・管理者だけが変更できます。見るだけです。`:"この予定は見るだけです（変更できません）。"}</p></div>`:""}
+    ${!ed.id&&!ro&&bizOf(d)!=="mansion"?`<div class="chat-try"><button type="button" class="ghost sm" data-chat-try>💬 会話で入れる（お試し）</button><span class="by">質問に答えて入れる形です</span></div>`:""}
     <div class="note warn" id="liveNote" ${ed.changed?"":"hidden"}><p>この予定は、開いている間に他の人が変更または削除しました。このまま保存すると、どちらを残すか確認する画面が出ます。</p></div>
     ${bizOf(d)==="mansion"?`<div class="field" data-mansion-ev><span class="lbl">カレンダー</span><div class="by"><b>🏢 マンション</b>（送迎表には出ません）</div><input type="radio" name="f-biz" value="mansion" checked hidden><input type="radio" name="f-label" id="f-label-mevent" value="mevent" checked hidden></div>`:`<div class="field"><span class="lbl">事業</span><div class="labels bizpick">${["seikatsu","houkago"].map(k=>`<label style="--c:var(--b-${k})"><input type="radio" name="f-biz" id="f-biz-${k}" value="${k}" ${bizOf(d)===k?"checked":""} ${ro?"disabled":""}><span>${BIZN[k]}</span></label>`).join("")}</div>${(()=>{const mm=bizMismatch({biz:d.biz,sg:sgOf(d.label,d.w)});return mm.length?`<p class="err" data-bizmis>⚠ ${esc(mm.join("・"))}さんは${BIZN[otherBiz(bizOf(d))]}の人です。事業が合っているか確かめてください。</p>`:""})()}</div>
     <div class="field"><span class="lbl">ラベル</span><div class="labels grppick">${GRP.map(g=>`<label style="--c:var(--l-${g.ls[0][0]})"><input type="radio" name="f-grp" id="f-grp-${g.k}" value="${g.k}" ${grpOf(d.label).k===g.k?"checked":""} ${ro?"disabled":""}><span>${g.n}</span></label>`).join("")}</div>
@@ -1070,7 +1073,7 @@ function showAskSend(a){ASK=a;
 }
 function answerAskSend(yes){const a=ASK;ASK=null;$("sheetRoot").innerHTML="";
   if(!yes||!a)return;
-  openEditor(null,a.date);if(!ed||ed.ro)return;
+  openEditor(null,a.date,null,true);if(!ed||ed.ro)return;
   const d=ed.d;d.label="rsend";d.date=a.date;d.endDate=a.endDate||a.date;d.biz=a.biz||d.biz;d.w.users=[...a.users];d.w.rideBoth=false;fixTimes(d);drawSheet();
 }
 
@@ -1321,6 +1324,198 @@ $("faqRoot").addEventListener("click",e=>{const t=e.target;
   if(t.closest("[data-faq-retry]")){faqLoad();return}
   const p=t.closest("[data-faq-pick]");if(p){faqPick(Number(p.dataset.faqPick));return}});
 
+/* ---------- 会話で入れる（お試し。2026-12-11 依頼者「カレンダーの予定を入れるときに会話形式に。このツリーで」「テスト環境でできるように」→「今のアプリに切替を付ける」） ----------
+   ＋で開く入力画面の上の「💬 会話で入れる（お試し）」を押した人だけ（端末に sg:chatIn）、＋で会話の画面（chatOpen）が開く。「📝 いつもの入力画面にする」で戻る。
+   ツリー（CTREE）：職員（休み・早退・遅刻・ここにはない→時間変更・休日出勤・その他）／利用者（ヘルプ→居宅・移動支援・定期ヘルプキャンセル・いきいき利用、
+   生活介護→休み・迎え変更・送り変更・利用日外利用・その他、リベルタ）／ﾓﾆﾀﾘﾝｸﾞ等（支援会議・ﾓﾆﾀﾘﾝｸﾞ・認定調査・面談）／その他（その他予定）。
+   えらんだラベルの項目を1つずつ聞き（CQ）、いつもの入力画面と同じ形（d・d.w）に入れて、保存はふつうの保存と同じ（evFromForm → core.save）。保存先は本番と同じ */
+const CHAT_KEY="sg:chatIn";
+const chatOn=()=>{try{return localStorage.getItem(CHAT_KEY)==="1"}catch{return false}};
+const chatSet=v=>{try{localStorage.setItem(CHAT_KEY,v?"1":"0")}catch{}};
+const CTREE={q:"何の予定ですか？",ch:[
+  {n:"職員",q:"職員の何ですか？",ch:[{n:"休み",L:"leave"},{n:"早退",L:"early"},{n:"遅刻",L:"late"},{n:"ここにはない",q:"どれですか？",ch:[{n:"時間変更",L:"shift"},{n:"休日出勤",L:"hwork"},{n:"ここにはない（その他）",L:"sother"}]}]},
+  {n:"利用者",q:"利用者の何ですか？",ch:[
+    {n:"ヘルプ",q:"ヘルプのどれですか？",ch:[{n:"居宅",L:"help"},{n:"移動支援",L:"idou"},{n:"定期ヘルプキャンセル",L:"hcancel"},{n:"いきいき利用",L:"ikiiki"}]},
+    {n:"生活介護",q:"生活介護のどれですか？",ch:[{n:"休み",L:"user"},{n:"迎え変更",L:"ride"},{n:"送り変更",L:"rsend"},{n:"利用日外利用",L:"extra"},{n:"ここにはない（その他）",L:"uother"}]},
+    {n:"リベルタ",L:"liberta"}]},
+  {n:"ﾓﾆﾀﾘﾝｸﾞ等",q:"どれですか？",ch:[{n:"支援会議",L:"shien"},{n:"ﾓﾆﾀﾘﾝｸﾞ",L:"monitor"},{n:"認定調査",L:"nintei"},{n:"面談",L:"mendan"}]},
+  {n:"その他",q:"どれですか？",ch:[{n:"その他予定",L:"other"}]}]};
+/* 聞くこと。t：name（職員・利用者）／date／time／pick（ボタン）／text。when が false なら聞かない。v は今の値（入力欄に入れておく） */
+const cMd=ds=>ds?`${Number(ds.slice(5,7))}/${Number(ds.slice(8,10))}(${"日月火水木金土"[parse(ds).getDay()]})`:"";
+const CQ=(()=>{
+  const who=(k,ask,o={})=>Object.assign({t:"name",k,ask},o);
+  const date={t:"date",ask:"何日ですか？",set:(d,v)=>{d.date=v;d.endDate=v}};
+  const until=(ask)=>({t:"date",ask:ask||"何日までですか？",until:true,set:(d,v)=>{d.endDate=v<d.date?d.date:v}});
+  const tm=(ask,f,o={})=>Object.assign({t:"time",ask,v:d=>d[f]||"",set:(d,v)=>{d[f]=v}},o);
+  const wt=(ask,f,o={})=>Object.assign({t:"time",ask,v:d=>d.w[f]||"",set:(d,v)=>{d.w[f]=v}},o);
+  const pick=(ask,opts,set,o={})=>Object.assign({t:"pick",ask,opts,set},o);
+  const text=(ask,get,set,o={})=>Object.assign({t:"text",ask,v:get,set},o);
+  const place=text("場所はどこですか？",d=>d.place,(d,v)=>{d.place=v},{skip:"なし・わからない",ph:"例：自宅・事業所・○○病院"});
+  const allDay=pick("時間は決まっていますか？",()=>[["t","時刻を入れる"],["a","終日（時間なし）"]],(d,v)=>{d.allDay=v==="a"});
+  const tt=[tm("何時からですか？","start",{when:d=>!d.allDay}),tm("何時までですか？","end",{when:d=>!d.allDay,after:"start"})];
+  const tanto=(ask)=>who("staff",ask||"担当職員はだれですか？",{opt:"まだ決まっていない"});
+  const plan=[who("users","利用者はだれですか？"),date,...[tm("何時からですか？","start"),tm("何時までですか？","end",{after:"start"})],place,tanto()];
+  // 迎え変更・送り変更（k＝meet／send）
+  const ride=k=>{const nm=k==="meet"?"迎え":"送り",M=k+"M",TM=k==="meet"?"mtm":"stm",PL=k==="meet"?"mplace":"splace",NT=k==="meet"?"nrmt":"nrst",NO=k==="meet"?"nrmo":"nrso";
+    return[who("users","利用者はだれですか？"),date,
+      pick(`${nm}をどう変えますか？`,d=>[["time:time",`時刻を変える`],["time:keep",`時刻はいつものまま、${nm}先だけ変える`],["time:tbd",`時刻は未定`],...goOpt(d.label,k,d.w).map(([v,l])=>["go",l]),...nrOpts(k,d.w[M]).map(([v,l])=>[v,l+`（${nm}なし）`]),["other",`その他の理由で${nm}なし`]],
+        (d,v)=>{if(v.startsWith("time:")){d.w[M]="time";d.w[TM]=v.slice(5)}else d.w[M]=v}),
+      wt(`${nm}の時刻は何時ですか？`,k,{when:d=>d.w[M]==="go"||(d.w[M]==="time"&&d.w[TM]==="time"),dflt:d=>d.w[M]==="time"?defTimeOf(k,d.w,d):""}),
+      text(`${nm}先はどこですか？`,d=>d.w[PL],(d,v)=>{d.w[PL]=v},{when:d=>d.w[M]==="time"&&d.w[TM]==="keep",ph:"例：実家・病院"}),
+      text(`${nm}先は変わりますか？`,d=>d.w[PL],(d,v)=>{d.w[PL]=v},{when:d=>d.w[M]==="go"||(d.w[M]==="time"&&d.w[TM]!=="keep"),skip:"変わらない",ph:"例：実家・病院"}),
+      text(`${nm}なしの理由は何ですか？`,d=>d.w[NO],(d,v)=>{d.w[NO]=v},{when:d=>d.w[M]==="other",ph:k==="meet"?"例：祖母送り":"例：祖母迎え"}),
+      wt(`時刻はわかりますか？`,NT,{when:d=>String(d.w[M]).startsWith("r:")||d.w[M]==="other",skip:"わからない"})]};
+  return{
+    leave:[who("staff","休むのはだれですか？"),date,pick("休みの形は？",()=>[["day","1日"],["am","AM休み"],["pm","PM休み"],["naka","中抜け"],["hours","時間休み"]],(d,v)=>{d.w.leave=v}),
+      tm("何時からですか？","start",{when:d=>!!LEAVE_T[d.w.leave]}),tm("何時までですか？","end",{when:d=>!!LEAVE_T[d.w.leave],after:"start"}),until("何日まで休みますか？"),
+      pick("特別休暇（忌引・育休など）ですか？",()=>[["n","いいえ"],["忌引","忌引"],["育休","育休"],["産休","産休"],["y","ほかの特別休暇"]],(d,v)=>{d.w.toku=v!=="n";d.w.tokuK=v==="n"||v==="y"?"":v})].map(q=>q.until?Object.assign({},q,{when:d=>d.w.leave==="day"}):q),
+    early:[who("staff","早退するのはだれですか？"),date,wt("何時に早退しますか？","et",{info:d=>{const si=staffInfo((d.w.staff||[])[0],d.date,bizOf(d));return si.t?`いつもは${hm1(si.t[1])}退勤です。`:""}})],
+    late:[who("staff","遅刻するのはだれですか？"),date,
+      pick("出勤の時刻は決まっていますか？",()=>[["time","決まっている"],["tbd","時刻未定（用事が済み次第）"]],(d,v)=>{d.w.ltm=v}),
+      wt("何時に出勤しますか？","lt",{when:d=>d.w.ltm!=="tbd",info:d=>{const si=staffInfo((d.w.staff||[])[0],d.date,bizOf(d));return si.t?`いつもは${hm1(si.t[0])}出勤です。`:""}}),
+      text("何のあとに出勤しますか？",d=>d.w.ltr,(d,v)=>{d.w.ltr=v},{when:d=>d.w.ltm==="tbd",ph:"例：病院受診"}),
+      wt("出勤の見込みの時刻は？",  "lt",{when:d=>d.w.ltm==="tbd",skip:"わからない"})],
+    shift:[who("staff","だれの勤務ですか？"),date,
+      pick("どの勤務にしますか？",()=>[...KINMU.filter(k=>k!=="中抜け").map(k=>[k,k]),["","時刻で変える"]],(d,v)=>{d.w.kinmu=v;if(v)applyKinmu(d.w,d);else{d.w.wsM="same";d.w.weM="same"}}),
+      pick("出勤の時刻は？",()=>[["same","いつもどおり"],["time","変える"]],(d,v)=>{d.w.wsM=v},{when:d=>!d.w.kinmu}),
+      wt("何時に出勤しますか？","wstart",{when:d=>!d.w.kinmu&&d.w.wsM==="time"}),
+      pick("退勤の時刻は？",()=>[["same","いつもどおり"],["time","変える"]],(d,v)=>{d.w.weM=v},{when:d=>!d.w.kinmu}),
+      wt("何時に退勤しますか？","wend",{when:d=>!d.w.kinmu&&d.w.weM==="time"}),
+      until("何日までですか？")],
+    hwork:[who("staff","休日出勤するのはだれですか？"),date,tm("出勤の時刻は？","start"),tm("退勤の時刻は？","end",{after:"start"})],
+    sother:[who("staff","だれの予定ですか？"),text("何の予定ですか？",d=>d.title,(d,v)=>{d.title=v},{ph:"例：研修（名前は前に付きます）"}),date,allDay,...tt,place,
+      pick("送迎表のその職員の欄にも載せますか？",()=>[["y","載せる"],["n","載せない"]],(d,v)=>{d.w.plan=v==="y"})],
+    help:[who("users","利用者はだれですか？"),date,tm("何時からですか？","start"),
+      pick("ヘルプの時間は？",()=>[["30","30分"],["60","1時間"],["90","1時間半"],["120","2時間"],["180","3時間"],["240","4時間"],["end","終わりの時刻で"]],(d,v)=>{d.w.hdur=v}),
+      wt("何時までですか？","hend",{when:d=>d.w.hdur==="end",after:"start"}),
+      text("行き先はどこですか？",d=>d.w.dest,(d,v)=>{d.w.dest=v},{skip:"家（行き先なし）",ph:"例：○○病院"}),tanto()],
+    idou:plan,monitor:plan,shien:plan,nintei:plan,mendan:plan,
+    hcancel:[who("users","利用者はだれですか？"),date,
+      pick("どのヘルプをなしにしますか？",d=>[["all","この日のヘルプ全部"],...defHelps(d.w,d).map(h=>["t:"+hm2(h.t),`${hm1(h.t)}　${h.l||"ヘルプ"}`]),["x","時刻を入れる"]],
+        (d,v)=>{if(v==="all"){d.w.hcM="all";d.w.hcSel=[];d.w.hct=""}else if(v==="x"){d.w.hcM="pick";d.w.hcSel=[];d.w._hcx=true}else{d.w.hcM="pick";d.w.hcSel=[v.slice(2)];d.w.hct="";d.w._hcx=false}},
+        {info:d=>{const h=defHelps(d.w,d);return h.length?`いつものヘルプ：${h.map(x=>hm1(x.t)).join("・")}`:"いつものヘルプは見つかりませんでした。"}}),
+      wt("何時のヘルプですか？","hct",{when:d=>!!d.w._hcx})],
+    ikiiki:[who("users","利用者はだれですか？"),Object.assign({},date,{ask:"入る日は何日ですか？"}),tm("何時からですか？","start",{dflt:()=>"17:00"}),
+      {t:"date",ask:"帰る日は何日ですか？",set:(d,v)=>{d.endDate=v<d.date?d.date:v},nextDay:true},tm("何時までですか？","end",{dflt:()=>"09:00"})],
+    user:[who("users","休むのはだれですか？"),date,until("何日まで休みますか？"),text("理由は？",d=>d.w.reason,(d,v)=>{d.w.reason=v},{skip:"書かない",fills:PICK.user})],
+    ride:ride("meet"),rsend:ride("send"),
+    extra:[who("users","来るのはだれですか？"),date,until("何日までですか？")],
+    uother:[who("users","だれの予定ですか？"),text("何の予定ですか？",d=>d.title,(d,v)=>{d.title=v},{ph:"例：入浴（名前は前に付きます）"}),date,allDay,...tt,place,
+      pick("送迎表にも載せますか？（保留の欄にコマ）",()=>[["y","載せる"],["n","載せない"]],(d,v)=>{d.w.koma=v==="y"})],
+    liberta:[who("users","リベルタの利用者はだれですか？"),pick("リベルタに泊まりますか？",()=>[["off","泊まらない（なし）"],["on","泊まる（あり）"]],(d,v)=>{d.w.lib=v}),
+      Object.assign({},date,{ask:"はじめの日は何日ですか？"}),pick("はじめの日は？",()=>[["am","朝から"],["pm","夜から"]],(d,v)=>{d.w.lf=v}),
+      until("おわりの日は何日ですか？"),pick("おわりの日は？",()=>[["am","朝まで"],["pm","夜まで"]],(d,v)=>{d.w.lto=v})],
+    other:[text("何の予定ですか？",d=>d.title,(d,v)=>{d.title=v},{ph:"例：週次定例"}),date,allDay,...tt,place,tanto("担当の職員はいますか？")]};
+})();
+let CH=null;
+function chatNewD(day){const d={title:"",date:day||S.sel,endDate:day||S.sel,allDay:false,start:"10:00",end:"11:00",label:"other",place:"",memo:"",members:S.me?[S.me]:[],sg:null,biz:newBiz()};d.w=workOf(d);return d}
+function chatOpen(day,pre){
+  CH={node:CTREE,qi:-1,d:chatNewD(day),hist:[],warn:"",done:null};
+  if(pre){Object.assign(CH.d,pre.d);CH.d.w=Object.assign(CH.d.w,pre.w);CH.pre=pre.skip||{};chatLeaf(pre.L)}
+  if(!SGN.loaded)loadNames().then(()=>{if(CH)chatDraw()});
+  chatDraw();
+}
+function chatLeaf(L){const d=CH.d;d.label=L;d.allDay=false;d.start="10:00";d.end="11:00";if(L==="ikiiki"){d.start="17:00";d.end="09:00"}fixTimes(d);CH.node=null;CH.qi=-1;chatNext()}
+const chatQs=()=>CQ[CH.d.label]||[];
+function chatNext(){const qs=chatQs();let i=CH.qi+1;
+  for(;i<qs.length;i++){const q=qs[i];if(q.when&&!q.when(CH.d))continue;if(CH.pre&&((q.t==="name"&&CH.pre[q.k])||(q.t==="date"&&!q.until&&!q.nextDay&&CH.pre.date)))continue;break}
+  CH.qi=i;CH.warn="";
+}
+const chatQ=()=>CH.node?null:chatQs()[CH.qi]||null;
+/* 答えを入れる（me＝会話に出す答えの文） */
+function chatAnswer(me,fn){
+  CH.hist.push({node:CH.node,qi:CH.qi,d:JSON.parse(JSON.stringify(CH.d)),bot:chatAsk(),me});
+  fn();chatDraw(true);
+}
+function chatAsk(){if(CH.node)return CH.node.q;const q=chatQ();return q?q.ask:"これで入れますか？"}
+function chatBack(){const h=CH.hist.pop();if(!h)return;CH.node=h.node;CH.qi=h.qi;CH.d=h.d;CH.warn="";CH.done=null;CH.dupOk=null;chatDraw(true)}
+function chatClose(){
+  // 途中まで入れた内容は書きかけとして残す（いつもの入力画面の「続きを書く」から開ける）
+  if(CH&&!CH.done&&!CH.node&&CH.hist.length>1){try{const v={id:null,base:null,form:CH.d,savedAt:new Date().toISOString()};store.set(DKEY,JSON.stringify(v));draftMirror(v);toast("書きかけを残しました（上の「続きを書く」から戻せます）")}catch{}}
+  CH=null;$("chatRoot").innerHTML="";render();
+}
+function chatPreview(){const d=JSON.parse(JSON.stringify(CH.d));fixTimes(d);return{d,r:evFromForm(d,true)}}
+function chatTimeText(ev){if(!ev)return"";const dd=ev.endDate&&ev.endDate!==ev.date?`${cMd(ev.date)}〜${cMd(ev.endDate)}`:cMd(ev.date);
+  if(ev.stay)return`${cMd(ev.stay.from)} ${hm1(ev.stay.fromT)}〜${cMd(ev.stay.to)} ${hm1(ev.stay.toT)}`;return ev.allDay?`${dd}（終日）`:`${dd} ${hm1(ev.start)}〜${hm1(ev.end)}`}
+function chatSave(){
+  const{d,r}=chatPreview();if(r.err){CH.warn=r.err;chatDraw();return}const ev=r.ev;
+  {const mm=bizMismatch(ev);if(mm.length&&CH.bizOk!==mm.join()){CH.bizOk=mm.join();CH.warn=`この予定は「${BIZN[bizOf(ev)]}」の予定ですが、${mm.join("・")}さんは${BIZN[otherBiz(bizOf(ev))]}の人です。このまま入れるときは、もう一度「保存する」を押してください。`;chatDraw();return}}
+  {const dup=dupOf(ev);if(dup&&CH.dupOk!==dup.id){CH.dupOk=dup.id;CH.warn=`同じ予定がもう入っています（${cMd(dup.date)}「${dup.title}」）。それでも入れるときは、もう一度「保存する」を押してください。`;chatDraw();return}}
+  const res=core.save(ev,null);
+  CH.done={ev,ride:d.label==="ride"&&(d.w.users||[]).length?{users:[...d.w.users],date:ev.date,endDate:ev.endDate,biz:ev.biz}:null};CH.warn="";
+  S.sel=ev.date;const dd=parse(ev.date);if(dd.getMonth()!==S.cursor.getMonth()||dd.getFullYear()!==S.cursor.getFullYear()){S.cursor=new Date(dd.getFullYear(),dd.getMonth(),1);subscribe()}
+  render();toast(res.persisted?"保存しました（送信が終わるまで右上に件数が出ます）":"保存しました。送信が終わるまでこの画面を閉じないでください");chatDraw(true);
+}
+function chatToForm(){const d=JSON.parse(JSON.stringify(CH.d));fixTimes(d);CH=null;$("chatRoot").innerHTML="";openEditor(null,null,{id:null,base:null,form:d})}
+function chatNames(k,q){const d=CH.d,L=d.label;let src=k==="staff"?SGN.staff:bizOf(d)==="houkago"?(SGN.kids||[]):SGN.users;if(k==="users"&&L==="liberta"&&libUsers().length)src=libUsers();
+  const Y=SGN.yomi||{},qn=kanaNorm(q);const sc=src.map(x=>{const n=kanaNorm(x.name),y=kanaNorm(Y[x.name]||"");return{x,s:!qn?1:(n.startsWith(qn)||(y&&y.startsWith(qn)))?0:(n.includes(qn)||(y&&y.includes(qn)))?1:9,k:y||n}}).filter(o=>o.s<9);
+  sc.sort((a,b)=>a.s-b.s||a.k.localeCompare(b.k,"ja"));return[...new Set(sc.map(o=>o.x.name))]}
+function chatDraw(toEnd){
+  const root=$("chatRoot");if(!root)return;if(!CH){root.innerHTML="";return}
+  const d=CH.d,q=chatQ(),L=d.label;
+  const bot=t=>`<div class="faq-msg bot" data-chat-bot>${t}</div>`,me=t=>`<div class="faq-msg me" data-chat-me>${esc(t)}</div>`;
+  let log=CH.hist.map(h=>bot(esc(h.bot))+me(h.me)).join("");
+  let ctl="";
+  if(CH.done){const ev=CH.done.ev;
+    log+=bot(`✅ 保存しました：<b>${esc(ev.title)}</b><br><span class="by">${esc(chatTimeText(ev))}</span>`+(CH.done.ride?"<br>送りも変更しますか？":""));
+    ctl=`<div class="chat-opts">${CH.done.ride?`<button type="button" class="primary" data-chat-send="yes">送りも変更する</button>`:""}<button type="button" class="${CH.done.ride?"ghost":"primary"}" data-chat-again>続けてほかの予定を入れる</button><button type="button" class="ghost" data-chat-close>閉じる</button></div>`}
+  else if(CH.node){log+=bot(esc(CH.node.q));ctl=`<div class="chat-opts" data-chat-tree>${CH.node.ch.map((c,i)=>`<button type="button" class="chat-opt" data-chat-node="${i}">${esc(c.n)}</button>`).join("")}</div>`}
+  else if(!q){const{r}=chatPreview();
+    log+=bot(r.err?`入れる前に直すところがあります：<br><b>${esc(r.err)}</b>`:`これで入れますか？<br><b data-chat-title>${esc(r.ev.title)}</b><br><span class="by">${esc(chatTimeText(r.ev))}${r.ev.place?"・"+esc(r.ev.place):""}</span>`);
+    ctl=`<div class="chat-opts" data-chat-confirm>${r.err?"":`<button type="button" class="primary" data-chat-save>保存する</button>`}<button type="button" class="ghost" data-chat-toform>入力画面で直す</button></div>`
+      +(r.err?"":`<div class="chat-memo"><label class="by" for="chat-memo">メモ（あれば。送迎表のコマ・特記事項にも出ます）</label><textarea class="input" id="chat-memo" maxlength="2000" rows="2">${esc(d.memo||"")}</textarea></div>`)}
+  else{const info=q.info?q.info(d):"";log+=bot(esc(q.ask)+(info?`<br><span class="by">${esc(info)}</span>`:""));
+    const skip=q.skip||q.opt?`<button type="button" class="ghost" data-chat-skip>${esc(q.skip||q.opt)}</button>`:"";
+    if(q.t==="pick")ctl=`<div class="chat-opts">${q.opts(d).map(([v,l])=>`<button type="button" class="chat-opt" data-chat-pick="${esc(v)}">${esc(l)}</button>`).join("")}</div>`;
+    else if(q.t==="name"){const qq=CH.nq||"",names=chatNames(q.k,qq),list=names.slice(0,qq?30:400);
+      ctl=`<form class="faq-form" data-chat-form><input class="input" id="chat-in" data-chat-name="${q.k}" placeholder="名前で探す（ひらがなでも）" autocomplete="off" value="${esc(qq)}"></form>`
+        +`<div class="chat-names" data-chat-names>${list.length?list.map(n=>`<button type="button" class="chat-opt" data-chat-nm="${esc(n)}">${esc(n)}</button>`).join(""):`<span class="by">「${esc(qq)}」に合う名前がありません。</span>`}</div>`
+        +(skip?`<div class="chat-opts">${skip}</div>`:"")}
+    else if(q.t==="date"){const t0=ymd(new Date()),t1=(()=>{const x=new Date();x.setDate(x.getDate()+1);return ymd(x)})(),base=q.until||q.nextDay?d.date:"";
+      const btns=q.until?[[d.date,"この日だけ"]]:q.nextDay?[[cpShift(d.date,1),`次の日 ${cMd(cpShift(d.date,1))}`],[cpShift(d.date,2),cMd(cpShift(d.date,2))],[cpShift(d.date,3),cMd(cpShift(d.date,3))]]:[[t0,`今日 ${cMd(t0)}`],[t1,`明日 ${cMd(t1)}`],...(S.sel&&S.sel!==t0&&S.sel!==t1?[[S.sel,cMd(S.sel)]]:[])];
+      ctl=`<div class="chat-opts">${btns.map(([v,l])=>`<button type="button" class="chat-opt" data-chat-date="${v}">${esc(l)}</button>`).join("")}</div>`
+        +`<form class="faq-form" data-chat-form><input class="input" type="date" id="chat-in" data-chat-din value="${esc(q.until?d.endDate:q.nextDay?d.endDate:d.date)}" ${base?`min="${base}"`:""}><button class="primary" type="submit" data-chat-next>この日</button></form>`}
+    else if(q.t==="time"){const v=q.v(d)||(q.dflt?q.dflt(d):"");
+      ctl=`<form class="faq-form" data-chat-form><input class="input" type="time" id="chat-in" data-chat-tin value="${esc(v)}" step="300"><button class="primary" type="submit" data-chat-next>次へ</button></form>`+(skip?`<div class="chat-opts">${skip}</div>`:"")}
+    else if(q.t==="text"){ctl=(q.fills?`<div class="chat-opts">${q.fills.map(x=>`<button type="button" class="chat-opt" data-chat-fill="${esc(x)}">${esc(x)}</button>`).join("")}</div>`:"")
+      +`<form class="faq-form" data-chat-form><input class="input" id="chat-in" data-chat-txt maxlength="80" placeholder="${esc(q.ph||"")}" value="${esc(q.v(d)||"")}" autocomplete="off" enterkeyhint="done"><button class="primary" type="submit" data-chat-next>次へ</button></form>`+(skip?`<div class="chat-opts">${skip}</div>`:"")}}
+  if(CH.warn)ctl=`<p class="err" data-chat-warn>${esc(CH.warn)}</p>`+ctl;
+  const back=CH.hist.length&&!CH.done?`<button type="button" class="ghost sm" data-chat-back>← 1つ戻る</button>`:"";
+  root.innerHTML=`<div class="overlay" id="chatOv"><div class="sheet faq-box chat-box" role="dialog" aria-modal="true" aria-labelledby="chat-t" data-chat-box>
+    <div class="sheet-head"><h2 id="chat-t">💬 会話で予定を入れる <small class="by">（お試し）</small></h2><button class="icon-btn" data-chat-close aria-label="閉じる">×</button></div>
+    <div class="faq-log" id="chat-log">${bot(`${esc(cMd(d.date))}${bizOf(d)==="houkago"?"（放課後デイ）":""}の予定を入れます。質問に答えてください。`)}${log}</div>
+    <div class="chat-ctl" data-chat-ctl>${ctl}</div>
+    <div class="chat-foot">${back}<span class="spacer"></span><button type="button" class="ghost sm" data-chat-classic>📝 いつもの入力画面にする</button></div>
+  </div></div>`;
+  const lg=$("chat-log");if(lg)lg.scrollTop=lg.scrollHeight;
+  const inp=$("chat-in");if(inp&&!isMob()&&inp.type!=="date")setTimeout(()=>{try{inp.focus();if(inp.dataset.chatName!=null){const n=inp.value.length;inp.setSelectionRange(n,n)}}catch{}},20);
+}
+function chatSubmit(){const q=chatQ(),i=$("chat-in");if(!q||!i)return;const v=i.value.trim();CH.warn="";
+  if(q.t==="name"){const names=chatNames(q.k,v);if(v&&names.length===1)return chatPickName(names[0]);CH.nq=v;CH.warn=v?(names.length?"下の一覧から名前を押してください。":`「${v}」に合う名前がありません。`):"名前を押してください。";return chatDraw()}
+  if(q.t==="date"){if(!/^\d{4}-\d{2}-\d{2}$/.test(v)){CH.warn="日付を選んでください。";return chatDraw()}return chatAnswer(cMd(v),()=>{q.set(CH.d,v);chatNext()})}
+  if(q.t==="time"){const t=hm2(v);if(!t){CH.warn="時刻を入れてください。";return chatDraw()}if(q.after&&CH.d.endDate===CH.d.date&&minOf(t)<=minOf(CH.d[q.after]||"")){CH.warn=`${hm1(CH.d[q.after])}より後の時刻にしてください。`;return chatDraw()}return chatAnswer(hm1(t),()=>{q.set(CH.d,t);chatNext()})}
+  if(q.t==="text"){if(!v&&!q.skip){CH.warn="入れてください。";return chatDraw()}return chatAnswer(v||q.skip,()=>{q.set(CH.d,v);chatNext()})}
+}
+function chatPickName(n){const q=chatQ();CH.nq="";chatAnswer(n,()=>{CH.d.w[q.k]=[n];if(q.k==="staff"&&["leave","late","early","shift","hwork"].includes(CH.d.label))CH.d.w.selfDone=true;chatNext()})}
+$("chatRoot").addEventListener("submit",e=>{if(e.target.closest("[data-chat-form]")){e.preventDefault();chatSubmit()}});
+$("chatRoot").addEventListener("input",e=>{const t=e.target;if(t.dataset&&t.dataset.chatName!=null){CH.nq=t.value;const q=chatQ();const box=document.querySelector("[data-chat-names]");if(!box||!q)return;
+  const list=chatNames(q.k,t.value).slice(0,t.value?30:400);box.innerHTML=list.length?list.map(n=>`<button type="button" class="chat-opt" data-chat-nm="${esc(n)}">${esc(n)}</button>`).join(""):`<span class="by">「${esc(t.value)}」に合う名前がありません。</span>`}});
+$("chatRoot").addEventListener("click",e=>{const t=e.target;if(!CH)return;
+  if(t.closest("[data-chat-close]")){chatClose();return}
+  if(t.closest("[data-chat-classic]")){const day=CH.d.date,keep=!CH.done&&!CH.node&&CH.hist.length>1;chatSet(false);if(keep)return chatToForm();CH=null;$("chatRoot").innerHTML="";openEditor(null,day,null,true);return}
+  if(t.closest("[data-chat-back]")){chatBack();return}
+  const nd=t.closest("[data-chat-node]");if(nd){const c=CH.node.ch[Number(nd.dataset.chatNode)];if(!c)return;chatAnswer(c.n,()=>{if(c.L)chatLeaf(c.L);else CH.node=c});return}
+  const pk=t.closest("[data-chat-pick]");if(pk){const q=chatQ();if(!q)return;chatAnswer(pk.textContent,()=>{q.set(CH.d,pk.dataset.chatPick);chatNext()});return}
+  const nm=t.closest("[data-chat-nm]");if(nm){chatPickName(nm.dataset.chatNm);return}
+  const dt=t.closest("[data-chat-date]");if(dt){const q=chatQ();if(!q)return;const v=dt.dataset.chatDate;chatAnswer(dt.textContent,()=>{q.set(CH.d,v);chatNext()});return}
+  const fl=t.closest("[data-chat-fill]");if(fl){const i=$("chat-in");if(i)i.value=fl.dataset.chatFill;chatSubmit();return}
+  if(t.closest("[data-chat-skip]")){const q=chatQ();if(!q)return;chatAnswer(q.skip||q.opt,()=>{if(q.t==="name")CH.d.w[q.k]=[];else q.set(CH.d,"");chatNext()});return}
+  if(t.closest("[data-chat-save]")){const m=$("chat-memo");if(m)CH.d.memo=m.value;chatSave();return}
+  if(t.closest("[data-chat-toform]")){const m=$("chat-memo");if(m)CH.d.memo=m.value;chatToForm();return}
+  if(t.closest("[data-chat-send]")){const a=CH.done.ride;chatOpen(a.date,{L:"rsend",d:{date:a.date,endDate:a.endDate||a.date,biz:a.biz},w:{users:[...a.users]},skip:{users:1,date:1}});return}
+  if(t.closest("[data-chat-again]")){chatOpen(S.sel);return}
+});
+
 /* ---------- 操作 ---------- */
 $("prev").onclick=()=>go(-1);$("next").onclick=()=>go(1);
 $("searchBtn").onclick=openSearch;
@@ -1382,6 +1577,7 @@ document.addEventListener("click",async e=>{
   if(!$("ov"))return;
   // 保存せずに閉じたとき（外を押した・×）：何か入力していたら書きかけとして残す（2026-11-24 依頼者「絶対消えないように」。以前は入力した内容がそのまま消えた）。
   // 上の「書きかけの予定が残っています［続きを書く］［破棄］」から戻せる
+  if(t.closest("[data-chat-try]")&&ed){const day=ed.d.date;chatSet(true);closeEditor();chatOpen(day);return}   // 会話で入れる（お試し。2026-12-11）
   if((t.id==="ov"&&PDOWN===t)||t.closest("[data-close]")){if(ed){const keep=!ed.ro&&(ed.dirty||!!dT);if(keep)draftFlush();closeEditor(keep);if(keep)toast("書きかけを残しました（上の「続きを書く」から戻せます）")}else{$("sheetRoot").innerHTML=""}return}
   /* 同期画面 */
   const f=t.closest("[data-force]");if(f){if(!confirm("ほかの人が直した今の内容を、あなたの内容で上書きします。よろしいですか？\n（上書きされた内容も「_予定の控え」に残ります）"))return;core.force(f.dataset.force);openSync();return}   // 1回押しただけで上書きしない（2026-11-24）
@@ -1428,6 +1624,7 @@ document.addEventListener("click",async e=>{
 document.addEventListener("keydown",e=>{
   if(e.key==="Enter"&&(e.target.id==="f-sgq-staff"||e.target.id==="f-sgq-users")){e.preventDefault();const b=$("sghits-"+e.target.id.slice(6))?.querySelector("[data-sgpick]");if(b)b.click();return}
   if(e.key==="Escape"&&$("faqOv")){faqClose();return}
+  if(e.key==="Escape"&&$("chatOv")){chatClose();return}
   if(e.key==="Escape"&&$("askOv")){answerAskSend(false);return}
   if(e.key==="Escape"&&$("ov")){if(ed){if(!ed.ro&&(ed.dirty||!!dT))draftFlush();closeEditor(true)}else $("sheetRoot").innerHTML="";return}
   if(e.key==="Escape"&&S.dayOpen){S.dayOpen=false;render();return}

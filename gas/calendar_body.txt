@@ -40,6 +40,7 @@
 <div id="sheetRoot"></div>
 <div id="mfRoot"></div>
 <div id="faqRoot"></div>
+<div id="chatRoot"></div>
 <div class="toast" id="toast" role="status" hidden></div>
 <input type="file" id="restoreFile" accept=".json,application/json" hidden>
 

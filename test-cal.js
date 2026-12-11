@@ -280,6 +280,7 @@ console.log('place OK');
  assert.strictEqual(T.normEvent({date:D,title:'会議',label:'meeting'},'abcdef13',0).label,'other','以前の「会議」は支援会議にならない');
  // 移動支援（2026-12-10 依頼者）：モニタリングと同じ入れ方（担当職員の欄・空なら保留）
  assert.strictEqual(T.normEvent({date:D,title:'移動支援（森）',label:'idou'},'abcdef14',0).label,'idou');
+ assert.strictEqual(T.normEvent({date:D,title:'面談（森）',label:'mendan'},'abcdef15',0).label,'mendan');   // 面談（2026-12-11）もモニタリングと同じ
  const I=[{id:'id1',rev:1,date:D,endDate:D,allDay:false,start:'13:00',end:'15:00',label:'idou',title:'移動支援（森）',sg:{type:'staff_plan',staff:['日野'],users:['森']}},
           {id:'id2',rev:1,date:D,endDate:D,allDay:false,start:'10:00',end:'11:00',label:'idou',title:'移動支援（森）',sg:{type:'staff_plan',staff:[],users:['森']}}];
  const y=C.reconcile(m,sheet,I,D);

@@ -27,6 +27,7 @@ t("迎え・送り", () => {
   const e = one("中村 送り 16:15"); assert.deepStrictEqual([e.label, e.w.send], ["rsend", "16:15"]); });
 t("モニタリング：利用者・担当", () => { const x = one("黒田 モニタリング 10:00〜11:00 八壁"); assert.deepStrictEqual([x.label, x.users, x.staff, x.start, x.end], ["monitor", ["黒田"], ["八壁"], "10:00", "11:00"]); });
 t("移動支援：利用者・担当", () => { const x = one("中村 移動支援 13:00〜15:00 白戸"); assert.deepStrictEqual([x.label, x.users, x.staff, x.start, x.end], ["idou", ["中村"], ["白戸"], "13:00", "15:00"]); });
+t("面談：利用者・担当", () => { const x = one("中村 面談 13:00〜14:00 白戸"); assert.deepStrictEqual([x.label, x.users, x.staff], ["mendan", ["中村"], ["白戸"]]); });
 t("職員・利用者のその他・その他予定", () => {
   const a = one("日野 研修 13:00"); assert.deepStrictEqual([a.label, a.staff, a.title, a.start], ["sother", ["日野"], "研修", "13:00"]);
   const b = one("中村 入浴"); assert.strictEqual(b.label, "uother");

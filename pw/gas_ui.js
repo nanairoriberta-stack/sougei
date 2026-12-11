@@ -829,7 +829,7 @@ const D = path.join(__dirname, "../gas/out");
   const pick = async (kind, name) => { await A.pg.fill("#f-sgq-" + kind, name); await A.pg.click(`[data-sgpick="${kind}"][data-name="${name}"]`); };
   await A.pg.click("#addBtn"); await A.pg.waitForTimeout(300);
   assert.deepStrictEqual(await A.pg.$$eval('input[name="f-grp"]', (o) => o.map((x) => x.value)), ["staff", "user", "other"], "ラベルの1段目の並び");
-  assert.deepStrictEqual(await A.pg.$$eval('input[name="f-label"]', (o) => o.map((x) => x.value)), ["help", "hcancel", "user", "ride", "rsend", "extra", "monitor", "shien", "nintei", "idou", "liberta", "ikiiki", "uother"], "利用者の中の並び");
+  assert.deepStrictEqual(await A.pg.$$eval('input[name="f-label"]', (o) => o.map((x) => x.value)), ["help", "hcancel", "user", "ride", "rsend", "extra", "monitor", "shien", "nintei", "mendan", "idou", "liberta", "ikiiki", "uother"], "利用者の中の並び");
   assert.strictEqual(await A.pg.evaluate(() => { const c = document.querySelector('input[name="f-label"]:checked'); return c && c.value + (document.activeElement === c ? ":focus" : ""); }), "help:focus", "開いたときはヘルプ");
   await A.pg.keyboard.press("Escape"); await A.pg.waitForTimeout(200);
   const add = async (label) => { if (await A.pg.locator("#askOv").count()) { await A.pg.click('[data-ask-send="no"]'); await A.pg.waitForTimeout(200); } await A.pg.click("#addBtn"); await A.pg.waitForTimeout(300); await pickLabel(A.pg, label); await A.pg.waitForTimeout(300); };
@@ -1298,6 +1298,83 @@ const D = path.join(__dirname, "../gas/out");
     await A.pg.keyboard.press("Escape"); await A.pg.waitForTimeout(200);
     assert.strictEqual(await A.pg.locator("#faqOv").count(), 0, "Escで閉じる");
     console.log("就業規則のチャットボット OK"); }
+  { // 会話で予定を入れる（お試し。2026-12-11 依頼者のツリー。面談＝モニタリングと同じ）
+    const P = A.pg, W = (ms) => P.waitForTimeout(ms || 250);
+    const node = async (n) => { await P.locator("[data-chat-node]", { hasText: new RegExp(`^${n}$`) }).click(); await W(); };
+    const nm = async (q, n) => { await P.fill("#chat-in", q); await W(150); await P.click(`[data-chat-nm="${n}"]`); await W(); };
+    const day = async (ds) => { await P.fill("[data-chat-din]", ds); await P.click("[data-chat-next]"); await W(); };
+    const tm = async (v) => { await P.fill("[data-chat-tin]", v); await P.click("[data-chat-next]"); await W(); };
+    const pk = async (v) => { await P.click(`[data-chat-pick="${v}"]`); await W(); };
+    const skip = async () => { await P.click("[data-chat-skip]"); await W(); };
+    const evs = () => Object.values(api(t, "docs.query", [{ col: "days", from: "2026-12-17", to: "2026-12-17" }]).data.reduce((a, d) => Object.assign(a, d.events || {}), {})).filter((e) => !e.deleted);
+    await P.click("#addBtn"); await W(400);
+    assert.ok(await P.locator("[data-chat-try]").isVisible(), "新しい予定の画面に「会話で入れる（お試し）」");
+    await P.click("[data-chat-try]"); await W(400);
+    assert.ok(await P.locator("[data-chat-box]").isVisible(), "会話の画面");
+    assert.deepStrictEqual(await P.$$eval("[data-chat-node]", (b) => b.map((x) => x.textContent)), ["職員", "利用者", "ﾓﾆﾀﾘﾝｸﾞ等", "その他"], "1つめの質問");
+    // 利用者 → ヘルプ → 居宅
+    await node("利用者");
+    assert.deepStrictEqual(await P.$$eval("[data-chat-node]", (b) => b.map((x) => x.textContent)), ["ヘルプ", "生活介護", "リベルタ"]);
+    await node("ヘルプ");
+    assert.deepStrictEqual(await P.$$eval("[data-chat-node]", (b) => b.map((x) => x.textContent)), ["居宅", "移動支援", "定期ヘルプキャンセル", "いきいき利用"]);
+    await node("居宅"); await nm("黒", "黒田"); await day("2026-12-17"); await tm("08:00"); await pk("60");
+    await skip();   // 行き先：家
+    await skip();   // 担当：まだ決まっていない
+    assert.match(await P.locator("[data-chat-title]").textContent(), /黒田 ヘルプ/, "確かめの画面");
+    await P.click("[data-chat-back]"); await W();
+    assert.ok(await P.locator("[data-chat-names]").isVisible(), "1つ戻ると担当職員の質問");
+    await skip();
+    await P.screenshot({ path: "g_chat.png" });
+    await P.click("[data-chat-save]"); await W(1500);
+    let got = evs(), h = got.find((e) => e.sg && e.sg.type === "help" && (e.sg.users || [])[0] === "黒田");
+    assert.ok(h && h.start === "08:00" && h.end === "09:00" && h.label === "help", "ヘルプが入る " + JSON.stringify(h));
+    // 続けて：ﾓﾆﾀﾘﾝｸﾞ等 → 面談
+    await P.click("[data-chat-again]"); await W();
+    await node("ﾓﾆﾀﾘﾝｸﾞ等");
+    assert.deepStrictEqual(await P.$$eval("[data-chat-node]", (b) => b.map((x) => x.textContent)), ["支援会議", "ﾓﾆﾀﾘﾝｸﾞ", "認定調査", "面談"]);
+    await node("面談"); await nm("中", "中村"); await day("2026-12-17"); await tm("10:00"); await tm("11:00");
+    await P.fill("#chat-in", "自宅"); await P.click("[data-chat-next]"); await W();
+    await nm("八", "八壁");
+    await P.click("[data-chat-save]"); await W(1500);
+    got = evs(); const md = got.find((e) => e.label === "mendan");
+    assert.ok(md && md.sg.type === "staff_plan" && md.title === "面談（中村）" && md.sg.staff[0] === "八壁" && md.place === "自宅" && md.start === "10:00", "面談 " + JSON.stringify(md));
+    // 生活介護 → 迎え変更 → 保存のあと「送りも変更する」（利用者・日付は聞かない）
+    await P.click("[data-chat-again]"); await W();
+    await node("利用者"); await node("生活介護");
+    assert.deepStrictEqual(await P.$$eval("[data-chat-node]", (b) => b.map((x) => x.textContent)), ["休み", "迎え変更", "送り変更", "利用日外利用", "ここにはない（その他）"]);
+    await node("迎え変更"); await nm("馬", "馬場"); await day("2026-12-17"); await pk("time:time"); await tm("09:30"); await skip();
+    await P.click("[data-chat-save]"); await W(1500);
+    await P.click('[data-chat-send="yes"]'); await W();
+    assert.ok(await P.locator('[data-chat-pick="r:家族迎え"]').count(), "送り変更：利用者・日付は聞かずに送りの質問 " + await P.locator("[data-chat-ctl]").innerText());
+    await pk("r:家族迎え"); await tm("16:30");
+    await P.click("[data-chat-save]"); await W(1500);
+    got = evs(); const rm = got.find((e) => e.sg && e.sg.type === "user_time" && e.sg.meet === "09:30"), rs = got.find((e) => e.sg && e.sg.type === "user_time" && e.sg.noSend);
+    assert.ok(rm && rm.sg.users[0] === "馬場", "迎え変更 " + JSON.stringify(rm && rm.sg));
+    assert.ok(rs && rs.sg.users[0] === "馬場" && rs.sg.noSend === "家族迎え16:30", "送り変更 " + JSON.stringify(rs && rs.sg));
+    // 職員 → ここにはない → 時間変更（早番）
+    await P.click("[data-chat-again]"); await W();
+    await node("職員");
+    assert.deepStrictEqual(await P.$$eval("[data-chat-node]", (b) => b.map((x) => x.textContent)), ["休み", "早退", "遅刻", "ここにはない"]);
+    await node("ここにはない");
+    assert.deepStrictEqual(await P.$$eval("[data-chat-node]", (b) => b.map((x) => x.textContent)), ["時間変更", "休日出勤", "ここにはない（その他）"]);
+    await node("時間変更"); await nm("八", "八壁"); await day("2026-12-17"); await pk("早番");
+    await P.click('[data-chat-date="2026-12-17"]'); await W();   // この日だけ
+    await P.click("[data-chat-save]"); await W(1500);
+    got = evs(); const sf = got.find((e) => e.sg && e.sg.type === "shift" && e.sg.staff[0] === "八壁");
+    assert.ok(sf && sf.sg.wstart === "06:00" && /早番/.test(sf.sg.reason), "時間変更 " + JSON.stringify(sf && sf.sg));
+    // 途中で「いつもの入力画面にする」：入れた内容のまま入力画面で開き、次から＋はいつもの入力画面
+    await P.click("[data-chat-again]"); await W();
+    await node("職員"); await node("休み"); await nm("八", "八壁");
+    await P.click("[data-chat-classic]"); await W(400);
+    assert.strictEqual(await P.locator("#chatOv").count(), 0, "会話の画面は閉じる");
+    assert.strictEqual(await P.evaluate(() => document.querySelector('input[name="f-label"]:checked').value), "leave", "入力画面で職員休み");
+    assert.deepStrictEqual(await P.$$eval('.sgbox [data-sgrm="staff"]', (o) => o.map((x) => x.dataset.name)), ["八壁"], "選んだ職員のまま");
+    await P.click(".sheet-foot [data-close]"); await W(300);
+    await P.evaluate(() => { try { localStorage.removeItem("tc:draft"); } catch {} });
+    await P.click("#addBtn"); await W(400);
+    assert.ok(await P.locator("#evForm").isVisible() && !(await P.locator("#chatOv").count()), "＋はいつもの入力画面に戻る");
+    await P.click(".sheet-foot [data-close]"); await W(300);
+    console.log("会話で予定を入れる OK"); }
   { // ヘルプキャンセル（いつものヘルプをその日だけなし。2026-11-07 依頼者）
     const D25 = "2026-11-27";
     await add("hcancel"); await A.pg.fill("#f-date", D25); await A.pg.fill("#f-enddate", D25);

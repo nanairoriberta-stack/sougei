@@ -135,7 +135,7 @@
       const t1 = ts[0] ? ts[0].v : "", t2 = ts[1] ? ts[1].v : "";
       // 名前（職員と利用者で同じ名前の人がいれば、欠席・送迎・ヘルプなら利用者、ほかは職員）
       const used = [];
-      const userKw = /欠席|ヘルプ|迎え|送り|迎|送|利用日外|モニタリング|支援会議|認定調査|移動支援|リベルタ|いきいき|来所|入浴/.test(body);
+      const userKw = /欠席|ヘルプ|迎え|送り|迎|送|利用日外|モニタリング|支援会議|認定調査|移動支援|面談|リベルタ|いきいき|来所|入浴/.test(body);
       let staff, users;
       if (userKw && !/休日出勤|休出|遅刻|早退|出勤/.test(body)) { users = findNames(body, UI, used); staff = findNames(body, SI, used); }
       else { staff = findNames(body, SI, used); users = findNames(body, UI, used); }
@@ -170,7 +170,7 @@
         per(staff, (n) => item({ label: "early", staff: [n], w: { et: t1 }, err: t1 ? "" : "早退の時刻が見つかりません" }));
         continue;
       }
-      const PLAN = [["monitor", /モニタリング|ﾓﾆﾀﾘﾝｸﾞ|モニタ/], ["shien", /支援会議|担当者会議/], ["nintei", /認定調査/], ["idou", /移動支援/]].find(([, re]) => re.test(body));
+      const PLAN = [["monitor", /モニタリング|ﾓﾆﾀﾘﾝｸﾞ|モニタ/], ["shien", /支援会議|担当者会議/], ["nintei", /認定調査/], ["idou", /移動支援/], ["mendan", /面談/]].find(([, re]) => re.test(body));
       if (PLAN) {
         if (!users.length) { out.push(item({ label: PLAN[0], err: "利用者の名前が見つかりません", staff })); continue; }
         per(users, (n) => item({ label: PLAN[0], users: [n], staff, start: t1 || "10:00", end: t2 || "", warn: t1 ? "" : "時刻が書いていないので 10:00 にしました" }));
