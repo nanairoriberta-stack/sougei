@@ -259,6 +259,15 @@ console.log("shift extra ok");
   assert.strictEqual(S.fitPending(g), g, "一度当てた希望は、手で戻した枠を動かさない");
   const h = JSON.parse(JSON.stringify(g)); delete h.wish["秋山"][D];
   assert.ok(!S.fitPending(h).wishFit, "希望を消すと覚えも消える");
+  // 時刻の希望（2026-12-11 依頼者「秋山 6:00~12:00 と時間で入れた希望が、確定を押しても反映されていない」）：その日の勤務1つに時間の補足を付ける
+  const tw = S.fitPending({ days: { [D]: { e: { 1: { n: "橋本" }, 2: { n: "秋山" } }, l: { 1: { n: "秋山" } }, d: ["近藤"] } },
+    wish: { "秋山": { [D]: "6:00~12:00" }, "近藤": { [D]: "10:00~15:30" }, "横田": { [D]: "14:00~22:00" } } }, "2026-12");
+  assert.deepStrictEqual(tw.days[D].e[2], { n: "秋山", t: "6~12" }, "早番の枠に時間の補足 " + JSON.stringify(tw.days[D]));
+  assert.ok(!tw.days[D].l[1], "ほかの番（遅番）からは外す");
+  assert.deepStrictEqual(tw.days[D].d, ["近藤(10~15:30)", "横田(14~22)"], "日勤の人は日勤に時間・どこにもいない人は日勤に入れる");
+  const tsg = S.calSgOf(S.calItems(tw, "2026-12", S.cfgOf("m", null)).find((x) => x.date === D && x.name === "秋山")).sg;
+  assert.deepStrictEqual([tsg.type, tsg.wstart, tsg.wend], ["shift", "06:00", "12:00"], "カレンダー・送迎表に 6:00〜12:00 " + JSON.stringify(tsg));
+  assert.strictEqual(S.fitPending(tw, "2026-12"), tw, "一度当てたら二度は当てない");
   console.log("fit wish OK"); }
 // NGの条件（2026-11-13 依頼者「横田は土曜早番基本NGなどの条件を入れたり出したり」）
 { const S = require("./shiftcore.js"), ym = "2026-12";

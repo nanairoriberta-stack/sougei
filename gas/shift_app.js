@@ -352,7 +352,9 @@
       if (un.length) { alert(`配置未定の人がいるので確定できません。\n${un.slice(0, 12).map((x) => `${X.label(x.date)} ${x.names.join("・")}`).join("\n")}${un.length > 12 ? `\nほか${un.length - 12}日` : ""}\n\n早番・遅番・日勤の枠に入れるか、休みにする（希望で「休み」）と確定できます。`); toast("配置未定の人がいるので確定できません", 6000); return; }
       const hn = X.holes(S.month, cfg(), S.ym).length;
       if (!confirm(`${S.ym.replace("-", "年")}月のシフトを確定します。${hn ? `\n※まだ空きが ${hn}枠 あります。` : ""}\n確定すると、表の職員にも見え、職場カレンダーにも出ます。よろしいですか？`)) return;
-      S.month = S.month || {}; S.month.fixed = { at: new Date().toISOString(), by: me().name || "" }; changed("month"); toast("確定しました。職員にも見え、カレンダーにも出ます"); return; }
+      // まだ当てていない希望（時刻の希望など）を当ててから確定する（2026-12-11 依頼者「時間で入れた希望が確定を押しても反映されていない」）
+      S.month = X.fitPending(S.month || {}, S.ym);
+      S.month.fixed = { at: new Date().toISOString(), by: me().name || "" }; changed("month"); toast("確定しました。職員にも見え、カレンダーにも出ます"); return; }
     if (act === "unfix") {
       if (!confirm("確定を取り消します。表の職員には勤務が見えなくなり、職場カレンダーからも消えます。よろしいですか？")) return;
       S.month = S.month || {}; S.month.fixed = false; changed("month"); toast("確定を取り消しました。希望どおりに枠を空けるときは「🔄 希望の入った状態に戻す」を押してください", 8000); return; }

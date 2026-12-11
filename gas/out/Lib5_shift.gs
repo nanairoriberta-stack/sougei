@@ -296,8 +296,30 @@
      休み＝早番・遅番・日勤のすべてから外す（2026-11-16 依頼者「休みの希望でも自動で空けるように」。以前は「希望とちがう」に出すだけ。時間の補足つきの枠「余村慎(6~9)」は残す）。
      AM休・PM休・時刻の希望は変えない（時間の補足で入っているかもしれない）。空いた枠は「空き」（黄色）になり、自動で作る・下書きで埋まる。確定した月は動かさない（fitPending）。月の写しを返す */
   const WISH_KIND = { "早": "e", "早ﾏﾝのみ": "e", "遅": "l", "遅ﾏﾝのみ": "l", "日": "d", "休": "o" };
+  /* 時刻の希望「6:00~12:00」（2026-12-11 依頼者「時間で入れた希望が確定を押しても反映されていない」）：
+     以前は時刻の希望を勤務に入れていなかった（その人がいつもの早番の枠に入ったまま＝カレンダーにも 6:00〜14:00 の早番のまま）。
+     → その日の勤務を1つにして時間の補足を付ける：時刻に近い番（〜10時に始まる＝早番、13時から＝遅番、ほか＝日勤）の枠にいればそこ、
+       ほかの枠・日勤にいればその1つ、どこにもいなければ日勤に「秋山(6~12)」。ほかの番の枠からは外す（空いた枠は「空き」） */
+  const timeWish = (w) => { const m = /^\s*(\d{1,2}(?::\d{2})?)?\s*[~〜～]\s*(\d{1,2}(?::\d{2})?)?\s*$/.exec(String(w || "")); return m && (m[1] || m[2]) ? { a: m[1] || "", b: m[2] || "" } : null; };
+  const shortT = (x) => String(x || "").replace(/^0(\d)/, "$1").replace(/:00$/, "");
+  function fitTimeWish(month, name, date, tw) {
+    const out = JSON.parse(JSON.stringify(month || {})); out.days = out.days || {};
+    const d = out.days[date] = Object.assign({}, out.days[date]);
+    const t = `${shortT(tw.a)}~${shortT(tw.b)}`;
+    const h = tw.a ? Number(tw.a.split(":")[0]) : 9, want = h < 10 ? "e" : h >= 13 ? "l" : "d";
+    const at = [];   // その人の入っている場所
+    for (const k of ["e", "l"]) for (const i of Object.keys(d[k] || {}).sort((a, b) => a - b)) if (slotName(d[k][i]) === name) at.push({ k, i });
+    if ((d.d || []).some((x) => splitName(x).n === name)) at.push({ k: "d" });
+    const keep = at.find((x) => x.k === want) || at[0] || { k: "d" };
+    for (const k of ["e", "l"]) if (d[k]) { const o = Object.assign({}, d[k]); for (const i of Object.keys(o)) if (slotName(o[i]) === name) { if (keep.k === k && keep.i === i) o[i] = { n: name, t }; else delete o[i]; } d[k] = o; }
+    const dl = (d.d || []).filter((x) => splitName(x).n !== name);
+    if (keep.k === "d") dl.push(`${name}(${t})`);
+    d.d = dl;
+    return out;
+  }
   function fitWish(month, name, date) {
     const w = wishOf(month, name, date), kind = WISH_KIND[w];
+    if (!kind && name && timeWish(w)) return fitTimeWish(month, name, date, timeWish(w));
     if (!kind || !name) return month;
     const out = JSON.parse(JSON.stringify(month || {})); out.days = out.days || {};
     const d = out.days[date] = Object.assign({}, out.days[date]);
@@ -318,7 +340,7 @@
     let out = month, nf = {}, changed = false;
     for (const name of Object.keys(done)) for (const date of Object.keys(done[name] || {})) if ((wish[name] || {})[date] === done[name][date]) (nf[name] = nf[name] || {})[date] = done[name][date]; else changed = true;
     for (const name of Object.keys(wish)) for (const date of Object.keys(wish[name] || {})) {
-      const w = wish[name][date]; if (!WISH_KIND[w] || (nf[name] || {})[date] === w) continue;
+      const w = wish[name][date]; if ((!WISH_KIND[w] && !timeWish(w)) || (nf[name] || {})[date] === w) continue;
       out = fitWish(out, name, date); (nf[name] = nf[name] || {})[date] = w; changed = true;
     }
     if (!changed) return month;
