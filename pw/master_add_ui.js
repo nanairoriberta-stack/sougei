@@ -375,6 +375,28 @@ const D = path.join(__dirname, "../gas/out");
     await P.pg.setInputFiles("[data-rm-file]", { name: "check.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from(await wb.xlsx.writeBuffer()) });
     await P.pg.waitForFunction(() => /12\/10\(木\) 有給の申請がされていません/.test((document.querySelector("[data-rm-ex]") || {}).textContent || ""), null, { timeout: 15000 })
       .catch(async (e) => { throw new Error("Excel: " + await P.pg.evaluate(() => [(document.querySelector("[data-rm-ex]") || {}).textContent, document.getElementById("sghRmMsg").textContent].join(" / "))); });
+    // 勤務のエラー表（2026-12-11 依頼者の「突合結果_202612.xlsx」と同じ形：1枚目はサマリ、②〜⑤に担当者名・職員名の列）
+    const wb2 = new ExcelJS.Workbook(), sm = wb2.addWorksheet("サマリ"); sm.getCell("B2").value = "勤務の突合結果"; sm.getCell("B3").value = "2026/11/21～2026/12/20";
+    const s3 = wb2.addWorksheet("③ 勤務表エラー"); s3.addRow(["日付", "曜日", "職員名", "勤務区分", "事由", "エラー種別", "内容"]);
+    s3.addRow(["2026/11/21", "土", n1, "正遅8", "", "出勤日なのに打刻なし", "出退勤とも打刻漏れ"]); s3.addRow(["2026/11/21", "土", n1, "正遅8", "", "出勤日なのに打刻なし", "出退勤とも打刻漏れ"]);
+    const s4 = wb2.addWorksheet("④ 遅刻早退（日別）"); s4.addRow(["職員名", "日付", "曜日", "勤務区分", "事由", "種別", "遅刻"]); s4.addRow([n2, "2026/11/24", "火", "パ4", "", "遅刻", "0:10"]);
+    const s5 = wb2.addWorksheet("⑤ 早出残業の申請漏れ"); s5.addRow(["日付", "曜日", "職員名", "勤務区分", "不足している申請", "件数", "サービス時間帯", "出勤", "退勤", "不足時間"]);
+    s5.addRow(["2026/11/28", "土", n1, "正早8", "残業", 1, "9:00～15:30", "5:58", "15:35", "残業 90分"]); s5.addRow(["2026/11/29", "日", "", "正日E", "早出", 1, "", "", "", "早出 90分"]);
+    await P.pg.setInputFiles("[data-rm-file]", { name: "突合結果.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from(await wb2.xlsx.writeBuffer()) });
+    await P.pg.waitForSelector("[data-rm-sheet]");
+    assert.deepStrictEqual(await P.pg.$$eval("[data-rm-sheet]", (l) => l.map((x) => x.checked)), [false, true, true, true], "サマリは名前の列が無いので外す");
+    await P.pg.click("[data-rm-check]"); await P.pg.waitForSelector("[data-rm-list]");
+    const t1 = await P.pg.textContent(`[data-rm-person="${n1}"]`);
+    assert.match(t1, /2件/, "同じ行が2回でも1つに：" + t1);
+    assert.match(t1, /11\/21\(土\) 出勤日なのに打刻なし（出退勤とも打刻漏れ）/, "エラーの種類はそのまま");
+    assert.match(t1, /11\/28\(土\) 残業の申請がされていません（残業 90分）/, "不足している申請");
+    assert.match(await P.pg.textContent(`[data-rm-person="${n2}"]`), /11\/24\(火\) 遅刻の申請がされていません/);
+    await P.pg.locator('[data-rm-sheet="3"]').uncheck(); await P.pg.waitForTimeout(100);
+    assert.match(await P.pg.textContent("[data-rm-ex]"), /全部で 2件/, "⑤を外す");
+    // 名前の列が空のファイル（依頼者の見本は名前が消してあった）
+    const wb3 = new ExcelJS.Workbook(), s6 = wb3.addWorksheet("⑤ 早出残業の申請漏れ"); s6.addRow(["日付", "曜日", "職員名", "不足している申請"]); s6.addRow(["2026/11/28", "土", "", "残業"]);
+    await P.pg.setInputFiles("[data-rm-file]", { name: "noname.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from(await wb3.xlsx.writeBuffer()) });
+    await P.pg.waitForSelector("[data-rm-noname]");
     // Shift_JIS のCSV（日本のシステムに多い）
     await P.pg.setInputFiles("[data-rm-file]", { name: "sjis.csv", mimeType: "text/csv", buffer: require("iconv-lite").encode(`氏名,日付,種別\r\n${n1},2026/12/11,残業\r\n`, "Shift_JIS") });
     await P.pg.waitForFunction((n) => (((document.querySelector("[data-rm-ex]") || {}).textContent) || "").includes(n + " さんに「12/11(金) 残業の申請がされていません」"), n1, { timeout: 15000 });

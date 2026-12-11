@@ -60,7 +60,7 @@ const css = `
 .sgh-card[data-remind]{width:min(640px,100%);max-height:calc(100vh - 32px);overflow:auto}
 .sgh-card[data-remind] input:not([type=file]):not([type=checkbox]),.sgh-card[data-remind] select{height:40px;font-size:15px;letter-spacing:normal;font-family:inherit;border:1px solid #cfd8d4;border-radius:10px;padding:0 10px}
 .sgh-card[data-remind] input[type=file]{height:auto;font-size:14px;letter-spacing:normal;border:0;padding:0}
-.sgh-rm-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}.sgh-rm-list{border:1px solid #e2e8e5;border-radius:10px;font-size:13px;max-height:42vh;overflow:auto}
+.sgh-rm-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}.sgh-rm-sheet{border:1px solid #e2e8e5;border-radius:10px;padding:8px 10px;margin:6px 0}.sgh-rm-sheet.off{background:#f8faf9;color:#64748b}.sgh-rm-sh{display:flex!important;gap:6px;align-items:center;font-size:14px}.sgh-rm-sh input{height:auto!important;width:auto!important}.sgh-rm-list{border:1px solid #e2e8e5;border-radius:10px;font-size:13px;max-height:42vh;overflow:auto}
 .sgh-rm-p{display:flex;gap:8px;align-items:flex-start;padding:8px 10px;border-bottom:1px solid #eef2f0}.sgh-rm-p:last-child{border-bottom:0}.sgh-rm-p input{height:auto!important;margin-top:3px}
 .sgh-rm-p small{color:#64748b}.sgh-rm-nodev{color:#b45309;font-size:12px}.sgh-rm-miss{background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:8px;font-size:12px;color:#991b1b}
 .sgh-err{color:#c23a32;font-size:13px;min-height:1em}
@@ -315,50 +315,75 @@ function rmCsv(text) {
   if (cur || row.length) { row.push(cur.trim()); rows.push(row); }
   return rows;
 }
-async function rmReadFile(f) {
+async function rmReadFile(f) {   // → [{name:シートの名前, rows}]（Excelはシートごと。2026-12-11 依頼者の「突合結果」は1枚目がサマリで、中身は②〜⑤のシート）
   const buf = await f.arrayBuffer();
+  const clean = (rows) => rows.filter((r) => r.some((x) => String(x || "").trim()));
   if (/\.(xlsx|xlsm)$/i.test(f.name)) {
     const X = await loadExcelJs(), wb = new X.Workbook(); await wb.xlsx.load(buf);
-    const ws = wb.worksheets.find((w) => w.rowCount > 0) || wb.worksheets[0]; if (!ws) return [];
-    const rows = []; ws.eachRow({ includeEmpty: false }, (r) => { const a = []; for (let c = 1; c <= r.cellCount; c++) a.push(rmCellText(r.getCell(c).value)); rows.push(a); });
-    return rows;
+    return wb.worksheets.map((ws) => { const rows = []; ws.eachRow({ includeEmpty: false }, (r) => { const a = []; for (let c = 1; c <= r.cellCount; c++) a.push(rmCellText(r.getCell(c).value)); rows.push(a); }); return { name: ws.name, rows: clean(rows) }; }).filter((x) => x.rows.length);
   }
   if (/\.xls$/i.test(f.name)) throw new Error("古い形のExcel（.xls）は読めません。Excelで開いて「名前を付けて保存」で .xlsx か CSV にしてください");
   let text; try { text = new TextDecoder("utf-8", { fatal: true }).decode(buf); } catch (e) { text = new TextDecoder("shift_jis").decode(buf); }   // 日本のシステムのCSVはShift_JISが多い
-  return rmCsv(text);
+  return [{ name: f.name, rows: clean(rmCsv(text)) }];
+}
+const RM_NAME = /氏名|名前|職員名|担当者名|社員名|従業員|スタッフ/;
+const RM_TPL_ASK = "{日付} {内容}の申請がされていません（{詳細}）", RM_TPL_SAY = "{日付} {内容}（{詳細}）";
+const RM_ERRWORD = /なし|漏れ|打刻|空欄|エラー|の外|時間外|不能|連続|入れ違い|記入|判定/;
+function rmHeadOf(rows) { return Math.max(0, rows.slice(0, 10).findIndex((r) => r.some((h) => RM_NAME.test(String(h || "")) || /職員|社員|従業員/.test(String(h || ""))))); }
+function rmAuto(sh, head) {   // 見出しから 名前・日付・内容・詳細の列とお知らせの文を選ぶ
+  const hd = (sh.rows[head] || []).map((h) => String(h || "").trim());
+  const find = (res, not) => { for (const re of res) { const i = hd.findIndex((h, j) => re.test(h) && !(not || []).includes(j)); if (i >= 0) return i; } return -1; };
+  const ni = find([RM_NAME]), di = find([/日付|年月日|^日$|対象日|勤務日/], [ni]);
+  const ki = find([/不足.*申請/, /エラー種別/, /^種別$/, /状況/, /区分$/, /種別|種類/, /^内容$/, /申請|項目|勤怠|内容/], [ni, di]);
+  const xi = find([/不足時間/, /^内容$/, /詳細|備考/], [ni, di, ki]);
+  const vals = sh.rows.slice(head + 1).map((r) => String(r[ki] || "")).filter(Boolean);
+  const say = ki >= 0 && vals.length && vals.filter((v) => RM_ERRWORD.test(v) || v.length > 12).length * 2 > vals.length;   // 中身が「打刻なし」などの文ならそのまま、「有給」「残業」なら「…の申請がされていません」
+  return { head, ni: Math.max(0, ni), di, ki, xi, tpl: say ? RM_TPL_SAY : RM_TPL_ASK, hasName: ni >= 0 };
+}
+function rmText(tpl, date, kind, det) {
+  return tpl.replace(/\{日付\}/g, date).replace(/\{内容\}/g, kind).replace(/\{詳細\}/g, det).replace(/[（(]\s*[）)]/g, "").replace(/\s+/g, " ").trim();
 }
 function showRemind() {
-  const st = { rows: [], head: 0, file: "" };
+  const st = { sheets: [], file: "" };
   showOverlay(`<div class="sgh-card" data-remind><h1>📝 申請もれのお知らせ</h1>
-    <p>ほかのシステムから出したExcel・CSVを読み込んで、<b>「有給の申請がされていません」「残業の申請がされていません」</b>などのお知らせを、<b>その職員のスマホにだけ</b>送ります。ファイルはこの端末の中で読みます（外へは送りません）。</p>
+    <p>ほかのシステムから出したExcel・CSV（勤務のエラー表など）を読み込んで、<b>「残業の申請がされていません」「打刻なし」</b>などのお知らせを、<b>その職員のスマホにだけ</b>送ります。ファイルはこの端末の中で読みます（外へは送りません）。</p>
     <label>ファイル（Excel .xlsx・CSV）<input type="file" id="sghRmFile" accept=".xlsx,.xlsm,.csv,.txt,.tsv" data-rm-file></label>
     <div id="sghRmCols"></div><div id="sghRmOut"></div><p class="err" id="sghRmMsg"></p>
     <button class="go" style="background:#eef3f1;color:#18201d" id="sghRmClose">閉じる</button></div>`);
   const $ = (id) => document.getElementById(id), msg = (t) => { $("sghRmMsg").textContent = t || ""; };
   $("sghRmClose").onclick = hideOverlay;
-  const guess = (hd, re) => { const i = hd.findIndex((h) => re.test(h)); return i; };
+  const rowsOf = (sh) => sh.rows.slice(sh.head + 1);
   const items = () => {
-    const ni = Number($("sghRmName").value), di = Number($("sghRmDate").value), ki = Number($("sghRmKind").value), tpl = $("sghRmTpl").value || "{日付} {内容}の申請がされていません";
-    return st.rows.slice(st.head + 1).map((r) => {
-      const name = String(r[ni] || "").trim(); if (!name) return null;
-      const date = di >= 0 ? rmDate(r[di]) : "", kind = ki >= 0 ? String(r[ki] || "").trim() : "";
-      const text = tpl.replace(/\{日付\}/g, date).replace(/\{内容\}/g, kind).replace(/\s+/g, " ").trim();
-      return text ? { name, text } : null;
-    }).filter(Boolean);
+    const out = [], seen = new Set();
+    st.sheets.filter((sh) => sh.on).forEach((sh) => rowsOf(sh).forEach((r) => {
+      const name = String(r[sh.ni] || "").trim(); if (!name) return;
+      const text = rmText(sh.tpl || RM_TPL_ASK, sh.di >= 0 ? rmDate(r[sh.di]) : "", sh.ki >= 0 ? String(r[sh.ki] || "").trim() : "", sh.xi >= 0 ? String(r[sh.xi] || "").trim() : "");
+      const k = name + "\u0001" + text; if (!text || seen.has(k)) return; seen.add(k); out.push({ name, text });   // 同じ行が何度も出る表（③など）は1つに
+    }));
+    return out;
   };
   const cols = () => {
-    const hd = (st.rows[st.head] || []).map((h, i) => String(h || "").trim() || `${i + 1}列目`);
-    const opt = (sel, none) => (none ? `<option value="-1">（使わない）</option>` : "") + hd.map((h, i) => `<option value="${i}"${i === sel ? " selected" : ""}>${esc(h)}</option>`).join("");
-    const nI = Math.max(0, guess(hd, /氏名|名前|職員名|社員名|従業員|スタッフ/)), dI = guess(hd, /日付|年月日|^日$|対象日|勤務日/), kI = guess(hd, /種別|区分|内容|申請|項目|勤怠|種類/);
-    $("sghRmCols").innerHTML = `<p>「${esc(st.file)}」：${st.rows.length - st.head - 1}行。見出しの行と、使う列を選んでください。</p>
-      <label>見出しの行<select id="sghRmHead">${st.rows.slice(0, 10).map((r, i) => `<option value="${i}"${i === st.head ? " selected" : ""}>${i + 1}行目：${esc(r.filter(Boolean).slice(0, 4).join("｜").slice(0, 40))}</option>`).join("")}</select></label>
-      <div class="sgh-rm-row"><label>名前の列<select id="sghRmName" data-rm-name>${opt(nI)}</select></label><label>日付の列<select id="sghRmDate" data-rm-date>${opt(dI, true)}</select></label><label>内容の列（有給・残業など）<select id="sghRmKind" data-rm-kind>${opt(kI, true)}</select></label></div>
-      <label>お知らせの文（{日付}・{内容} に列の中身が入ります）<input id="sghRmTpl" data-rm-tpl value="{日付} {内容}の申請がされていません"></label>
+    const multi = st.sheets.length > 1;
+    const block = (sh, si) => {
+      const hd = (sh.rows[sh.head] || []).map((h, i) => String(h || "").trim() || `${i + 1}列目`);
+      const opt = (sel, none) => (none ? `<option value="-1">（使わない）</option>` : "") + hd.map((h, i) => `<option value="${i}"${i === sel ? " selected" : ""}>${esc(h)}</option>`).join("");
+      const n = rowsOf(sh).length, named = rowsOf(sh).filter((r) => String(r[sh.ni] || "").trim()).length;
+      return `<div class="sgh-rm-sheet${sh.on ? "" : " off"}" data-rm-sheetbox="${esc(sh.name)}">
+        ${multi ? `<label class="sgh-rm-sh"><input type="checkbox" data-rm-sheet="${si}"${sh.on ? " checked" : ""}> <b>${esc(sh.name)}</b> <small>${n}行${sh.hasName ? "" : "・名前の列が見つかりません"}</small></label>` : ""}
+        ${sh.on ? `<label>見出しの行<select data-rm-head="${si}">${sh.rows.slice(0, 10).map((r, i) => `<option value="${i}"${i === sh.head ? " selected" : ""}>${i + 1}行目：${esc(r.filter(Boolean).slice(0, 4).join("｜").slice(0, 40))}</option>`).join("")}</select></label>
+        <div class="sgh-rm-row"><label>名前の列<select data-rm-name data-rm-c="ni:${si}">${opt(sh.ni)}</select></label><label>日付の列<select data-rm-date data-rm-c="di:${si}">${opt(sh.di, true)}</select></label><label>内容の列（有給・残業・エラーの種類など）<select data-rm-kind data-rm-c="ki:${si}">${opt(sh.ki, true)}</select></label><label>くわしく（{詳細}）<select data-rm-det data-rm-c="xi:${si}">${opt(sh.xi, true)}</select></label></div>
+        <label>お知らせの文（{日付}・{内容}・{詳細} に列の中身が入ります）<input data-rm-tpl="${si}" value="${esc(sh.tpl)}"></label>
+        ${n && !named ? `<p class="sgh-warn" data-rm-noname>⚠ 「${esc(hd[sh.ni] || "")}」の列に名前が入っていません。名前の入ったファイルを読み込んでください（名前の無い行は送りません）。</p>` : ""}` : ""}</div>`;
+    };
+    $("sghRmCols").innerHTML = `<p>「${esc(st.file)}」${multi ? `：シートが${st.sheets.length}枚あります。送るシートにチェックを付けてください（名前の列があるシートは最初から付いています）。1人1つのお知らせにまとめて送ります。` : `：${rowsOf(st.sheets[0]).length}行。見出しの行と、使う列を選んでください。`}</p>
+      ${st.sheets.map(block).join("")}
       <p id="sghRmEx" data-rm-ex></p>
       <button class="go" id="sghRmCheck" data-rm-check>名前を確かめる</button>`;
-    const ex = () => { const it = items(); $("sghRmEx").innerHTML = it.length ? `例：<b>${esc(it[0].name)}</b> さんに「${esc(it[0].text)}」（全部で ${it.length}件）` : "送る行がありません（名前の列を確かめてください）"; $("sghRmOut").innerHTML = ""; };
-    ["sghRmName", "sghRmDate", "sghRmKind"].forEach((id) => { $(id).onchange = ex; }); $("sghRmTpl").oninput = ex;
-    $("sghRmHead").onchange = () => { st.head = Number($("sghRmHead").value); cols(); };
+    const ex = () => { const it = items(); $("sghRmEx").innerHTML = it.length ? `例：<b>${esc(it[0].name)}</b> さんに「${esc(it[0].text)}」（全部で ${it.length}件）` : "送る行がありません（シートのチェック・名前の列を確かめてください）"; $("sghRmOut").innerHTML = ""; };
+    $("sghRmCols").querySelectorAll("[data-rm-c]").forEach((el) => { el.onchange = () => { const [k, si] = el.dataset.rmC.split(":"); st.sheets[Number(si)][k] = Number(el.value); ex(); }; });
+    $("sghRmCols").querySelectorAll("[data-rm-tpl]").forEach((el) => { el.oninput = () => { st.sheets[Number(el.dataset.rmTpl)].tpl = el.value; ex(); }; });
+    $("sghRmCols").querySelectorAll("[data-rm-head]").forEach((el) => { el.onchange = () => { const sh = st.sheets[Number(el.dataset.rmHead)]; Object.assign(sh, rmAuto(sh, Number(el.value)), { on: true }); cols(); }; });
+    $("sghRmCols").querySelectorAll("[data-rm-sheet]").forEach((el) => { el.onchange = () => { st.sheets[Number(el.dataset.rmSheet)].on = el.checked; cols(); }; });
     $("sghRmCheck").onclick = check; ex();
   };
   const check = async () => {
@@ -389,11 +414,10 @@ function showRemind() {
     const f = $("sghRmFile").files[0]; if (!f) return;
     msg("読んでいます…"); $("sghRmCols").innerHTML = ""; $("sghRmOut").innerHTML = "";
     try {
-      const rows = (await rmReadFile(f)).filter((r) => r.some((x) => String(x || "").trim()));
-      if (rows.length < 2) throw new Error("中身の行が見つかりません");
-      st.rows = rows; st.file = f.name;
-      st.head = Math.max(0, rows.slice(0, 10).findIndex((r) => r.some((h) => /氏名|名前|職員|社員|従業員/.test(String(h || "")))));
-      msg(""); cols();
+      const sheets = (await rmReadFile(f)).filter((x) => x.rows.length >= 2);
+      if (!sheets.length) throw new Error("中身の行が見つかりません");
+      st.sheets = sheets.map((sh) => { const a = rmAuto(sh, rmHeadOf(sh.rows)); return Object.assign(sh, a, { on: sheets.length === 1 || a.hasName }); });
+      st.file = f.name; msg(""); cols();
     } catch (e) { msg((e && e.message) || "読めませんでした"); }
   };
 }
