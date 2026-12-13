@@ -5,6 +5,14 @@ const S = require("./shiftcore.js");
 const ym = "2026-11", cfg = S.cfgOf("m");
 assert.strictEqual(S.daysOfMonth(ym).length, 30);
 assert.strictEqual(S.label("2026-11-03"), "11/3(火)");
+// ほかの月の日付は入れない（2026-12-13 依頼者「1月の希望のところの日付がおかしい」＝12月の希望が1月の表に入っていた）
+{ const bad = { days: { "2026-12-12": { d: ["秋山"] }, "2027-01-04": { d: ["近藤"] } }, wish: { 秋山: { "2026-12-12": "6:00~12:00", "2027-01-02": "休" } }, wishFit: { 秋山: { "2026-12-12": "6:00~12:00" } } };
+  const t = S.trimMonth(bad, "2027-01");
+  assert.deepStrictEqual(Object.keys(t.days), ["2027-01-04"]); assert.deepStrictEqual(t.wish.秋山, { "2027-01-02": "休" }); assert.deepStrictEqual(t.wishFit.秋山, {});
+  assert.ok(bad.wish.秋山["2026-12-12"], "元はそのまま");
+  assert.strictEqual(S.wishSummary(bad, "秋山", "2027-01"), "2(土)：休", "1月の希望の欄に12月の日付を出さない");
+  assert.strictEqual(S.trimMonth(t, "2027-01"), t, "直すところが無ければ同じもの");
+  assert.deepStrictEqual(Object.keys(S.monthOf("m", "2027-01", bad).days), ["2027-01-04"], "読んだ表もその月だけ"); }
 assert.deepStrictEqual(cfg.members.map((m) => m.name), ["余村慎", "横田", "秋山", "長島", "近藤", "宮永", "橋本", "野津"], "写真の男性職員");
 // 女性：依頼者の表（6-9＝早、16-22＝遅、17-22・17-20・9-18 は時間つき）
 { const fc = S.cfgOf("f"), fm = S.draft({}, fc, "2026-11");

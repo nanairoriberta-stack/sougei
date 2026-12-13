@@ -105,7 +105,21 @@
   const SEED_MONTHS = Object.fromEntries(Object.keys(SEED_SRC).map((k) => [k, seedOf(k)]));
   // その月の表：保存されたものがあればそれ、なければ紙から写した最初の中身（無ければ空）
   // 紙の表は「遅番の次の日は早番にしない」で直したもの（2026-11-03 依頼者「シフト変更もしてください」。11/17 遅③ 余村慎→近藤（日勤から））
-  const monthOf = (group, ym, saved) => saved || (SEED_MONTHS[`${group}:${ym}`] ? fixLateEarly(clone(SEED_MONTHS[`${group}:${ym}`]), cfgOf(group, null), ym).month : null);
+  // その月の日付だけにする（2026-12-13 依頼者「1月の希望のところの日付がおかしい」＝月を切り替えた直後に前の月の読み込みが遅れて届き、12月の希望が1月の表に入って保存されていた）
+  function trimMonth(month, ym) {
+    if (!month || !ym || typeof month !== "object") return month;
+    const ok = (d) => !/^\d{4}-\d{2}-\d{2}$/.test(d) || d.slice(0, 7) === ym;
+    let out = month;
+    const cp = () => { if (out === month) out = Object.assign({}, month); return out; };
+    if (month.days && Object.keys(month.days).some((d) => !ok(d))) cp().days = Object.fromEntries(Object.entries(month.days).filter(([d]) => ok(d)));
+    for (const k of ["wish", "wishFit"]) {
+      const w = month[k]; if (!w || typeof w !== "object") continue;
+      if (!Object.values(w).some((x) => x && typeof x === "object" && Object.keys(x).some((d) => !ok(d)))) continue;
+      cp()[k] = Object.fromEntries(Object.entries(w).map(([nm, x]) => [nm, x && typeof x === "object" ? Object.fromEntries(Object.entries(x).filter(([d]) => ok(d))) : x]));
+    }
+    return out;
+  }
+  const monthOf = (group, ym, saved) => saved ? trimMonth(saved, ym) : (SEED_MONTHS[`${group}:${ym}`] ? fixLateEarly(clone(SEED_MONTHS[`${group}:${ym}`]), cfgOf(group, null), ym).month : null);
   const cfgOf = (group, saved) => {
     const c = Object.assign(clone(DEFAULT_CFG[group] || DEFAULT_CFG.m), saved || {});
     // 以前の決まり（橋本 遅番3人のとき②だけ）のまま保存されている男性の表は、新しい決まりにする（1回だけ。設定で直した決まりはそのまま）
@@ -499,9 +513,9 @@
     return out;
   }
   // 今月の希望をまとめた文（写真の「今月の希望休・希望勤務」の列）
-  function wishSummary(month, name) {
+  function wishSummary(month, name, ym) {
     const w = ((month && month.wish) || {})[name] || {}, by = {};
-    for (const date of Object.keys(w).sort()) if (w[date]) (by[w[date]] = by[w[date]] || []).push(`${Number(date.slice(8))}(${WD[wdOf(date)]})`);
+    for (const date of Object.keys(w).sort()) if (w[date] && (!ym || date.slice(0, 7) === ym)) (by[w[date]] = by[w[date]] || []).push(`${Number(date.slice(8))}(${WD[wdOf(date)]})`);
     const note = (((month && month.wishNote) || {})[name] || "").trim();
     return [...Object.keys(by).map((k) => `${by[k].join("・")}：${k}`), note].filter(Boolean).join("　") || "なし";
   }
@@ -561,7 +575,7 @@
       r++;
       const row = [mm.name, ...WD.map((_, wd) => patOf(cfg, mm, wd))];
       row.forEach((v, i) => { const x = cell(r, i + 1, v, { align: { horizontal: "center" }, font: /休/.test(v) && i ? { color: { argb: "FFEA580C" }, bold: true } : i ? {} : { bold: true } }); x.border = { top: thin, bottom: thin, left: thin, right: thin }; });
-      ws.mergeCells(r, 9, r, 14); cell(r, 9, wishSummary(month, mm.name), { font: { size: 9 } }); for (let c = 9; c <= 14; c++) ws.getCell(r, c).border = { top: thin, bottom: thin, left: c === 9 ? thin : undefined, right: c === 14 ? thin : undefined };
+      ws.mergeCells(r, 9, r, 14); cell(r, 9, wishSummary(month, mm.name, ym), { font: { size: 9 } }); for (let c = 9; c <= 14; c++) ws.getCell(r, c).border = { top: thin, bottom: thin, left: c === 9 ? thin : undefined, right: c === 14 ? thin : undefined };
     }
     ws.views = [{ showGridLines: false }];
     return wb;
@@ -648,5 +662,5 @@
       if (!Object.values(d[k] || {}).some((s) => slotName(s) === n)) out[k].push(n); }
     return out;
   }
-  return { calSgOf, dutyTimes, swapDuty, changeKinds, changedFromBase, unplaced, unplacedAll, overflow, moveToSlot, moveToDay, NG_K, ngOf, ngText, ngIssues, fitWish, fitWishes, fitPending, WISH_KIND, isFixed, autoShift, calItems, daysOfMonth, lateEarly, fixLateEarly, fixRules, ruleSlot, ruleText, ruleIssues, baseFor, weeksFrom, splitName, entries, monthOf, SEED_MONTHS, patOf, buildWorkbook, fileName, GROUPS, KIND, MARK, WD, WISHES, PAT, DEFAULT_NEED, DEFAULT_CFG, cfgOf, daysOfMonth, wdOf, label, slotName, needOf, workers, wishOf, offList, holes, conflicts, candidates, lineText, draft, wishSummary };
+  return { calSgOf, dutyTimes, swapDuty, changeKinds, changedFromBase, unplaced, unplacedAll, overflow, moveToSlot, moveToDay, NG_K, ngOf, ngText, ngIssues, fitWish, fitWishes, fitPending, WISH_KIND, isFixed, autoShift, calItems, daysOfMonth, lateEarly, fixLateEarly, fixRules, ruleSlot, ruleText, ruleIssues, baseFor, weeksFrom, splitName, entries, monthOf, SEED_MONTHS, patOf, buildWorkbook, fileName, GROUPS, KIND, MARK, WD, WISHES, PAT, DEFAULT_NEED, DEFAULT_CFG, cfgOf, daysOfMonth, wdOf, label, slotName, needOf, workers, wishOf, offList, holes, conflicts, candidates, lineText, draft, wishSummary, trimMonth };
 });

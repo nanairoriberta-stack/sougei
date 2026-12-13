@@ -22,14 +22,17 @@
   /* ---------- 読み込み・保存 ---------- */
   async function load(quiet) {
     if (!quiet) { S.loaded = false; S.err = ""; render(); }
+    const g0 = S.group, ym0 = S.ym;
     try {
-      const r = await H.call("shift.get", { group: S.group, ym: S.ym });
+      const r = await H.call("shift.get", { group: g0, ym: ym0 });
+      if (g0 !== S.group || ym0 !== S.ym) return;   // 読んでいる間に月・男女を切り替えた＝前の月の中身を今の月に入れない（2026-12-13 1月の表に12月の希望が入っていた）
+      r.month.value = X.trimMonth(r.month.value, ym0);
       S.canEdit = r.canEdit; S.member = r.member; S.myName = r.myName || me().name;
       S.cfgBase = r.cfg.value; S.monthBase = r.month.value;
       // まだ送れていない変更が端末に残っていれば、それを重ねて送り直す（通信が切れても消えない）
       const pc = store.get(pendKey("cfg")), pm = store.get(pendKey("month"));
       S.cfg = pc ? JSON.parse(pc).mine : clone(r.cfg.value);
-      S.month = pm ? JSON.parse(pm).mine : clone(r.month.value) || {};
+      S.month = X.trimMonth(pm ? JSON.parse(pm).mine : clone(r.month.value) || {}, ym0);
       if (!S.wishWho || !cfg().members.some((m) => m.name === S.wishWho)) S.wishWho = cfg().members.some((m) => m.name === S.myName) ? S.myName : ((cfg().members[0] || {}).name || "");
       if (!S.canEdit) S.mode = "wish";
       S.loaded = true;
@@ -38,7 +41,7 @@
       if (S.canEdit && !pm && S.month && !S.month.hidden) { const f = X.fitPending(S.month, S.ym); if (f !== S.month) { S.month = f; changed("month"); } }
       if (!S.resent) { S.resent = true; setTimeout(resendAll, 1500); }
       if (r.calLeft > 0) calSync(S.group, S.ym);   // カレンダーの予定が以前の書き方・今の表とちがえば、開いただけで書き直す（2026-11-26）
-    } catch (e) { S.err = (e && e.message) || "読み込めませんでした。通信を確かめて、もう一度開いてください"; S.loaded = false; }
+    } catch (e) { if (g0 !== S.group || ym0 !== S.ym) return; S.err = (e && e.message) || "読み込めませんでした。通信を確かめて、もう一度開いてください"; S.loaded = false; }
     render();
   }
   const timers = {}, inflight = {}, again = {};
@@ -232,7 +235,7 @@
       <tr class="top"><th>日勤</th>${WEEK.map((wd) => `<td>${S.canEdit ? `<button data-bd="${wd}">${esc(((B[wd] || {}).d || []).join("、")) || "－"}</button>` : esc(((B[wd] || {}).d || []).join("、"))}</td>`).join("")}</tr>
       <tr class="top off"><th>休み</th>${WEEK.map((wd) => `<td>${esc(c.members.filter((x) => X.patOf(c, x, wd) === "休").map((x) => x.name).join("、"))}</td>`).join("")}</tr></tbody></table>`;
     // 下の表：職員ごとの曜日のパターン（基本シフトから。早番・遅番・日勤・休み）と今月の希望
-    if (!wishOnly) html += `<table class="sh-pat"><thead><tr><th>職員</th>${[1, 2, 3, 4, 5, 6, 0].map((i) => `<th>${X.WD[i]}</th>`).join("")}<th>今月の希望休・希望勤務</th></tr></thead><tbody>${c.members.map((x, mi) => `<tr><th>${esc(x.name)}</th>${[1, 2, 3, 4, 5, 6, 0].map((wd) => { const v = X.patOf(c, x, wd); return `<td class="${/休/.test(v) ? "p-off" : ""}">${S.canEdit && !B[wd] ? `<button data-pat="${mi}|${wd}">${esc(v) || "－"}</button>` : esc(v)}</td>`; }).join("")}<td class="sum">${esc(X.wishSummary(S.month, x.name))}</td></tr>`).join("") || `<tr><td colspan="9" class="none">職員がまだいません。「設定」から入れてください。</td></tr>`}</tbody></table>`;
+    if (!wishOnly) html += `<table class="sh-pat"><thead><tr><th>職員</th>${[1, 2, 3, 4, 5, 6, 0].map((i) => `<th>${X.WD[i]}</th>`).join("")}<th>今月の希望休・希望勤務</th></tr></thead><tbody>${c.members.map((x, mi) => `<tr><th>${esc(x.name)}</th>${[1, 2, 3, 4, 5, 6, 0].map((wd) => { const v = X.patOf(c, x, wd); return `<td class="${/休/.test(v) ? "p-off" : ""}">${S.canEdit && !B[wd] ? `<button data-pat="${mi}|${wd}">${esc(v) || "－"}</button>` : esc(v)}</td>`; }).join("")}<td class="sum">${esc(X.wishSummary(S.month, x.name, S.ym))}</td></tr>`).join("") || `<tr><td colspan="9" class="none">職員がまだいません。「設定」から入れてください。</td></tr>`}</tbody></table>`;
     if (S.canEdit) html += `<section class="sh-holes" id="shHoles"><h2>空き ${hs.length}枠${conf.length ? `・希望とちがう ${conf.length}件` : ""}${ri.length ? `・決まりとちがう ${ri.length}件` : ""}${ngI.length ? `・NGの条件とちがう ${ngI.length}件` : ""}${le.length ? `・遅番の次の日に早番 ${le.length}件` : ""}</h2>
       ${le.length ? `<ul class="conf turnx" data-turn-list>${le.map((x) => `<li>${X.label(x.date)} 早${X.MARK[x.slot]} ${esc(x.name)}さんは前の日が遅番です</li>`).join("")}</ul>${leFix.fixed.length ? `<div class="acts"><button data-act="fixturn">替われる人に替える（${leFix.fixed.length}件）</button><span class="note">その日の日勤の人や早番の人に替えます。だめなら前の日の遅番を替えます${leFix.left.length ? `。残りの${leFix.left.length}件は替われる人がいないので、LINE文に入れています` : ""}</span></div>` : `<p class="note">替われる人が見つからないので、LINE文に入れています</p>`}` : ""}
       ${ri.length ? `<ul class="conf rulex" data-rule-list>${ri.map((x) => `<li>${X.label(x.date)} ${esc(x.name)}さんは${X.KIND[x.kind]}${X.MARK[x.slot]}の決まりですが${X.KIND[x.kind]}${X.MARK[x.now]}に入っています</li>`).join("")}</ul><div class="acts"><button data-act="fixrules">決まりどおりに並べ替える</button><span class="note">決まりの番号の人と入れ替えます</span></div>` : ""}

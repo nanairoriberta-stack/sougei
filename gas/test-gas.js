@@ -742,6 +742,8 @@ async function bootstrap() {
     const r2 = await admin.call("shift.save", Object.assign({ kind: "month", base, baseKnown: true, mine: { days: { "2026-11-03": { l: { 1: { n: "長島" } } } } } }, q));
     assert.strictEqual(r2.value.days["2026-11-02"].e[1].n, "橋本", "先に保存した日が消えない");
     assert.strictEqual(r2.value.days["2026-11-03"].l[1].n, "長島");
+    { const r3 = await admin.call("shift.save", Object.assign({ kind: "month", base: r2.value, baseKnown: true, mine: Object.assign({}, r2.value, { wish: { 横田: { "2026-12-12": "休", "2026-11-20": "休" } }, days: Object.assign({}, r2.value.days, { "2026-12-05": { e: { 1: { n: "横田" } } } }) }) }, q));
+      assert.ok(!r3.value.days["2026-12-05"] && !r3.value.wish.横田["2026-12-12"] && r3.value.wish.横田["2026-11-20"] === "休", "ほかの月の日付は保存しない（2026-12-13） " + JSON.stringify(r3.value.wish)); }
     // 組んだ勤務は職場カレンダーにも自動で入る（職員その他・終日・送迎表には反映しない）。直すと付いていき、外すと消える（2026-11-07 依頼者）
     assert.ok(r2.calLeft > 0, "はじめての月はカレンダーへの書き込みを何回かに分ける（1回が長くならないように） " + r2.calLeft);
     let loops = 0; while ((await yoko.call("shift.syncCal", q)).left > 0) loops++;   // 画面が続けて頼む（表の職員でもよい）
