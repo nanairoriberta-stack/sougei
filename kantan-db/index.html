@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>かんたんデータベース</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<style>
+:root{color-scheme:light;--bg:#e9eaec;--ink:#111214;--card:#fff;--line:#cfd2d6;--mut:#5a5f66;--acc:#ff4f00;--acci:#c23b00;--top:#111214}
+@supports (color:light-dark(#000,#fff)){:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--ink:light-dark(#111214,#eceef0);--card:light-dark(#fff,#1d1f22);--line:light-dark(#cfd2d6,#30333a);--mut:light-dark(#5a5f66,#a0a6ad);--acci:light-dark(#c23b00,#ff8a50);--top:light-dark(#111214,#060708)}}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Geist,"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic",Meiryo,system-ui,sans-serif;overflow-x:clip}
+.scroll{overflow-x:auto}
+.wrap{max-width:1240px;margin:0 auto;padding-inline:16px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-weight:500}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+input,select,textarea{width:100%;min-height:44px;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+.mut{color:var(--mut);font-size:14px}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+header{background:var(--top);color:#f2f3f5;padding:20px 0 0}
+header .wrap{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;align-items:end}
+header small{font-size:13px;color:#9da3aa}
+h1{font-size:clamp(28px,6vw,44px);line-height:1.05;margin:2px 0 0;font-weight:600;letter-spacing:-.01em}
+.read{text-align:end;line-height:1}.read b{font-size:clamp(40px,9vw,64px);font-weight:600;color:var(--acc);font-variant-numeric:tabular-nums}.read span{font-size:14px;color:#9da3aa;margin-inline-start:4px}
+#st{grid-column:1/-1;margin:8px 0 0;font-size:14px;color:#c9cdd2;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}
+#st.warn{color:#ffb38f}#st.ok{color:#9be2b0}
+#st button{min-height:32px;padding:0 10px;font-size:13px;background:#25282c;color:#fff;border-color:#3a3e44}
+nav{grid-column:1/-1;display:flex;gap:4px;margin-top:16px}
+nav button{flex:1;padding:0 6px;border:0;border-radius:10px 10px 0 0;background:#25282c;color:#c9cdd2;min-height:48px}
+nav button[aria-selected=true]{background:var(--bg);color:var(--ink);font-weight:600;box-shadow:inset 0 3px 0 var(--acc)}
+
+main{padding-block:20px 96px}
+h2{font-size:22px;line-height:1.2;margin:0 0 16px}
+h3{font-size:16px;margin:24px 0 8px}
+#fields{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:16px}
+.fld label,.fld .lb{display:block;font-size:14px;font-weight:500;margin-bottom:6px}
+.fld em{font-style:normal;font-size:12px;color:var(--acci);margin-inline-start:6px}
+.wide{grid-column:1/-1}
+.chk{display:flex!important;align-items:center;gap:10px;min-height:44px;font-size:16px!important;font-weight:400!important}
+.chk input{width:22px;height:22px;min-height:0;accent-color:var(--acc)}
+.err{color:var(--acci);font-weight:500;min-height:1.5em;margin:12px 0 4px}
+
+.bar{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:8px;margin-bottom:8px}
+.bar2{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+@media(max-width:700px){.bar{grid-template-columns:repeat(3,minmax(0,1fr))}.bar input{grid-column:1/-1}.bar button{padding:0 6px;font-size:14px;white-space:nowrap}}
+@media(max-width:480px){nav button{font-size:15px;white-space:nowrap}nav .sx{display:none}}
+table{width:100%;border-collapse:collapse}
+th{text-align:start;font-size:13px;font-weight:600;color:var(--mut);padding:10px 12px;border-bottom:2px solid var(--ink);white-space:nowrap}
+td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+td.no{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
+td.act{white-space:nowrap}td.act button{min-height:36px;padding:0 12px;margin:2px}
+.pend{font-size:12px;color:var(--acci);font-weight:500}
+#tw{padding:4px 8px}
+#xmsg{min-height:1.4em;margin:4px 0 12px}
+#empty{padding:24px 12px;margin:0}
+#more{margin:12px auto 0;display:block}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
+
+.cbar{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:8px 12px;align-items:end}
+.cbar label{font-size:13px;color:var(--mut);display:block;margin-bottom:4px}
+.prog{margin:16px 0 6px;display:flex;height:14px;border-radius:7px;overflow:hidden;background:var(--line)}
+.prog i{display:block;height:100%}.prog .p1{background:var(--ink)}.prog .p2{background:var(--acc)}
+.pnum{display:flex;flex-wrap:wrap;gap:4px 20px;font-size:14px;margin-bottom:12px}.pnum b{font-size:22px;font-variant-numeric:tabular-nums;margin-inline-end:4px}
+.pnum .ng b{color:var(--acci)}
+#clist{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:12px}
+.ck{background:var(--card);border:1px solid var(--line);border-inline-start:6px solid var(--line);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.ck.ok{border-inline-start-color:var(--ink)}.ck.ok>:not(.ckb){opacity:.62}.ck.ng{border-inline-start-color:var(--acc)}
+.ckh{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.ckh b{font-size:20px;font-variant-numeric:tabular-nums}.ckh span{font-size:14px;color:var(--mut)}
+.ck dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;font-size:15px}.ck dt{color:var(--mut);font-size:13px;padding-top:2px}.ck dd{margin:0;overflow-wrap:anywhere}
+.ckb{display:grid;grid-template-columns:1fr 1fr auto;gap:6px;margin-top:auto}
+.ckb [aria-pressed=true][data-c=ok]{background:var(--ink);color:var(--card);border-color:var(--ink)}
+.ckb [aria-pressed=true][data-c=ng]{background:var(--acc);color:#fff;border-color:var(--acc)}
+.ckm{font-size:15px}
+#cempty{padding:24px 0}
+
+.drow{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.drow .opts{grid-column:1/-1;order:5}
+.mv{display:flex;gap:4px}.mv button{padding:0;width:44px}
+@media(max-width:600px){.drow{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.drow .mv{justify-content:end}}
+#dmsg,#bmsg{min-height:1.4em}
+
+#toast{position:fixed;inset-inline:16px;bottom:16px;margin:auto;max-width:480px;background:var(--top);color:#fff;border-radius:12px;padding:8px 8px 8px 16px;display:flex;align-items:center;gap:12px;justify-content:space-between;box-shadow:0 8px 24px #0004;z-index:5}
+#toast button{background:transparent;color:var(--acc);border:0}
+dialog{border:0;border-radius:14px;padding:20px;max-width:min(560px,calc(100vw - 32px));width:100%;background:var(--card);color:var(--ink);box-shadow:0 12px 40px #0006}
+dialog::backdrop{background:#0007}
+dialog ul{padding-inline-start:1.2em;max-height:50vh;overflow:auto}
+</style></head><body>
+
+<header><div class="wrap">
+<div><small>マイデータベース</small><h1 id="tname">顧客リスト</h1></div>
+<div class="read"><b id="cnt">0</b><span>件</span></div>
+<p id="st" role="status"><span id="stt">読み込み中…</span></p>
+<nav role="tablist"><button role="tab" data-v="form" aria-selected="true">入力</button><button role="tab" data-v="list" aria-selected="false">一覧<span class="sx">・書き出し</span></button><button role="tab" data-v="check" aria-selected="false">照合</button><button role="tab" data-v="design" aria-selected="false">項目設計</button></nav>
+</div></header>
+
+<main class="wrap">
+<section id="v-form">
+<div class="card"><h2 id="fhead">新規入力</h2>
+<form id="f" novalidate><div id="fields"></div><p id="ferr" class="err" role="alert"></p>
+<div class="row"><button class="pri" type="submit" id="sbtn">保存する</button><button type="button" id="fclear">クリア</button></div></form></div>
+<p class="mut">保存すると、まずこの端末に控えてから Google スプレッドシートへ送ります。電波がなくても入力できます（つながったら自動で送ります）。</p>
+</section>
+
+<section id="v-list" hidden>
+<div class="bar"><input id="q" type="search" placeholder="キーワードで絞り込み" aria-label="検索">
+<button class="pri" id="xcsv">CSV書き出し</button><button id="xxlsx">Excel(.xlsx)</button><button id="xcopy">コピー</button></div>
+<div class="bar2"><button id="ximp">CSVを取り込む</button><button id="trashBtn" aria-pressed="false">ゴミ箱</button><input type="file" id="impFile" accept=".csv,.tsv,.txt,text/csv" hidden></div>
+<p id="xmsg" class="mut" role="status">CSVはExcelでそのまま開けます（文字化けしない形式）。キーワードで絞り込んでいるときは、その分だけを書き出します。</p>
+<div class="card scroll" id="tw"><table class="stack" id="tbl"></table><p id="empty" class="mut" hidden></p><button id="more" hidden>さらに表示</button></div>
+</section>
+
+<section id="v-check" hidden>
+<div class="card">
+<div class="cbar">
+<div><label for="csort">並び順</label><select id="csort"></select></div>
+<div><label for="cfrom">期間（から）</label><input type="date" id="cfrom"></div>
+<div><label for="cto">期間（まで）</label><input type="date" id="cto"></div>
+<div><label for="cshow">表示</label><select id="cshow"><option value="all">すべて</option><option value="none">未確認だけ</option><option value="ng">要確認だけ</option><option value="ok">一致だけ</option></select></div>
+</div>
+<div class="prog" aria-hidden="true"><i class="p1" id="pb1"></i><i class="p2" id="pb2"></i></div>
+<div class="pnum"><span><b id="pok">0</b>一致</span><span class="ng"><b id="png">0</b>要確認</span><span><b id="pnone">0</b>未確認</span><span class="mut" id="prange"></span></div>
+<div class="row"><button id="cexport">この表示をCSVで書き出す</button><button id="creset">この範囲のチェックを外す</button></div>
+</div>
+<p class="mut">紙と見比べて「一致」か「要確認」を押してください。もう一度押すと未確認に戻ります。要確認には理由をメモできます。No.は登録したときに決まる番号で、削除しても変わりません（紙に書き写せます）。</p>
+<div id="clist"></div><p id="cempty" class="mut" hidden></p>
+</section>
+
+<section id="v-design" hidden>
+<div class="card">
+<h2>項目設計</h2>
+<label for="dname" class="mut">テーブル名</label><input id="dname" maxlength="40">
+<div id="dfields"></div>
+<div class="row" style="margin-top:12px"><button type="button" id="dadd">＋ 項目を追加</button></div>
+<h3>テンプレートから始める</h3>
+<div class="row" id="presets"></div>
+<p class="mut">項目を削除しても入力済みのデータは消えません（一覧と書き出しに出なくなるだけです。同じ名前の項目を作り直しても元のデータには戻らないので、消す前によく確かめてください）。</p>
+<div class="row"><button class="pri" id="dsave">設計を保存</button><button id="dcancel">変更を破棄</button></div>
+<p id="dmsg" class="mut" role="status"></p>
+</div>
+<div class="card" style="margin-top:16px">
+<h2>バックアップ</h2>
+<p class="mut">データは Google スプレッドシートに保存され、すべての変更が「変更履歴」シートに前の値つきで残ります。念のため、ときどきバックアップファイルも保存しておくと安心です。</p>
+<div class="row"><button id="bsave">バックアップを保存</button><button id="bload">バックアップから戻す</button><input type="file" id="bfile" accept=".json,application/json" hidden></div>
+<p id="bmsg" class="mut" role="status"></p>
+</div>
+</section>
+</main>
+
+<div id="toast" hidden role="status"><span id="tmsg"></span><button id="tundo" hidden>元に戻す</button></div>
+
+<dialog id="dlg"><h2 id="dlgT"></h2><div id="dlgB"></div><div class="row" id="dlgA" style="margin-top:16px;justify-content:flex-end"></div></dialog>
+
+<script>
+(function(){
+'use strict';
+/* ===== 基本 ===== */
+var TYPES=[['text','文字'],['textarea','長文'],['number','数値'],['date','日付'],['select','選択肢'],['check','チェック'],['email','メール'],['tel','電話']];
+var PRESETS={
+'顧客リスト':[['氏名','text',1],['会社名','text'],['メール','email'],['電話','tel'],['区分','select',0,'見込み,既存,休眠'],['初回接触日','date'],['メモ','textarea']],
+'在庫管理':[['品名','text',1],['品番','text'],['数量','number',1],['単価','number'],['保管場所','select',0,'倉庫A,倉庫B,店舗'],['入荷日','date'],['要発注','check']],
+'問い合わせ記録':[['受付日','date',1],['お名前','text',1],['連絡先','text'],['内容','textarea',1],['対応状況','select',0,'未対応,対応中,完了'],['担当','text']]
+};
+var LS={q:'kdb:q1',c:'kdb:c1',loc:'kdb:local1'};
+var ID_RE=/^[A-Za-z0-9_-]{1,40}$/;
+var sq=0;
+function uid(p){return (p||'')+Date.now().toString(36)+Math.random().toString(36).slice(2,8)+(sq++).toString(36)}
+function nid(){return 'f'+uid()}
+function mk(name,fresh){return {name:name,fields:PRESETS[name].map(function(a,i){return {id:fresh?nid():'f'+i,n:a[0],t:a[1],req:!!a[2],o:a[3]||''}})}}
+function $(s){return document.querySelector(s)}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function clone(o){return JSON.parse(JSON.stringify(o))}
+function p2(n){return String(n).padStart(2,'0')}
+function fmt(t){var d=new Date(t);return d.getFullYear()+'/'+p2(d.getMonth()+1)+'/'+p2(d.getDate())+' '+p2(d.getHours())+':'+p2(d.getMinutes())}
+function hm(t){var d=new Date(t);return p2(d.getHours())+':'+p2(d.getMinutes())}
+function ymd(){var d=new Date();return ''+d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate())}
+function ymdOf(t){var d=new Date(t);return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())}
+function opts(f){return String(f.o||'').split(/[,、]/).map(function(s){return s.trim()}).filter(Boolean)}
+function lsGet(k){try{var s=localStorage.getItem(k);return s?JSON.parse(s):null}catch(e){return null}}
+function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}
+
+/* 差分を重ねる（サーバーの patch_ と同じ決まり） */
+function patchRec(rec,p){
+  if(p.v){rec.v=rec.v||{};for(var k in p.v){var x=p.v[k];if(x===null||x===undefined)delete rec.v[k];else rec.v[k]=(typeof x==='boolean'||typeof x==='number')?x:String(x)}}
+  if('ck' in p){if(p.ck==='ok'||p.ck==='ng')rec.ck=p.ck;else delete rec.ck}
+  if('ckt' in p){if(p.ckt)rec.ckt=+p.ckt;else delete rec.ckt}
+  if('ckm' in p){if(p.ckm)rec.ckm=String(p.ckm).slice(0,1000);else delete rec.ckm}
+  if('del' in p){if(p.del){rec.del=1;rec.dt=+p.dt||Date.now()}else{delete rec.del;delete rec.dt}}
+  return rec}
+function mergePatch(a,b){for(var k in b){if(k==='v'){a.v=a.v||{};for(var j in b.v)a.v[j]=b.v[j]}else a[k]=b[k]}return a}
+
+/* ===== 保存先：Google（google.script.run）か、この端末だけ ===== */
+var GAS=!!(window.google&&google.script&&google.script.run);
+function call(m,args){return new Promise(function(ok,ng){
+  if(!GAS){try{ok(clone(LOCAL[m].apply(null,clone(args||[]))))}catch(e){ng(Object.assign(e,{server:1}))}return}
+  var done=false,tm=setTimeout(function(){if(!done){done=true;ng(new Error('応答がありません'))}},60000);
+  google.script.run.withSuccessHandler(function(s){if(done)return;done=true;clearTimeout(tm);var r;try{r=JSON.parse(s)}catch(e){return ng(e)}
+    if(r.ok)ok(r.data);else ng(new Error(r.error))})
+  .withFailureHandler(function(e){if(done)return;done=true;clearTimeout(tm);ng(e instanceof Error?e:new Error(String(e&&e.message||e)))}).api(m,args||[])})}
+
+/* Googleにつながっていないとき（ファイルを直接開いたなど）：この端末の中にサーバーと同じ決まりで保存 */
+var LOCAL=(function(){
+  function db(){return lsGet(LS.loc)||{schema:null,schemaRev:0,maxNo:0,recs:{}}}
+  function put(d){if(!lsSet(LS.loc,d))throw new Error('端末の保存領域がいっぱいです')}
+  function pub(r){var o=clone(r);delete o.ops;return o}
+  return {
+    load:function(){var d=db();return {schema:d.schema,schemaRev:d.schemaRev,records:Object.keys(d.recs).map(function(k){return pub(d.recs[k])}),sv:Date.now()}},
+    changes:function(since,rev){var d=db(),r={records:Object.keys(d.recs).map(function(k){return d.recs[k]}).filter(function(x){return x.u>since-5000}).map(pub),schemaRev:d.schemaRev,sv:Date.now()};if(d.schemaRev!==rev)r.schema=d.schema;return r},
+    apply:function(ops){var d=db(),now=Date.now(),res=ops.map(function(op){var r=d.recs[op.id];
+      if(r&&(r.ops||[]).indexOf(op.opId)>=0)return {opId:op.opId,rec:pub(r),dup:true};
+      if(!r){if(!op.create)return {opId:op.opId,error:'元のデータが見つかりません'};r={id:op.id,no:++d.maxNo,v:{},t:op.t||now,rev:0,ops:[]}}
+      else r=clone(r);
+      patchRec(r,op.patch||{});r.rev++;r.u=now;r.ops=(r.ops||[]).concat([op.opId]).slice(-40);d.recs[r.id]=r;return {opId:op.opId,rec:pub(r)}});
+      put(d);return {results:res,sv:now}},
+    saveSchema:function(s,base,opId){var d=db();if(opId&&d.schemaOp===opId)return {schema:d.schema,rev:d.schemaRev};if(base!==d.schemaRev)return {conflict:true,schema:d.schema,rev:d.schemaRev};d.schema=s;d.schemaRev++;d.schemaOp=opId;put(d);return {schema:s,rev:d.schemaRev}},
+    restore:function(data){var d=db(),add=0,skip=0,used={};Object.keys(d.recs).forEach(function(k){used[d.recs[k].no]=1});
+      (data.records||[]).forEach(function(r){if(!r||!ID_RE.test(String(r.id||''))||d.recs[r.id]){skip++;return}var n=patchRec({id:r.id,v:{},t:+r.t||Date.now(),rev:1,u:Date.now(),ops:[]},{v:r.v||{},ck:r.ck,ckt:r.ckt,ckm:r.ckm,del:r.del,dt:r.dt});
+        n.no=(r.no>0&&!used[r.no])?r.no:++d.maxNo;if(n.no>d.maxNo)d.maxNo=n.no;used[n.no]=1;d.recs[n.id]=n;add++});
+      var sa=0;if(data.schema&&data.schema.fields){if(!d.schema){d.schema=data.schema;d.schemaRev++;sa=data.schema.fields.length}else{var have={};d.schema.fields.forEach(function(f){have[f.id]=1});var ex=data.schema.fields.filter(function(f){return !have[f.id]});if(ex.length){d.schema={name:d.schema.name,fields:d.schema.fields.concat(ex)};d.schemaRev++;sa=ex.length}}}
+      put(d);return {added:add,skipped:skip,schemaAdded:sa}}
+  }})();
+
+/* ===== 状態 =====
+   srv：サーバーにある内容（最後に聞いたもの）  Q：まだサーバーに届いていない操作（端末に即保存）
+   画面に出すのは srv に Q を重ねたもの。サーバーへは「差分」だけを送るので、古い画面が全体を上書きすることはない */
+var srv=new Map(),Q=lsGet(LS.q)||[],schemaSrv=null,schemaRev=0,sv=0,loaded=false;
+var busy=false,backoff=0,timer=null,netErr='',lastOk=0,qSaveFailed=false;
+var editId=null,back='list',draft=null,tt,xl,page=1,trash=false;
+(function(){var c=lsGet(LS.c);if(c){schemaSrv=c.schema||null;schemaRev=c.schemaRev||0;sv=c.sv||0;(c.recs||[]).forEach(function(r){srv.set(r.id,r)})}})();
+
+function saveQ(){qSaveFailed=!lsSet(LS.q,Q)}
+var cacheT;
+function saveCache(){clearTimeout(cacheT);cacheT=setTimeout(function(){lsSet(LS.c,{schema:schemaSrv,schemaRev:schemaRev,sv:sv,recs:Array.from(srv.values())})},800)}
+function schemaNow(){for(var i=Q.length-1;i>=0;i--)if(Q[i].kind==='schema')return Q[i].schema;return schemaSrv||mk('顧客リスト')}
+var VIEW=null;
+function all(){
+  if(VIEW)return VIEW;
+  var m=new Map();srv.forEach(function(r,k){m.set(k,r)});
+  Q.forEach(function(o){if(o.kind!=='put')return;var r=m.get(o.id);
+    if(!r){if(!o.create)return;r={id:o.id,v:{},t:o.t}}
+    r=patchRec(clone(r),o.patch);r.pending=1;if(o.err)r.err=o.err;m.set(o.id,r)});
+  return VIEW=Array.from(m.values())}
+function live(){return all().filter(function(r){return !r.del})}
+function byId(id){return all().find(function(r){return r.id===id})}
+function noOf(r){return r.no?String(r.no):'—'}
+function ordAsc(a,b){var x=a.no||1e15,y=b.no||1e15;return x-y||a.t-b.t}
+
+function put(id,patch,create){
+  var last=Q[Q.length-1];
+  if(last&&last.kind==='put'&&last.id===id&&!last.sent&&!last.err)mergePatch(last.patch,patch);
+  else Q.push({kind:'put',opId:uid('o'),id:id,patch:patch,create:create?1:0,t:Date.now()});
+  saveQ();VIEW=null;renderAll();kick(200)}
+function putSchema(s){
+  var last=null;for(var i=Q.length-1;i>=0;i--)if(Q[i].kind==='schema'&&!Q[i].sent&&!Q[i].err){last=Q[i];break}
+  if(last)last.schema=s;else Q.push({kind:'schema',opId:uid('s'),schema:s,baseRev:schemaRev});
+  saveQ();VIEW=null;renderAll();kick(200)}
+
+/* ===== 送る ===== */
+function kick(d){clearTimeout(timer);timer=setTimeout(flush,d==null?300:d)}
+function removeOp(opId){Q=Q.filter(function(o){return o.opId!==opId})}
+function mergeSrv(r){var c=srv.get(r.id);if(!c||(r.rev||0)>=(c.rev||0))srv.set(r.id,r)}
+function flush(){
+  if(busy)return;
+  var ready=Q.filter(function(o){return !o.err});
+  if(!ready.length||!loaded){status();return}
+  busy=true;
+  var first=ready[0],p;
+  if(first.kind==='schema'){
+    first.sent=1;saveQ();
+    p=call('saveSchema',[first.schema,first.baseRev,first.opId]).then(function(r){
+      removeOp(first.opId);
+      if(r.conflict){schemaSrv=r.schema;schemaRev=r.rev;toast('別の画面で項目設計が変わっていたため、今の設計を読み直しました。もう一度保存してください');if(!$('#v-design').hidden)openDesign()}
+      else{schemaSrv=r.schema;schemaRev=r.rev}})
+  }else{
+    var batch=[];for(var i=0;i<ready.length&&batch.length<40;i++){if(ready[i].kind!=='put')break;batch.push(ready[i])}
+    batch.forEach(function(o){o.sent=1});saveQ();
+    p=call('apply',[batch.map(function(o){return {opId:o.opId,id:o.id,patch:o.patch,create:o.create,t:o.t}})]).then(function(r){
+      r.results.forEach(function(x){
+        if(x.error){var o=Q.find(function(q){return q.opId===x.opId});if(o)o.err=x.error}
+        else{mergeSrv(x.rec);removeOp(x.opId)}});
+      if(r.sv)sv=Math.max(sv,r.sv)})
+  }
+  p.then(function(){backoff=0;netErr='';lastOk=Date.now()},function(e){backoff=Math.min(60000,backoff?backoff*2:3000);netErr=String(e&&e.message||e)})
+  .then(function(){busy=false;saveQ();saveCache();VIEW=null;renderAll();
+    if(Q.some(function(o){return !o.err}))kick(backoff||100)})}
+
+/* 読み込み・ほかの画面の変更を聞く */
+function load(){
+  call('load',[]).then(function(r){
+    srv=new Map();r.records.forEach(function(x){srv.set(x.id,x)});
+    schemaSrv=r.schema;schemaRev=r.schemaRev;sv=r.sv;loaded=true;backoff=0;netErr='';lastOk=Date.now();
+    if(!schemaSrv&&!Q.some(function(o){return o.kind==='schema'}))putSchema(mk('顧客リスト'));
+    saveCache();VIEW=null;if(!editId)renderForm();renderAll();kick(50)
+  },function(e){netErr=String(e&&e.message||e);backoff=Math.min(60000,backoff?backoff*2:3000);status();setTimeout(load,backoff)})}
+function poll(){
+  if(!loaded||busy||document.hidden)return;
+  var rev=schemaRev;
+  call('changes',[sv,rev]).then(function(r){
+    var ch=false;r.records.forEach(function(x){var c=srv.get(x.id);if(!c||(x.rev||0)>(c.rev||0)){srv.set(x.id,x);ch=true}});
+    if(r.schemaRev!==schemaRev&&'schema' in r){schemaSrv=r.schema;schemaRev=r.schemaRev;ch=true}
+    sv=Math.max(sv,r.sv);lastOk=Date.now();netErr='';
+    if(ch){saveCache();VIEW=null;renderAll();if(!editId&&!$('#v-form').hidden&&!formDirty())renderForm()}
+    status()},function(e){netErr=String(e&&e.message||e);status()})}
+setInterval(poll,30000);
+document.addEventListener('visibilitychange',function(){if(!document.hidden){poll();kick(100)}});
+window.addEventListener('online',function(){backoff=0;kick(100);if(!loaded)load()});
+window.addEventListener('beforeunload',function(e){if(Q.length||formDirty()){e.preventDefault();e.returnValue=''}});
+
+function status(){
+  var s=$('#st'),t=$('#stt'),pend=Q.filter(function(o){return !o.err}).length,stuck=Q.filter(function(o){return o.err}).length,cls='',h='';
+  if(!GAS){cls='warn';h='Googleにつながっていないため、この端末の中だけに保存しています。Googleのアドレスから開いてください。'+(pend?'':'')}
+  else if(!loaded&&netErr){cls='warn';h='Googleにつながりません。入力はこの端末に控えておき、つながったら自動で送ります。'+(pend?'（未送信 '+pend+'件）':'')}
+  else if(!loaded){h='Googleから読み込み中…'+(pend?'（未送信 '+pend+'件）':'')}
+  else if(pend&&netErr){cls='warn';h='未送信 '+pend+'件：つながらないため、この端末に控えています。自動で送り直します。'}
+  else if(pend){h='保存中…（'+pend+'件）'}
+  else{cls='ok';h='Googleスプレッドシートに保存済み ✓'+(lastOk?'（'+hm(lastOk)+'）':'')}
+  if(qSaveFailed){cls='warn';h+=' ／ 端末に控えを残せませんでした（保存領域がいっぱい）。画面を閉じないでください。'}
+  t.textContent=h;s.className=cls;
+  var b=$('#stuckBtn');
+  if(stuck){if(!b){b=document.createElement('button');b.id='stuckBtn';b.onclick=showStuck;s.appendChild(b)}b.textContent='保存できなかった変更 '+stuck+'件を確認'}
+  else if(b)b.remove()}
+function showStuck(){
+  var st=Q.filter(function(o){return o.err});
+  dialog('保存できなかった変更',
+    '<p class="mut">次の変更はGoogleに保存できませんでした。画面には出ていますが、まだ保存されていません。</p><ul>'+st.map(function(o){var r=byId(o.id);return '<li>'+(o.kind==='schema'?'項目設計':'No.'+esc(r?noOf(r):'?')+' '+esc(r?firstVal(r):''))+'：'+esc(o.err)+'</li>'}).join('')+'</ul>',
+    [['あきらめて取り消す',function(){if(!confirm('この変更を取り消します。よろしいですか？'))return false;Q=Q.filter(function(o){return !o.err});saveQ();VIEW=null;renderAll()}],
+     ['もう一度送る',function(){Q.forEach(function(o){if(o.err){delete o.err;delete o.sent}});saveQ();backoff=0;kick(50)},1]])}
+function firstVal(r){var f=schemaNow().fields[0];return f?String(cell(f,(r.v||{})[f.id])).slice(0,20):''}
+
+/* ===== 画面共通 ===== */
+function toast(t,undo){$('#tmsg').textContent=t;var b=$('#tundo');b.hidden=!undo;b.onclick=function(){undo();$('#toast').hidden=true};$('#toast').hidden=false;clearTimeout(tt);tt=setTimeout(function(){$('#toast').hidden=true},undo?7000:3000)}
+function dialog(title,body,actions){var d=$('#dlg');$('#dlgT').textContent=title;$('#dlgB').innerHTML=body;var a=$('#dlgA');a.innerHTML='';
+  (actions||[['閉じる']]).forEach(function(x){var b=document.createElement('button');b.textContent=x[0];if(x[2])b.className='pri';b.onclick=function(){if(x[1]&&x[1]()===false)return;d.close()};a.appendChild(b)});
+  if(actions)(function(){var b=document.createElement('button');b.textContent='閉じる';b.onclick=function(){d.close()};a.insertBefore(b,a.firstChild)})();
+  d.showModal()}
+function show(v){
+  document.querySelectorAll('nav button').forEach(function(b){b.setAttribute('aria-selected',b.dataset.v===v)});
+  ['form','list','check','design'].forEach(function(k){$('#v-'+k).hidden=k!==v});
+  if(v==='design')openDesign();if(v==='check')renderCheck();if(v==='list'){renderList();loadX().catch(function(){})}}
+document.querySelector('nav').addEventListener('click',function(e){var b=e.target.closest('button');if(b)show(b.dataset.v)});
+function renderAll(){renderHead();if(!$('#v-list').hidden)renderList();if(!$('#v-check').hidden)renderCheck();status()}
+function renderHead(){var s=schemaNow();$('#tname').textContent=s.name;$('#cnt').textContent=live().length;document.title=s.name+' - かんたんデータベース'}
+function cell(f,x){return f.t==='check'?(x?'○':''):(x==null?'':x)}
+
+/* ===== 入力 ===== */
+function inputHTML(f,v){var a='id="i_'+f.id+'" name="'+f.id+'"';
+  switch(f.t){
+  case 'textarea':return '<textarea '+a+' rows="3">'+esc(v)+'</textarea>';
+  case 'select':var os=opts(f);if(v&&os.indexOf(v)<0)os.push(v);return '<select '+a+'><option value="">選択してください</option>'+os.map(function(o){return '<option'+(o===v?' selected':'')+'>'+esc(o)+'</option>'}).join('')+'</select>';
+  case 'number':return '<input type="number" inputmode="decimal" step="any" '+a+' value="'+esc(v)+'">';
+  default:return '<input type="'+f.t+'" '+a+' value="'+esc(v)+'">'}}
+var formBase='';
+function readFormVals(){var v={};schemaNow().fields.forEach(function(f){var el=document.getElementById('i_'+f.id);if(!el)return;v[f.id]=f.t==='check'?el.checked:el.value.trim()});return v}
+function formDirty(){return !!document.getElementById('fields').children.length&&JSON.stringify(readFormVals())!==formBase}
+function renderForm(){var r=editId?byId(editId):null,fs=schemaNow().fields;
+  $('#fields').innerHTML=fs.map(function(f){var v=r?(r.v||{})[f.id]:'';
+    return f.t==='check'?'<div class="fld"><span class="lb">'+esc(f.n)+'</span><label class="chk"><input type="checkbox" id="i_'+f.id+'"'+(v?' checked':'')+'> はい</label></div>'
+    :'<div class="fld'+(f.t==='textarea'?' wide':'')+'"><label for="i_'+f.id+'">'+esc(f.n)+(f.req?'<em>必須</em>':'')+'</label>'+inputHTML(f,v)+'</div>'}).join('');
+  $('#fhead').textContent=editId?'データを編集（No.'+(r?noOf(r):'')+'）':'新規入力';$('#sbtn').textContent=editId?'更新する':'保存する';$('#fclear').textContent=editId?'編集をやめる':'クリア';$('#ferr').textContent='';
+  formBase=JSON.stringify(readFormVals())}
+$('#f').addEventListener('submit',function(e){e.preventDefault();var fs=schemaNow().fields,v=readFormVals(),miss=[];
+  fs.forEach(function(f){var x=v[f.id];if(f.req&&(x===''||x===false))miss.push(f.n)});
+  if(miss.length){$('#ferr').textContent='未入力の必須項目: '+miss.join('、');return}
+  if(JSON.stringify(v).length>40000){$('#ferr').textContent='文字が多すぎます（1件あたり約4万字まで）';return}
+  var was=editId;
+  if(was){var o=byId(was);if(!o){$('#ferr').textContent='このデータは見つかりません（ほかの画面で削除された可能性があります）';return}
+    var ch={};fs.forEach(function(f){var a=(o.v||{})[f.id];if(JSON.stringify(a==null?(f.t==='check'?false:''):a)!==JSON.stringify(v[f.id]))ch[f.id]=v[f.id]});
+    editId=null;if(Object.keys(ch).length)put(was,{v:ch});renderForm();toast(Object.keys(ch).length?'更新しました':'変更はありませんでした');show(back)}
+  else{var vv={};for(var k in v)if(v[k]!==''&&v[k]!==false)vv[k]=v[k];
+    put(uid('r'),{v:vv},true);renderForm();toast('保存しました');var el=document.querySelector('#fields input,#fields select,#fields textarea');el&&el.focus()}});
+$('#fclear').addEventListener('click',function(){var was=editId;if(!was&&formDirty()&&!confirm('入力中の内容を消します。よろしいですか？'))return;editId=null;renderForm();if(was)show(back)});
+function startEdit(id,from){if(formDirty()&&!editId&&!confirm('入力中の内容があります。消して編集に移りますか？'))return;editId=id;back=from;show('form');renderForm();scrollTo(0,0)}
+
+/* ===== 一覧 ===== */
+var PAGE=100;
+function listRows(){var q=$('#q').value.trim().toLowerCase(),fs=schemaNow().fields;
+  return all().filter(function(r){return trash?r.del:!r.del}).sort(function(a,b){return -ordAsc(a,b)})
+   .filter(function(r){return !q||String(r.no||'')===q||fs.some(function(f){return String(cell(f,(r.v||{})[f.id])).toLowerCase().indexOf(q)>=0})})}
+function renderList(){renderHead();var fs=schemaNow().fields,rows=listRows(),shown=rows.slice(0,page*PAGE);
+  var nd=all().filter(function(r){return r.del}).length;var tb=$('#trashBtn');tb.textContent=trash?'← 一覧に戻る':'ゴミ箱（'+nd+'）';tb.setAttribute('aria-pressed',trash);
+  var heads=['No.'].concat(fs.map(function(f){return f.n}),[trash?'削除日時':'登録日時','操作']);
+  $('#tbl').innerHTML='<thead><tr>'+heads.map(function(h){return '<th>'+esc(h)+'</th>'}).join('')+'</tr></thead><tbody>'+shown.map(function(r){
+    return '<tr><td class="no" data-l="No.">'+esc(noOf(r))+(r.err?' <span class="pend">保存できず</span>':r.pending?' <span class="pend">送信待ち</span>':'')+'</td>'+fs.map(function(f){return '<td data-l="'+esc(f.n)+'">'+esc(cell(f,(r.v||{})[f.id]))+'</td>'}).join('')+
+    '<td data-l="'+(trash?'削除日時':'登録日時')+'">'+esc(fmt(trash?r.dt||r.u:r.t))+'</td><td class="act" data-l="操作">'+(trash?'<button data-r="'+esc(r.id)+'">元に戻す</button>':'<button data-e="'+esc(r.id)+'">編集</button><button data-d="'+esc(r.id)+'">削除</button>')+'</td></tr>'}).join('')+'</tbody>';
+  $('#tbl').hidden=!rows.length;var em=$('#empty');em.hidden=!!rows.length;
+  em.textContent=trash?'ゴミ箱は空です。':live().length?'条件に合うデータがありません。':'まだデータがありません。「入力」タブから追加してください。';
+  var mo=$('#more');mo.hidden=shown.length>=rows.length;mo.textContent='さらに表示（あと '+(rows.length-shown.length)+'件）'}
+$('#q').addEventListener('input',function(){page=1;renderList()});
+$('#more').addEventListener('click',function(){page++;renderList()});
+$('#trashBtn').addEventListener('click',function(){trash=!trash;page=1;renderList()});
+$('#tbl').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;
+  if(b.dataset.d){var id=b.dataset.d,r=byId(id);put(id,{del:1,dt:Date.now()});toast('No.'+noOf(r)+' をゴミ箱に移しました',function(){put(id,{del:null})})}
+  else if(b.dataset.r){put(b.dataset.r,{del:null});toast('元に戻しました')}
+  else startEdit(b.dataset.e,'list')});
+
+/* ===== 書き出し ===== */
+var CKL={ok:'一致',ng:'要確認'};
+function grid(rows){var fs=schemaNow().fields;rows=(rows||live()).slice().sort(ordAsc);
+  return [['No.'].concat(fs.map(function(f){return f.n}),['登録日時','更新日時','照合','照合メモ'])].concat(rows.map(function(r){var v=r.v||{};
+    return [r.no||''].concat(fs.map(function(f){var x=v[f.id];if(f.t==='check')return x?'○':'';if(f.t==='number'&&x!==''&&x!=null&&!isNaN(+x))return +x;return x==null?'':x}),[fmt(r.t),r.u?fmt(r.u):'',CKL[r.ck]||'',r.ckm||''])}))}
+function fname(ext,sfx){return (schemaNow().name||'データ').replace(/[\\/:*?"<>|]/g,'_')+(sfx||'')+'_'+ymd()+'.'+ext}
+function csvq(x){var s=String(x);return /[",\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s}
+function csvOf(g){return '﻿'+g.map(function(r){return r.map(csvq).join(',')}).join('\r\n')+'\r\n'}
+function xmsg(t){$('#xmsg').textContent=t}
+function save(name,data,type){try{var blob=data instanceof Blob?data:new Blob([data],{type:type||'text/csv'});var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(a.href)},60000);return true}catch(e){return false}}
+function exportRows(){return $('#q').value.trim()?listRows().filter(function(r){return !r.del}):live()}
+$('#xcsv').addEventListener('click',function(){var rows=exportRows();if(!rows.length)return xmsg('書き出すデータがありません。');var n=fname('csv');xmsg(save(n,csvOf(grid(rows)))?n+' を保存しました（'+rows.length+'件）。':'ファイルを保存できませんでした。「コピー」をお使いください。')});
+function loadX(){return xl||(xl=new Promise(function(ok,ng){var s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';s.onload=function(){ok(window.XLSX)};s.onerror=function(){xl=null;ng()};document.head.appendChild(s)}))}
+$('#xxlsx').addEventListener('click',function(){var rows=exportRows();if(!rows.length)return xmsg('書き出すデータがありません。');xmsg('Excelファイルを作成中…');
+  loadX().then(function(X){var g=grid(rows),ws=X.utils.aoa_to_sheet(g);ws['!cols']=g[0].map(function(_,i){return {wch:Math.min(40,Math.max.apply(null,[8].concat(g.map(function(r){return String(r[i]).length*2}))))}});
+    var wb=X.utils.book_new();X.utils.book_append_sheet(wb,ws,(schemaNow().name||'Sheet1').replace(/[\\/?*:[\]]/g,'').slice(0,31)||'Sheet1');var n=fname('xlsx');
+    xmsg(save(n,new Blob([X.write(wb,{bookType:'xlsx',type:'array'})],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}))?n+' を保存しました（'+rows.length+'件）。':'ファイルを保存できませんでした。')},
+   function(){xmsg('Excel作成機能を読み込めませんでした。CSVをお使いください。')})});
+function copyText(t){if(navigator.clipboard&&navigator.clipboard.writeText)return navigator.clipboard.writeText(t).catch(fallback);return fallback();
+  function fallback(){return new Promise(function(ok,ng){var ta=document.createElement('textarea');ta.value=t;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();var r=false;try{r=document.execCommand('copy')}catch(e){}ta.remove();r?ok():ng()})}}
+$('#xcopy').addEventListener('click',function(){var rows=exportRows();if(!rows.length)return xmsg('コピーするデータがありません。');
+  copyText(grid(rows).map(function(r){return r.map(function(x){return String(x).replace(/[\t\r\n]+/g,' ')}).join('\t')}).join('\n')).then(function(){xmsg('コピーしました。Excelの A1 セルに貼り付けてください。')},function(){xmsg('コピーできませんでした。CSV書き出しをお使いください。')})});
+
+/* ===== CSVの取り込み ===== */
+function parseCSV(s){var rows=[],row=[],f='',q=false,i=0,d=s.indexOf('\t')>=0&&s.split('\n')[0].indexOf(',')<0?'\t':',';
+  if(s.charCodeAt(0)===0xfeff)i=1;
+  for(;i<s.length;i++){var c=s[i];
+    if(q){if(c==='"'){if(s[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
+    else if(c==='"'&&f==='')q=true;else if(c===d){row.push(f);f=''}
+    else if(c==='\n'||c==='\r'){if(c==='\r'&&s[i+1]==='\n')i++;row.push(f);rows.push(row);row=[];f=''}
+    else f+=c}
+  if(f!==''||row.length){row.push(f);rows.push(row)}
+  return rows.filter(function(r){return r.some(function(x){return x.trim()!==''})})}
+function decode(buf){try{return new TextDecoder('utf-8',{fatal:true}).decode(buf)}catch(e){try{return new TextDecoder('shift_jis').decode(buf)}catch(e2){return new TextDecoder().decode(buf)}}}
+$('#ximp').addEventListener('click',function(){$('#impFile').value='';$('#impFile').click()});
+$('#impFile').addEventListener('change',function(){var file=this.files[0];if(!file)return;
+  file.arrayBuffer().then(function(buf){var rows=parseCSV(decode(buf));if(rows.length<2)return xmsg('取り込めるデータがありません（1行目に項目名、2行目からデータ）。');
+    var fs=schemaNow().fields,head=rows[0].map(function(h){return h.trim()}),map=head.map(function(h){return fs.find(function(f){return f.n===h})||null});
+    var used=fs.filter(function(f){return map.indexOf(f)>=0}),skip=head.filter(function(h,i){return h&&!map[i]&&['No.','登録日時','更新日時','照合','照合メモ'].indexOf(h)<0});
+    if(!used.length)return xmsg('1行目の項目名が、今の項目設計の名前と1つも合いません（'+head.slice(0,5).join('、')+'…）。');
+    var recs=rows.slice(1).map(function(r){var v={};map.forEach(function(f,i){if(!f)return;var x=(r[i]||'').trim();if(f.t==='check')x=/^(○|〇|1|true|はい|yes|✓)$/i.test(x);if(x!==''&&x!==false)v[f.id]=x});
+      var ckc=head.indexOf('照合'),ckm=head.indexOf('照合メモ'),p={v:v};var c=ckc>=0?(r[ckc]||'').trim():'';if(c==='一致')p.ck='ok';if(c==='要確認')p.ck='ng';if(ckm>=0&&r[ckm])p.ckm=r[ckm];return p}).filter(function(p){return Object.keys(p.v).length});
+    dialog('CSVを取り込む','<p><b>'+recs.length+'件</b>を新しいデータとして追加します。</p><p class="mut">使う列：'+esc(used.map(function(f){return f.n}).join('、'))+'</p>'+(skip.length?'<p class="mut">使わない列（項目設計に無い名前）：'+esc(skip.join('、'))+'</p>':'')+'<p class="mut">今あるデータは変わりません。同じファイルを2回取り込むと2回分入ります。</p>',
+      [['取り込む',function(){recs.forEach(function(p){var id=uid('r');Q.push({kind:'put',opId:uid('o'),id:id,patch:p,create:1,t:Date.now()})});saveQ();VIEW=null;renderAll();kick(50);xmsg(recs.length+'件を取り込みました。Googleへ順に送っています。')},1]])})});
+
+/* ===== 照合 ===== */
+function sortOpts(){var s=$('#csort'),cur=s.value,ds=schemaNow().fields.filter(function(f){return f.t==='date'});
+  s.innerHTML=[['in-asc','No.順（古い順）'],['in-desc','No.順（新しい順）']].concat([].concat.apply([],ds.map(function(f){return [[f.id+'-asc',f.n+'（古い順）'],[f.id+'-desc',f.n+'（新しい順）']]}))).map(function(a){return '<option value="'+a[0]+'">'+esc(a[1])+'</option>'}).join('');
+  if(Array.prototype.some.call(s.options,function(o){return o.value===cur}))s.value=cur}
+function checkRows(){var sp=$('#csort').value.split('-'),k=sp[0],dir=sp[1],fr=$('#cfrom').value,to=$('#cto').value;
+  function key(r){return k==='in'?ymdOf(r.t):((r.v||{})[k]||'')}
+  var rows=live().filter(function(r){var d=key(r);return(!fr||(d&&d>=fr))&&(!to||(d&&d<=to))});
+  rows.sort(function(a,b){var c;if(k==='in')c=ordAsc(a,b);else{var x=key(a),y=key(b);if(!x||!y)return !x&&!y?ordAsc(a,b):!x?1:-1;c=x<y?-1:x>y?1:ordAsc(a,b)}return dir==='desc'?-c:c});
+  return {rows:rows,k:k}}
+function visRows(rows){var sh=$('#cshow').value;return rows.filter(function(r){return sh==='all'||(sh==='none'?!r.ck:r.ck===sh)})}
+function renderCheck(){sortOpts();var cr=checkRows(),rows=cr.rows,k=cr.k,fs=schemaNow().fields;
+  var ok=rows.filter(function(r){return r.ck==='ok'}).length,ng=rows.filter(function(r){return r.ck==='ng'}).length,n=rows.length;
+  $('#pok').textContent=ok;$('#png').textContent=ng;$('#pnone').textContent=n-ok-ng;$('#prange').textContent=n?'対象 '+n+'件':'';
+  $('#pb1').style.width=(n?ok/n*100:0)+'%';$('#pb2').style.width=(n?ng/n*100:0)+'%';
+  var vis=visRows(rows),kf=fs.find(function(f){return f.id===k});
+  var ae=document.activeElement,keep=ae&&ae.classList.contains('ckm')?{id:ae.dataset.id,s:ae.selectionStart}:null;
+  $('#clist').innerHTML=vis.map(function(r){var v=r.v||{};return '<article class="ck '+(r.ck||'')+'"><div class="ckh"><b>No.'+esc(noOf(r))+(r.pending?' <span class="pend">送信待ち</span>':'')+'</b><span>'+esc(kf?kf.n+' '+(v[k]||'未入力'):'登録 '+fmt(r.t))+'</span></div><dl>'+fs.filter(function(f){return f.id!==k&&cell(f,v[f.id])!==''}).map(function(f){return '<dt>'+esc(f.n)+'</dt><dd>'+esc(cell(f,v[f.id]))+'</dd>'}).join('')+'</dl>'+
+    (r.ck==='ng'?'<input class="ckm" data-id="'+esc(r.id)+'" value="'+esc(r.ckm||'')+'" placeholder="要確認の理由（メモ）" aria-label="要確認の理由" maxlength="1000">':'')+
+    '<div class="ckb" data-id="'+esc(r.id)+'"><button data-c="ok" aria-pressed="'+(r.ck==='ok')+'">一致</button><button data-c="ng" aria-pressed="'+(r.ck==='ng')+'">要確認</button><button data-c="edit">編集</button></div></article>'}).join('');
+  if(keep){var el=document.querySelector('.ckm[data-id="'+keep.id+'"]');if(el){el.focus();try{el.setSelectionRange(keep.s,keep.s)}catch(e){}}}
+  var em=$('#cempty');em.hidden=!!vis.length;em.textContent=!live().length?'まだデータがありません。':n?'この表示条件に合うデータはありません。':'この期間のデータはありません。'}
+['#csort','#cfrom','#cto','#cshow'].forEach(function(id){$(id).addEventListener('input',renderCheck)});
+$('#clist').addEventListener('click',function(e){var b=e.target.closest('button'),w=e.target.closest('.ckb');if(!b||!w)return;var r=byId(w.dataset.id);if(!r)return;
+  if(b.dataset.c==='edit')return startEdit(r.id,'check');
+  if(r.ck===b.dataset.c)put(r.id,{ck:null,ckt:null});else put(r.id,{ck:b.dataset.c,ckt:Date.now()})});
+$('#clist').addEventListener('change',function(e){var t=e.target;if(!t.classList.contains('ckm'))return;var r=byId(t.dataset.id);if(r&&(r.ckm||'')!==t.value.trim())put(r.id,{ckm:t.value.trim()||null})});
+$('#creset').addEventListener('click',function(){var t=checkRows().rows.filter(function(r){return r.ck});if(!t.length)return toast('外すチェックはありません');
+  if(!confirm(t.length+'件の照合のチェックを外します。よろしいですか？'))return;
+  var prev=t.map(function(r){return {id:r.id,ck:r.ck,ckt:r.ckt}});t.forEach(function(r){put(r.id,{ck:null,ckt:null})});
+  toast(t.length+'件のチェックを外しました',function(){prev.forEach(function(p){put(p.id,{ck:p.ck,ckt:p.ckt})})})});
+$('#cexport').addEventListener('click',function(){var rows=visRows(checkRows().rows);if(!rows.length)return toast('書き出すデータがありません');var sh=$('#cshow').value;
+  save(fname('csv',sh==='ng'?'_要確認':sh==='none'?'_未確認':sh==='ok'?'_一致':'_照合'),csvOf(grid(rows)))?toast(rows.length+'件を書き出しました'):toast('保存できませんでした')});
+
+/* ===== 項目設計 ===== */
+function openDesign(){draft=clone(schemaNow());$('#dmsg').textContent='';renderDesign()}
+function renderDesign(){$('#dname').value=draft.name;
+  $('#dfields').innerHTML=draft.fields.map(function(f,i){return '<div class="drow" data-i="'+i+'"><input aria-label="項目名" data-k="n" value="'+esc(f.n)+'" placeholder="項目名"><select aria-label="種類" data-k="t">'+TYPES.map(function(a){return '<option value="'+a[0]+'"'+(a[0]===f.t?' selected':'')+'>'+a[1]+'</option>'}).join('')+'</select><label class="chk"><input type="checkbox" data-k="req"'+(f.req?' checked':'')+'> 必須</label><div class="mv"><button type="button" data-m="-1" aria-label="上へ">↑</button><button type="button" data-m="1" aria-label="下へ">↓</button><button type="button" data-x="1" aria-label="この項目を削除">✕</button></div>'+(f.t==='select'?'<input class="opts" aria-label="選択肢" data-k="o" value="'+esc(f.o)+'" placeholder="選択肢をカンマ区切りで（例: 未対応,対応中,完了）">':'')+'</div>'}).join('')}
+$('#dname').addEventListener('input',function(e){draft.name=e.target.value});
+$('#dfields').addEventListener('input',function(e){var k=e.target.dataset.k,row=e.target.closest('.drow');if(!k||!row)return;var f=draft.fields[+row.dataset.i];
+  f[k]=k==='req'?e.target.checked:e.target.value;if(k==='t')renderDesign()});
+$('#dfields').addEventListener('click',function(e){var b=e.target.closest('button'),row=e.target.closest('.drow');if(!b||!row)return;var i=+row.dataset.i,F=draft.fields;
+  if(b.dataset.x){var f=F[i],n=live().filter(function(r){var x=(r.v||{})[f.id];return x!==undefined&&x!==''&&x!==false}).length;
+    if(n&&!confirm('「'+(f.n||'名前なし')+'」には入力済みのデータが'+n+'件あります。項目を外すと一覧・書き出しに出なくなります（データは残ります）。外しますか？'))return;F.splice(i,1)}
+  else{var j=i+ +b.dataset.m;if(j<0||j>=F.length)return;var t=F[i];F[i]=F[j];F[j]=t}renderDesign()});
+$('#dadd').addEventListener('click',function(){draft.fields.push({id:nid(),n:'',t:'text',req:false,o:''});renderDesign();var r=$('#dfields').lastElementChild;r&&r.querySelector('input').focus()});
+$('#presets').innerHTML=Object.keys(PRESETS).map(function(n){return '<button type="button" data-p="'+esc(n)+'">'+esc(n)+'</button>'}).join('');
+$('#presets').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;draft=mk(b.dataset.p,true);renderDesign();
+  $('#dmsg').textContent='「'+b.dataset.p+'」の項目を読み込みました。「設計を保存」で確定します（入力済みのデータは消えませんが、今の項目とは別の項目になります）。'});
+$('#dcancel').addEventListener('click',openDesign);
+$('#dsave').addEventListener('click',function(){var ns=draft.fields.map(function(f){return f.n.trim()});
+  if(!draft.fields.length)return $('#dmsg').textContent='項目を1つ以上作ってください。';
+  if(ns.some(function(n){return !n}))return $('#dmsg').textContent='名前が空の項目があります。';
+  if(new Set(ns).size!==ns.length)return $('#dmsg').textContent='同じ名前の項目があります。';
+  if(draft.fields.some(function(f){return f.t==='select'&&!opts(f).length}))return $('#dmsg').textContent='「選択肢」型の項目には選択肢を入れてください。';
+  draft.fields.forEach(function(f){f.n=f.n.trim()});draft.name=draft.name.trim()||'データ';
+  putSchema(clone(draft));editId=null;renderForm();$('#dmsg').textContent='保存しました。';toast('項目設計を保存しました')});
+
+/* ===== バックアップ ===== */
+$('#bsave').addEventListener('click',function(){var data={app:'kantan-db',v:1,at:new Date().toISOString(),schema:schemaNow(),records:all().map(function(r){var o=clone(r);delete o.pending;delete o.err;return o})};
+  $('#bmsg').textContent=save(fname('json','_バックアップ'),JSON.stringify(data),'application/json')?'バックアップを保存しました（'+data.records.length+'件・ゴミ箱の分も含む）。':'保存できませんでした。'});
+$('#bload').addEventListener('click',function(){$('#bfile').value='';$('#bfile').click()});
+$('#bfile').addEventListener('change',function(){var file=this.files[0];if(!file)return;file.text().then(function(t){var d;try{d=JSON.parse(t)}catch(e){d=null}
+  if(!d||d.app!=='kantan-db'||!Array.isArray(d.records))return $('#bmsg').textContent='このファイルはバックアップではありません。';
+  dialog('バックアップから戻す','<p>バックアップの <b>'+d.records.length+'件</b> のうち、今のデータに無いものだけを足します。</p><p class="mut">今あるデータは上書きしません（消したもの・書き換えたものを元に戻したいときは、変更履歴シートを見るか、ゴミ箱から戻してください）。</p>',
+    [['足す',function(){$('#bmsg').textContent='戻しています…';call('restore',[d]).then(function(r){$('#bmsg').textContent='足しました：'+r.added+'件（すでにある・読めない：'+r.skipped+'件）'+(r.schemaAdded?'、項目 '+r.schemaAdded+'個':'');load()},function(e){$('#bmsg').textContent='戻せませんでした：'+e.message+'（電波を確かめてもう一度）'})},1]])})});
+
+/* ===== 起動 ===== */
+renderForm();renderAll();
+if(Q.length)toast('前に送れていなかった変更が '+Q.length+'件あります。順に送ります');
+load();
+window.__kdb={get Q(){return Q},get srv(){return srv},flush:flush,poll:poll};
+})();
+</script>
+</body></html>
