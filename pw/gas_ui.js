@@ -8,7 +8,9 @@ async function goDay(pg, ds) {
     await pg.waitForSelector('[aria-label="日付を選ぶ"]');
     for (let i = 0; i < 24 && !(await pg.locator(`[aria-label="日付を選ぶ"] [data-day="${ds}"]`).count()); i++) { await pg.click('[aria-label="日付を選ぶ"] [aria-label="前の月"]'); await pg.waitForTimeout(100); }
     if (!(await pg.locator(`[aria-label="日付を選ぶ"] [data-day="${ds}"]`).count())) { await pg.waitForTimeout(1000); continue; }   // 開いた直後に日付が入り直ると月が戻る＝もう一度
-    await pg.click(`[aria-label="日付を選ぶ"] [data-day="${ds}"]`); await pg.waitForTimeout(300);
+    // 数えたあとに月が描き直されて日付が消えることがある → 押せなければもう一度
+    try { await pg.click(`[aria-label="日付を選ぶ"] [data-day="${ds}"]`, { timeout: 3000 }); } catch (e) { await pg.waitForTimeout(1000); continue; }
+    await pg.waitForTimeout(300);
     if ((await pg.textContent("[data-datepop]")).startsWith(want)) return;
   }
   throw new Error("日付を選べませんでした " + ds + " / " + (await pg.textContent("[data-datepop]")));
