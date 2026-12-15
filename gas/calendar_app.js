@@ -458,7 +458,7 @@ function subscribe(){
   if(c)setDocs(c.docs);else if(boot)setDocs(boot);   // 覚えていた分をすぐ出す（表示だけ）
   try{
     unsub=db.collection("days").where("maxEnd",">=",ymd(start)).where("date","<=",ymd(end)).limit(1000)
-      .onSnapshot(snap=>{const docs=snap.docs.map(d=>d.data());docs.from=ymd(start);docs.to=ymd(end);mcPut(k,docs);setDocs(docs);S.loaded=true;if(S.dbState==="error")S.dbState="ok";render();
+      .onSnapshot(snap=>{const docs=snap.docs.map(d=>d.data());docs.from=ymd(start);docs.to=ymd(end);mcPut(k,docs);setDocs(docs);S.loaded=true;if(S.dbState==="error")S.dbState="ok";render();appReady();
           bootSave(k,docs);clearTimeout(pfT);pfT=setTimeout(prefetch,800);offlineSnap();shFixCheck()},
         ()=>{S.dbState="error";render()});
   }catch{S.dbState="error";render()}
@@ -467,6 +467,8 @@ function subscribe(){
    入口のページ（なないろのアイコン）の中で開いているときだけ、読んだ月（前後の月も）の予定を入口のページに渡す → 入口がスマホに覚え、電波がないときはそれを出す（見るだけ）。
    ログアウトすると消す（gashost）。送るのは題名・日付・時刻・ラベル・場所だけ */
 let osT=0;
+/* 入口のページに「最新の予定を出した」と知らせる（入口が開いてすぐ出していた「前に見た予定」を消す。2026-12-15） */
+let readySent=false;function appReady(){const H=window.SGHost;if(readySent||!H||!H.wrap||!window.top||window.top===window)return;readySent=true;try{window.top.postMessage({sg:"app-ready"},H.wrap)}catch(x){}}
 function offlineSnap(){const H=window.SGHost;if(!H||!H.wrap||!window.top||window.top===window)return;clearTimeout(osT);osT=setTimeout(()=>{try{
   const all=[];let from="",to="";for(const v of MC.values()){if(!v.docs)continue;all.push(...v.docs);if(v.docs.from&&(!from||v.docs.from<from))from=v.docs.from;if(v.docs.to&&v.docs.to>to)to=v.docs.to}
   if(!all.length)return;const m=C.mergeDays(all.concat([...PATCH.values()].map(v=>v.d))),evs=Object.values(core?core.overlay(m):m).filter(e=>e&&!e.deleted&&e.date&&e.endDate>=from&&e.date<=to);

@@ -59,7 +59,8 @@ async function offlineTest(W) {
   let cut = false;   // 電波がない（入口のページにもつながらない）
   await ctx.route(ORIGIN + "/**", async (route) => { if (cut) return route.abort("internetdisconnected"); const q = await W.fetch(new Request(route.request().url(), { method: route.request().method() }), {});
     route.fulfill({ status: q.status, headers: Object.fromEntries(q.headers), body: Buffer.from(await q.arrayBuffer()) }); });
-  await ctx.route("https://script.google.com/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: html }));
+  let slowG = 0;   // Google の画面が起きるのが遅いとき（ミリ秒）
+  await ctx.route("https://script.google.com/**", async (route) => { if (slowG) await new Promise((r) => setTimeout(r, slowG)); route.fulfill({ status: 200, contentType: "text/html", body: html }); });
   await ctx.route(/fonts\.(googleapis|gstatic)\.com/, (route) => route.abort());
   await pg.goto(ORIGIN + "/?page=calendar");
   await pg.waitForFunction(() => { try { return (localStorage.getItem("calSnap") || "").includes("電波なしの試し"); } catch (e) { return false; } }, null, { timeout: 20000 });
@@ -74,6 +75,18 @@ async function offlineTest(W) {
   assert.ok(tx.includes("今日") && tx.includes("電波なしの試し 会議") && tx.includes("10:00〜11:00") && tx.includes("その他予定・本部"), tx.slice(0, 300));
   assert.ok(info.includes("に見た予定です"), info);
   await pg.screenshot({ path: path.join(__dirname, "g_entry_offline.png") });
+  // 開いてすぐ「前に見た予定」を出し、Google の画面が最新を読んだら消す（2026-12-15 依頼者「スマホで最初立ち上げるまでがすごい時間かかる」）
+  slowG = 3000; const t0 = Date.now();
+  await pg.goto(ORIGIN + "/?page=calendar", { waitUntil: "domcontentloaded" }); await pg.waitForSelector("[data-quick]", { timeout: 2000 });
+  assert.ok(Date.now() - t0 < 2500, "Google を待たずに出る " + (Date.now() - t0));
+  const qt = await pg.textContent("[data-quick]");
+  assert.ok(qt.includes("前に見た予定") && qt.includes("今日") && qt.includes("電波なしの試し 会議") && qt.includes("10:00〜11:00") && qt.includes("最新の予定を読み込んでいます"), qt.slice(0, 300));
+  await pg.screenshot({ path: path.join(__dirname, "g_entry_quick.png") });
+  await pg.waitForSelector("[data-quick]", { state: "detached", timeout: 20000 });
+  const fq = pg.frames().find((f) => f.url().startsWith("https://script.google.com")); await fq.waitForSelector(".sgh-chip", { timeout: 5000 });
+  slowG = 0; console.log("開いてすぐ前に見た予定 OK（最新が読めたら消える）");
+  // 送迎表・シフト表では出さない
+  await pg.goto(ORIGIN + "/?page=shift"); await pg.waitForTimeout(400); assert.strictEqual(await pg.locator("[data-quick]").count(), 0, "シフト表では出さない");
   // 電波が切れたら上にお知らせ
   await pg.goto(ORIGIN + "/?page=calendar"); await pg.waitForTimeout(1500);
   await ctx.setOffline(true); await pg.evaluate(() => window.dispatchEvent(new Event("offline"))); await pg.waitForTimeout(300);
@@ -94,6 +107,8 @@ async function offlineTest(W) {
   await fr.waitForSelector(".sgh-chip"); await fr.locator(".sgh-chip").first().click(); await fr.waitForTimeout(200);
   fr.page().once("dialog", (d) => d.accept()); await fr.click('[data-a="out"]'); await pg.waitForTimeout(800);
   assert.strictEqual(await pg.evaluate(() => localStorage.getItem("calSnap")), null, "ログアウトで消える");
+  slowG = 1500; await pg.goto(ORIGIN + "/?page=calendar"); await pg.waitForTimeout(500);
+  assert.strictEqual(await pg.locator("[data-quick]").count(), 0, "ログアウトしたら前に見た予定は出さない"); slowG = 0;
   // 何も残っていない端末
   await pg.goto(ORIGIN + "/offline.html"); assert.ok((await pg.textContent("#info")).includes("まだ予定が残っていません"));
   assert.deepStrictEqual(errs.filter((e) => !/fonts|ERR_/.test(e)), [], "画面エラーなし");

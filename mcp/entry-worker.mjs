@@ -112,9 +112,24 @@ async function off(){try{var reg=await navigator.serviceWorker.getRegistration("
 function snap(d){try{if(!Array.isArray(d.ev)||d.ev.length>3000)return;var t=JSON.stringify({v:1,at:Number(d.at)||Date.now(),who:String(d.who||"").slice(0,40),from:String(d.from||""),to:String(d.to||""),ev:d.ev});if(t.length<3000000)localStorage.setItem("calSnap",t)}catch(e){}}
 function chip(){if(navigator.onLine!==false||document.getElementById("offchip"))return;var a=document.createElement("a");a.id="offchip";a.href="/offline.html";a.textContent="📵 電波がありません：最後に見た予定を見る";document.body.appendChild(a)}
 window.addEventListener("offline",chip);window.addEventListener("online",function(){var c=document.getElementById("offchip");if(c)c.remove()});setTimeout(chip,3000);
+/* 開いてすぐ「前回見た予定」を出す（2026-12-15 依頼者「スマホで最初立ち上げるまでがすごい時間かかる（8秒くらい・アイコンから）」）：
+   Google の画面が起きるまでの間、この端末に覚えた予定（calSnap）を見るだけで出し、Google から app-ready が届いたら消す */
+var qv=null,qT=0;function qhide(){clearTimeout(qT);if(!qv)return;var x=qv;qv=null;x.style.opacity="0";setTimeout(function(){x.remove()},250)}
+function quick(){try{if(document.body.getAttribute("data-page")!=="calendar")return;var s=JSON.parse(localStorage.getItem("calSnap")||"null");if(!s||!Array.isArray(s.ev)||Date.now()-Number(s.at)>45*864e5)return;
+var WD="日月火水木金土";function p2(n){return(n<10?"0":"")+n}function ymd(d){return d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate())}
+function es(v){return String(v==null?"":v).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+var t0=new Date(),today=ymd(t0),days=[];for(var i=0;i<7;i++){var dd=new Date(t0.getFullYear(),t0.getMonth(),t0.getDate()+i);days.push(ymd(dd))}
+var by={};s.ev.forEach(function(e){if(!e||!e.d||e.b===2)return;var end=e.e&&e.e>=e.d?e.e:e.d;days.forEach(function(k){if(k>=e.d&&k<=end&&k>=s.from&&k<=s.to)(by[k]=by[k]||[]).push(e)})});
+var at=new Date(Number(s.at)),h="";days.forEach(function(k){var d=new Date(k+"T00:00:00"),w=d.getDay();if(k>s.to)return;
+h+='<div class="qd'+(k===today?" qt":w===0?" qs":w===6?" qa":"")+'">'+(d.getMonth()+1)+"月"+d.getDate()+"日("+WD[w]+")"+(k===today?"　今日":"")+"</div>";
+var L=(by[k]||[]).sort(function(a,b){return(a.a?0:1)-(b.a?0:1)||String(a.s).localeCompare(String(b.s))});if(!L.length)h+='<div class="qn">予定はありません</div>';
+L.forEach(function(e){var tm=e.a?"終日":(e.d===k?e.s:"")+"〜"+(e.e===k?e.n:"");h+='<div class="qe g-'+es(e.g)+'"><span class="qm">'+es(tm)+'</span><span><b>'+es(e.t)+'</b>'+(e.b?'<i>放デイ</i>':"")+'<br><small>'+es(e.l)+(e.p?"・"+es(e.p):"")+"</small></span></div>"})});
+qv=document.createElement("div");qv.id="quick";qv.setAttribute("data-quick","");qv.innerHTML='<div class="qh"><b>📅 前に見た予定</b>（'+(at.getMonth()+1)+"/"+at.getDate()+" "+p2(at.getHours())+":"+p2(at.getMinutes())+'）<br><span id="qmsg"><span class="qsp"></span>最新の予定を読み込んでいます…（見るだけ）</span> <button id="qx" type="button">閉じる</button></div><div class="ql">'+h+"</div>";
+document.body.appendChild(qv);document.getElementById("qx").onclick=qhide;qT=setTimeout(function(){var m=document.getElementById("qmsg");if(m)m.textContent="つながるのに時間がかかっています。このまま少しお待ちください（見るだけ）"},25000)}catch(e){}}
+quick();
 try{if("serviceWorker"in navigator)navigator.serviceWorker.register("/sw.js").catch(function(){})}catch(e){}
 window.addEventListener("message",function(e){var d=e.data;if(!d||typeof d!=="object"||!/^https:\\/\\/([a-z0-9-]+\\.)*(google\\.com|googleusercontent\\.com)$/.test(e.origin))return;app=e.source;
-if(d.sg==="push-ask"&&typeof d.key==="string"&&d.key.length>60){ask=d;check()}else if(d.sg==="push-off")off();else if(d.sg==="cal-saved"){if(window.parent!==window)try{window.parent.postMessage({sg:"cal-saved"},"*")}catch(x){}}else if(d.sg==="cal-snap")snap(d);else if(d.sg==="cal-snap-clear"){try{localStorage.removeItem("calSnap")}catch(x){}}
+if(d.sg==="app-ready"){qhide();return}if(d.sg==="push-ask"&&typeof d.key==="string"&&d.key.length>60){ask=d;check()}else if(d.sg==="push-off")off();else if(d.sg==="cal-saved"){if(window.parent!==window)try{window.parent.postMessage({sg:"cal-saved"},"*")}catch(x){}}else if(d.sg==="cal-snap")snap(d);else if(d.sg==="cal-snap-clear"){try{localStorage.removeItem("calSnap")}catch(x){}}
 else if(d.sg==="keep-token"&&TOK.test(d.t||"")&&mine(e.source)){try{localStorage.setItem("sgTok",d.t)}catch(x){}}
 else if(d.sg==="keep-token-clear"&&mine(e.source)){try{localStorage.removeItem("sgTok")}catch(x){}}
 else if(d.sg==="keep-ops"&&mine(e.source)&&Array.isArray(d.ops)){try{var s=JSON.stringify(d.ops);if(s.length<1500000){if(d.ops.length)localStorage.setItem("sgOps",s);else localStorage.removeItem("sgOps")}}catch(x){}}
@@ -181,8 +196,14 @@ export function entryPage(reqUrl, appUrl) {
 <style>html,body{margin:0;height:100%;background:#fff}iframe{position:fixed;inset:0;width:100%;height:100%;border:0}
 #pushbar{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:9;background:#fff;border:1px solid #cbd5e1;border-radius:14px;box-shadow:0 6px 24px rgba(0,0,0,.18);padding:12px;font:15px/1.5 -apple-system,"Hiragino Sans",sans-serif;color:#1f2937}
 #offchip{position:fixed;left:50%;transform:translateX(-50%);top:calc(6px + env(safe-area-inset-top));z-index:9;background:#1f2937;color:#fff;border-radius:999px;padding:7px 14px;font:14px -apple-system,"Hiragino Sans",sans-serif;text-decoration:none;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+#quick{position:fixed;inset:0;z-index:8;background:#f8fafc;overflow:auto;transition:opacity .25s;font:15px/1.45 -apple-system,"Hiragino Sans","Hiragino Kaku Gothic ProN",sans-serif;color:#1f2937}
+#quick .qh{position:sticky;top:0;background:#fff;border-bottom:1px solid #e2e8f0;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;font-size:14px;color:#475569}#quick .qh b{color:#1f2937;font-size:16px}#quick .qh{padding-right:86px}#quick #qx{position:absolute;right:10px;top:calc(10px + env(safe-area-inset-top));font:inherit;font-size:13px;padding:4px 10px;border-radius:8px;border:1px solid #cbd5e1;background:#f1f5f9}
+#quick .ql{padding:4px 12px calc(24px + env(safe-area-inset-bottom));max-width:720px;margin:0 auto}#quick .qd{margin:12px 0 4px;font-weight:700;color:#334155}#quick .qt,#quick .qs{color:#dc2626}#quick .qa{color:#2563eb}
+#quick .qn{color:#94a3b8;font-size:13px;padding:2px 4px}#quick .qe{display:flex;gap:10px;background:#fff;border:1px solid #e2e8f0;border-left:4px solid #94a3b8;border-radius:8px;padding:6px 10px;margin:4px 0}
+#quick .g-staff{background:#eff6ff;border-left-color:#3b82f6}#quick .g-user{background:#fff7ed;border-left-color:#f97316}#quick .qm{min-width:58px;color:#475569;font-size:13px}#quick small{color:#64748b}#quick i{font-style:normal;font-size:11px;background:#fce7f3;color:#9d174d;border-radius:6px;padding:0 5px;margin-left:4px}
+#quick .qsp{display:inline-block;width:11px;height:11px;border:2px solid #93c5fd;border-top-color:#2563eb;border-radius:50%;margin-right:6px;vertical-align:-1px;animation:qr .8s linear infinite}@keyframes qr{to{transform:rotate(360deg)}}
 #pushbar p{margin:0 0 8px}#pushbar button{font:inherit;padding:8px 14px;margin-right:8px;border-radius:10px;border:1px solid #cbd5e1;background:#f1f5f9}#pushbar button.go{background:#2563eb;color:#fff;border-color:#2563eb;font-weight:700}</style>
-</head><body>
+</head><body data-page="${q.get("embed") ? "embed" : esc(page)}">
 <iframe src="${esc(src)}" title="${esc(title)}" allow="clipboard-read; clipboard-write; fullscreen" referrerpolicy="no-referrer"></iframe>
 <script src="/entry.js"></script>
 </body></html>`;

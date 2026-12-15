@@ -89,6 +89,7 @@ function showOverlay(html) { if (!ov) { ov = document.createElement("div"); ov.c
 function setErr(m) { const e = document.getElementById("sghErr"); if (e) e.textContent = m; }
 function hideOverlay() { if (ov) ov.remove(); ov = null; }
 function needLogin(msg) {
+  try { if (WRAP) G.top.postMessage({ sg: "app-ready" }, WRAP); } catch (e) {}   // ログインの画面を出す＝入口の「前に見た予定」は消す（2026-12-15）
   showOverlay(`<form class="sgh-card" id="sghLogin" autocomplete="off">
     <h1>ログイン</h1><p>${esc(msg || "職員番号と暗証番号を入力してください。番号が分からない場合は管理者に確認してください。")}</p>
     <label>職員番号<input id="sghNo" inputmode="numeric" maxlength="3" placeholder="001" autocomplete="username"></label>
