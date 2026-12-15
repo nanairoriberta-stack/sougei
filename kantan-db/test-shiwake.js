@@ -26,16 +26,23 @@ const ROWS = [
   [3, 4, ["2117", "預り金", "01", "源泉所得税", "001", "本部", 69984], ["1113", "普通預金", "01", "見本銀行", "001", "本部", 139968], "000120", "見本税務署", "源泉所得税 納付"],
   [3, 4, ["2117", "預り金", "02", "住民税", "001", "本部", 69984], null, "000120", "見本税務署", ""],
 ];
+// 用紙の形（購入伺・執行伺）の見本：現金の補助（運営会計・作業会計）・事業の部門・補助のある科目
+const ROWS2 = [
+  [10, 1, ["6114", "備品消耗品費", "01", "消耗品費", "002", "生活介護　よめしま", 500], ["1111", "現金", "01", "運営会計", "", "", 500], "", "見本店", "電池"],
+  [11, 2, ["6114", "備品消耗品費", "02", "備品費", "007", "生活介護　かわつ", 9800], ["1111", "現金", "02", "作業会計", "", "", 9800], "", "見本店", "棚"],
+  [12, 3, ["1111", "現金", "02", "作業会計", "", "", 3000], ["4112", "事業収益", "01", "生活介護事業収益", "007", "生活介護　かわつ", 3000], "", "", "作品売上"],
+  [13, 4, ["6118", "その他の事業費", "01", "雑費", "003", "居宅介護", 200], ["1111", "現金", "01", "運営会計", "", "", 200], "", "", "切手"],
+];
 const OUR = { day: 2, vno: 5 }; // 画面で足す行：6/2 伝票5 材料仕入高 / 普通預金(見本銀行) 1,200
 const cellOf = (r) => { const a = new Array(44).fill(null); a[0] = new Date(Date.UTC(2026, 5, r[0])); a[1] = r[1];
   if (r[2]) { [3, 4, 5, 6, 7, 8].forEach((c, i) => { a[c] = r[2][i] || null; }); a[15] = a[17] = r[2][6]; }
   if (r[3]) { [18, 19, 20, 21, 22, 23].forEach((c, i) => { a[c] = r[3][i] || null; }); a[30] = a[32] = r[3][6]; a[37] = 9; }
   a[33] = r[4] || null; a[34] = r[5] || null; a[36] = r[6] || null; return a; };
 
-async function fixture(file) {
+async function fixture(file, rows = ROWS) {
   const wb = new ExcelJS.Workbook(), ws = wb.addWorksheet("Sheet1");
   ws.addRow(HEAD);
-  ROWS.forEach((r) => { const row = ws.addRow(cellOf(r));
+  rows.forEach((r) => { const row = ws.addRow(cellOf(r));
     row.eachCell({ includeEmpty: true }, (c, i) => { const col = i - 1;
       c.numFmt = col === 0 ? "yyyy/mm/dd;@" : col === 1 || col === 37 ? "0_ " : [15, 17, 30, 32].includes(col) ? "#,##0" : "@"; }); });
   await wb.xlsx.writeFile(file);
@@ -63,7 +70,7 @@ async function fixture(file) {
   await p.click('nav [data-v="design"]');
   await p.setInputFiles("#shwFile", { name: path.basename(src), mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: fs.readFileSync(src) });
   await p.waitForSelector("#dlg[open]"); assert.match(await p.textContent("#dlgB"), /6行/);
-  await dlgBtn("仕訳も取り込む"); await settle();
+  await dlgBtn("借方・貸方の形で仕訳も取り込む"); await settle();
   const sch = JSON.parse(g.ctx.api("load", [])).data.schema;
   assert.strictEqual(sch.kind, "shiwake");
   const F = Object.fromEntries(sch.fields.map((f) => [f.r, f]));
@@ -131,6 +138,66 @@ async function fixture(file) {
   assert.match(await p.textContent("#dlgB"), /伝票9：借方 500 と貸方 0 が合いません/);
   await dlgBtn("やめて直す");
   ok("借方と貸方が合わない伝票は、書き出す前に知らせる");
+
+  // 5) 購入伺・執行伺の用紙の形で入れる → 会計ソフト用Excel
+  const src2 = path.join(dir, "uk.xlsx"); await fixture(src2, ROWS2);
+  await p.click('nav [data-v="design"]');
+  await p.setInputFiles("#shwFile", { name: "仕訳.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: fs.readFileSync(src2) });
+  await p.waitForSelector("#dlg[open]"); await dlgBtn("用紙の形で作る"); await settle();
+  const us = JSON.parse(g.ctx.api("load", [])).data.schema, U = Object.fromEntries(us.fields.map((f) => [f.r, f]));
+  assert.strictEqual(us.kind, "ukagai");
+  assert.deepStrictEqual(U.biz.o.split("\n"), ["生活介護よめしま【002 生活介護　よめしま】", "生活介護かわつ【007 生活介護　かわつ】", "居宅介護【003 居宅介護】", "地域生活支援", "放課後等デイサービス"]);
+  assert.deepStrictEqual(U.tek.o.split("\n"), ["運営会計【01 運営会計】", "作業会計【02 作業会計】", "その他"]);
+  const accs = U.acc.o.split("\n");
+  assert.ok(accs.includes("6114 備品消耗品費／02 備品費") && accs.includes("4112 事業収益／01 生活介護事業収益") && !accs.some((a) => a.startsWith("1111")));
+  assert.match(await p.textContent("#dmsg"), /地域生活支援・放課後等デイサービス/);
+  ok("会計ソフトのExcelから、購入伺・執行伺の用紙の形の入力欄を作る（事業→部門・適用→現金の補助を名前で合わせる）");
+
+  await p.click('nav [data-v="form"]');
+  assert.strictEqual(await p.getAttribute("#fields", "class"), "ukf");
+  assert.strictEqual(await p.getAttribute(`[data-seg="${U.kbn.id}"] [data-o="支出"]`, "aria-pressed"), "true");
+  assert.strictEqual(await p.getAttribute(`[data-seg="${U.tek.id}"] [data-o="運営会計【01 運営会計】"]`, "aria-pressed"), "true");
+  await p.fill(`#i_${U.date.id}`, "2026-11-29");
+  await p.click("#sbtn"); assert.match(await p.textContent("#ferr"), /購入物.*事業.*一金/);
+  await p.fill(`#i_${U.item.id}`, "スノーブロワー"); await p.selectOption(`#i_${U.acc.id}`, "6114 備品消耗品費／02 備品費");
+  await p.click(`[data-seg="${U.biz.id}"] button:text-is("生活介護よめしま")`);
+  await p.fill(`#i_${U.amt.id}`, "17160"); assert.strictEqual(await p.textContent("#ukyen"), "17,160 円");
+  await p.fill(`#i_${U.party.id}`, "アマゾン"); await p.click("#sbtn");
+  await p.waitForFunction(() => document.querySelector("#ferr").textContent === "");
+  await p.click(`[data-seg="${U.kbn.id}"] [data-o="収入"]`);
+  assert.strictEqual(await p.getAttribute(`[data-seg="${U.kbn.id}"] [data-o="支出"]`, "aria-pressed"), "false");
+  await p.fill(`#i_${U.date.id}`, "2026-11-30"); await p.fill(`#i_${U.item.id}`, "作品売上"); await p.selectOption(`#i_${U.acc.id}`, "4112 事業収益／01 生活介護事業収益");
+  await p.click(`[data-seg="${U.biz.id}"] button:text-is("生活介護かわつ")`); await p.click(`[data-seg="${U.tek.id}"] button:text-is("作業会計")`);
+  await p.fill(`#i_${U.amt.id}`, "3000"); await p.click("#sbtn"); await settle();
+  const ur = serverRecs().filter((r) => r.v[U.item.id]);
+  assert.strictEqual(ur.length, 2);
+  const sb = ur.find((r) => r.v[U.item.id] === "スノーブロワー").v;
+  assert.strictEqual(sb[U.kbn.id], "支出"); assert.strictEqual(sb[U.biz.id], "生活介護よめしま【002 生活介護　よめしま】"); assert.strictEqual(sb[U.tek.id], "運営会計【01 運営会計】");
+  await p.click('nav [data-v="list"]');
+  const lt = await p.textContent("#tbl"); assert.ok(lt.includes("生活介護よめしま") && !lt.includes("【002"), "一覧には【】の中を出さない");
+  ok("用紙と同じ並び（日付・購入物・科目／支出・収入と事業はボタン／一金／適用はボタン／取引先）で入れる");
+
+  await p.click("#xacc"); await p.waitForSelector("#dlg[open]");
+  assert.strictEqual(await p.inputValue("#axf"), "2026-11-01"); await p.fill("#axv", "5");
+  const [dl2] = await Promise.all([p.waitForEvent("download"), dlgBtn("書き出す")]);
+  const out2 = path.join(dir, "out2.xlsx"); await dl2.saveAs(out2);
+  const wb2 = new ExcelJS.Workbook(); await wb2.xlsx.readFile(out2); const w2 = wb2.worksheets[0];
+  const row = (r) => { const a = []; for (let c = 1; c <= 44; c++) a.push(w2.getCell(r, c).value ?? null); return a; };
+  assert.strictEqual(w2.rowCount, 3);
+  const e1 = new Array(44).fill(null); e1[0] = new Date(Date.UTC(2026, 10, 29)); e1[1] = 5;
+  Object.assign(e1, { 3: "6114", 4: "備品消耗品費", 5: "02", 6: "備品費", 7: "002", 8: "生活介護　よめしま", 15: 17160, 17: 17160, 18: "1111", 19: "現金", 20: "01", 21: "運営会計", 30: 17160, 32: 17160, 34: "アマゾン", 36: "スノーブロワー", 37: 9 });
+  const e2 = new Array(44).fill(null); e2[0] = new Date(Date.UTC(2026, 10, 30)); e2[1] = 6;
+  Object.assign(e2, { 3: "1111", 4: "現金", 5: "02", 6: "作業会計", 15: 3000, 17: 3000, 18: "4112", 19: "事業収益", 20: "01", 21: "生活介護事業収益", 22: "007", 23: "生活介護　かわつ", 30: 3000, 32: 3000, 36: "作品売上", 37: 9 });
+  assert.deepStrictEqual(row(2), e1); assert.deepStrictEqual(row(3), e2);
+  assert.strictEqual(w2.getCell(2, 8).numFmt, "@"); assert.strictEqual(w2.getCell(2, 2).numFmt, "0_ ");
+  ok("用紙の形の会計ソフト用Excel：支出＝借方 科目・部門／貸方 現金・適用、収入はその逆・伝票番号は日付の順に付ける");
+
+  await p.setViewportSize({ width: 390, height: 800 }); await p.click('nav [data-v="form"]');
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "スマホの幅で横にはみ出さない");
+  if (process.env.KDB_SHOTS) await p.screenshot({ path: path.join(process.env.KDB_SHOTS, "ukagai_390.png"), fullPage: true });
+  await p.setViewportSize({ width: 1100, height: 900 });
+  if (process.env.KDB_SHOTS) await p.screenshot({ path: path.join(process.env.KDB_SHOTS, "ukagai_pc.png"), fullPage: true });
+  ok("用紙の形の入力画面はスマホの幅でもはみ出さない");
 
   assert.deepStrictEqual(errs, []);
   await browser.close();

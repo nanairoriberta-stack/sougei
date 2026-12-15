@@ -41,6 +41,20 @@ h3{font-size:16px;margin:24px 0 8px}
 .fld label,.fld .lb{display:block;font-size:14px;font-weight:500;margin-bottom:6px}
 .fld em{font-style:normal;font-size:12px;color:var(--acci);margin-inline-start:6px}
 .wide{grid-column:1/-1}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{min-height:44px;padding:0 16px;border-radius:999px;font-size:15px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
+#fields.ukf{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+#fields.ukf .uk-date{grid-column:2;justify-self:end;align-self:end;width:min(100%,240px)}
+.uk-h{grid-column:1;align-self:end;margin:0;font-size:22px;font-weight:700;padding-bottom:10px}
+.uk-box{grid-column:1/-1;border:2px solid var(--ink);border-radius:10px;padding:14px;display:grid;gap:14px}
+.uk-kbn .seg button{font-size:20px;min-height:52px;padding:0 24px}
+.uk-amt{display:flex;align-items:center;gap:10px}
+.uk-amt .lb{font-size:22px!important;font-weight:700!important;margin:0!important;white-space:nowrap;flex:none}
+.uk-amt input{flex:1 1 auto;min-width:0;font-size:26px;font-variant-numeric:tabular-nums;text-align:end;max-width:260px;font-weight:600}
+.uk-amt b{font-size:22px}.uk-yen{color:var(--mut);font-size:14px;white-space:nowrap}
+.uk-note{font-size:13px;color:var(--mut);margin:4px 0 0}
+@media(max-width:600px){#fields.ukf{grid-template-columns:minmax(0,1fr)}#fields.ukf .uk-date{grid-column:1;justify-self:stretch;width:auto}.uk-h{padding-bottom:0}.uk-yen{display:none}}
 .chk{display:flex!important;align-items:center;gap:10px;min-height:44px;font-size:16px!important;font-weight:400!important}
 .chk input{width:22px;height:22px;min-height:0;accent-color:var(--acc)}
 .err{color:var(--acci);font-weight:500;min-height:1.5em;margin:12px 0 4px}
@@ -162,7 +176,7 @@ dialog ul{padding-inline-start:1.2em;max-height:50vh;overflow:auto}
 (function(){
 'use strict';
 /* ===== 基本 ===== */
-var TYPES=[['text','文字'],['textarea','長文'],['number','数値'],['date','日付'],['select','選択肢'],['combo','文字（候補つき）'],['check','チェック'],['email','メール'],['tel','電話']];
+var TYPES=[['text','文字'],['textarea','長文'],['number','数値'],['date','日付'],['select','選択肢'],['seg','ボタンで選ぶ'],['combo','文字（候補つき）'],['check','チェック'],['email','メール'],['tel','電話']];
 var PRESETS={
 '顧客リスト':[['氏名','text',1],['会社名','text'],['メール','email'],['電話','tel'],['区分','select',0,'見込み,既存,休眠'],['初回接触日','date'],['メモ','textarea']],
 '在庫管理':[['品名','text',1],['品番','text'],['数量','number',1],['単価','number'],['保管場所','select',0,'倉庫A,倉庫B,店舗'],['入荷日','date'],['要発注','check']],
@@ -346,8 +360,9 @@ function show(v){
   if(v==='design')openDesign();if(v==='check')renderCheck();if(v==='list'){renderList();loadX().catch(function(){})}}
 document.querySelector('nav').addEventListener('click',function(e){var b=e.target.closest('button');if(b)show(b.dataset.v)});
 function renderAll(){renderHead();if(!$('#v-list').hidden)renderList();if(!$('#v-check').hidden)renderCheck();status()}
-function renderHead(){var s=schemaNow();$('#xacc').hidden=s.kind!=='shiwake';$('#tname').textContent=s.name;$('#cnt').textContent=live().length;document.title=s.name+' - かんたんデータベース'}
-function cell(f,x){return f.t==='check'?(x?'○':''):(x==null?'':x)}
+function renderHead(){var s=schemaNow();$('#xacc').hidden=s.kind!=='shiwake'&&s.kind!=='ukagai';$('#tname').textContent=s.name;$('#cnt').textContent=live().length;document.title=s.name+' - かんたんデータベース'}
+function segLabel(o){return String(o==null?'':o).replace(/【[^】]*】$/,'')}
+function cell(f,x){return f.t==='check'?(x?'○':''):f.t==='seg'?segLabel(x):(x==null?'':x)}
 
 /* ===== 入力 ===== */
 function inputHTML(f,v){var a='id="i_'+f.id+'" name="'+f.id+'"';
@@ -355,6 +370,7 @@ function inputHTML(f,v){var a='id="i_'+f.id+'" name="'+f.id+'"';
   case 'textarea':return '<textarea '+a+' rows="3">'+esc(v)+'</textarea>';
   case 'select':var os=opts(f);if(v&&os.indexOf(v)<0)os.push(v);return '<select '+a+'><option value="">選択してください</option>'+os.map(function(o){return '<option'+(o===v?' selected':'')+'>'+esc(o)+'</option>'}).join('')+'</select>';
   case 'number':return '<input type="number" inputmode="decimal" step="any" '+a+' value="'+esc(v)+'">';
+  case 'seg':var so=opts(f);if(v&&so.indexOf(v)<0)so.push(v);return '<input type="hidden" '+a+' value="'+esc(v)+'"><div class="seg" role="group" aria-label="'+esc(f.n)+'" data-seg="'+f.id+'">'+so.map(function(o){return '<button type="button" data-o="'+esc(o)+'" aria-pressed="'+(o===v)+'">'+esc(segLabel(o))+'</button>'}).join('')+'</div>';
   case 'combo':return '<input type="text" list="dl_'+f.id+'" autocomplete="off" '+a+' value="'+esc(v)+'"><datalist id="dl_'+f.id+'">'+opts(f).map(function(o){return '<option value="'+esc(o)+'">'}).join('')+'</datalist>';
   default:return '<input type="'+f.t+'" '+a+' value="'+esc(v)+'">'}}
 var formBase='',carry=null;
@@ -365,13 +381,28 @@ function subFilter(){var fs=schemaNow().fields;[['dacc','dsub'],['cacc','csub']]
   var a=document.getElementById('i_'+fa.id),b=document.getElementById('i_'+fb.id);if(!a||!b||b.tagName!=='SELECT')return;
   var nm=a.value?accName(a.value):'',cur=b.value,os=opts(fb).filter(function(o){var m=/【(.+)】$/.exec(o);return o===cur||(nm&&(!m||m[1]===nm))});
   b.innerHTML='<option value="">'+(os.length?'選択してください':'（この科目に補助はありません）')+'</option>'+os.map(function(o){return '<option'+(o===cur?' selected':'')+'>'+esc(o)+'</option>'}).join('')})}
+document.getElementById('fields').addEventListener('click',function(e){var b=e.target.closest('.seg button');if(!b)return;var w=b.parentNode,h=document.getElementById('i_'+w.dataset.seg);if(!h)return;
+  h.value=b.getAttribute('aria-pressed')==='true'?'':b.dataset.o;w.querySelectorAll('button').forEach(function(x){x.setAttribute('aria-pressed',x.dataset.o===h.value)})});
+document.getElementById('fields').addEventListener('input',ukYen);
 document.getElementById('fields').addEventListener('change',function(e){var f=schemaNow().fields.find(function(x){return 'i_'+x.id===e.target.id});if(f&&(f.r==='dacc'||f.r==='cacc'))subFilter()});
 function readFormVals(){var v={};schemaNow().fields.forEach(function(f){var el=document.getElementById('i_'+f.id);if(!el)return;v[f.id]=f.t==='check'?el.checked:el.value.trim()});return v}
 function formDirty(){return !!document.getElementById('fields').children.length&&JSON.stringify(readFormVals())!==formBase}
-function renderForm(){var r=editId?byId(editId):null,fs=schemaNow().fields;
-  $('#fields').innerHTML=fs.map(function(f){var v=r?(r.v||{})[f.id]:'';
-    return f.t==='check'?'<div class="fld"><span class="lb">'+esc(f.n)+'</span><label class="chk"><input type="checkbox" id="i_'+f.id+'"'+(v?' checked':'')+'> はい</label></div>'
-    :'<div class="fld'+(f.t==='textarea'?' wide':'')+'"><label for="i_'+f.id+'">'+esc(f.n)+(f.req?'<em>必須</em>':'')+'</label>'+inputHTML(f,v)+'</div>'}).join('');
+function fieldHTML(f,v,cls){
+  return f.t==='check'?'<div class="fld'+(cls?' '+cls:'')+'"><span class="lb">'+esc(f.n)+'</span><label class="chk"><input type="checkbox" id="i_'+f.id+'"'+(v?' checked':'')+'> はい</label></div>'
+    :'<div class="fld'+(f.t==='textarea'||f.t==='seg'?' wide':'')+(cls?' '+cls:'')+'">'+(f.t==='seg'?'<span class="lb">':'<label for="i_'+f.id+'">')+esc(f.n)+(f.req?'<em>必須</em>':'')+(f.t==='seg'?'</span>':'</label>')+inputHTML(f,v)+'</div>'}
+/* 購入伺・執行伺の用紙と同じ並び（日付・購入物・科目／支出 収入・事業／一金／適用／取引先） */
+function ukHTML(fs,val){var used={},g=function(r){var f=fs.find(function(x){return x.r===r});if(f)used[f.id]=1;return f},h=function(r,cls){var f=g(r);return f?fieldHTML(f,val(f),cls):''};
+  var kb=g('kbn'),bz=g('biz'),am=g('amt'),acc=g('acc');
+  var box='<div class="uk-box">'+(kb?'<div class="uk-kbn">'+fieldHTML(kb,val(kb))+'</div>':'')+(bz?fieldHTML(bz,val(bz)):'')+
+    (am?'<div class="uk-amt"><label class="lb" for="i_'+am.id+'">一金</label><input type="number" inputmode="numeric" step="1" id="i_'+am.id+'" name="'+am.id+'" value="'+esc(val(am))+'" aria-required="true"><b>円</b><span class="uk-yen" id="ukyen"></span></div>':'')+'</div>';
+  var hint=acc&&!opts(acc).length?'<p class="uk-note">科目の選択肢がありません。「項目設計」の「仕訳のExcelから作る」で会計ソフトのExcelを選ぶと入ります。</p>':'';
+  return '<div class="uk-h">執行伺</div>'+h('date','uk-date')+h('item','wide')+(acc?fieldHTML(acc,val(acc),'wide').replace(/<\/div>$/,hint+'</div>'):'')+box+h('tek')+h('party','wide')+
+    fs.filter(function(f){return !used[f.id]}).map(function(f){return fieldHTML(f,val(f))}).join('')}
+function ukYen(){var el=document.getElementById('ukyen');if(!el)return;var f=schemaNow().fields.find(function(x){return x.r==='amt'}),i=f&&document.getElementById('i_'+f.id),n=i?+i.value:NaN;el.textContent=i&&i.value!==''&&isFinite(n)?n.toLocaleString('ja-JP')+' 円':''}
+function renderForm(){var r=editId?byId(editId):null,s=schemaNow(),fs=s.fields;
+  var val=function(f){return r?(r.v||{})[f.id]:(f.d||'')};
+  $('#fields').className=s.kind==='ukagai'?'ukf':'';
+  $('#fields').innerHTML=s.kind==='ukagai'?ukHTML(fs,val):fs.map(function(f){return fieldHTML(f,val(f))}).join('');ukYen();
   if(!r&&carry)fs.forEach(function(f){var el=document.getElementById('i_'+f.id);if(el&&f.r&&carry[f.r]!=null)el.value=carry[f.r]});
   subFilter();
   $('#fhead').textContent=editId?'データを編集（No.'+(r?noOf(r):'')+'）':'新規入力';$('#sbtn').textContent=editId?'更新する':'保存する';$('#fclear').textContent=editId?'編集をやめる':'クリア';$('#ferr').textContent='';
@@ -386,7 +417,7 @@ $('#f').addEventListener('submit',function(e){e.preventDefault();var fs=schemaNo
     editId=null;if(Object.keys(ch).length)put(was,{v:ch});renderForm();toast(Object.keys(ch).length?'更新しました':'変更はありませんでした');show(back)}
   else{var vv={};for(var k in v)if(v[k]!==''&&v[k]!==false)vv[k]=v[k];
     put(uid('r'),{v:vv},true);carry=null;if(schemaNow().kind==='shiwake'){carry={};fs.forEach(function(f){if(f.r==='date'||f.r==='vno')carry[f.r]=v[f.id]})}renderForm();toast(carry?'保存しました（月日・伝票番号はそのまま。同じ伝票の次の行を入れられます）':'保存しました');
-    var el=Array.prototype.find.call(document.querySelectorAll('#fields input,#fields select,#fields textarea'),function(x){return x.type!=='checkbox'&&!x.value})||document.querySelector('#fields input,#fields select,#fields textarea');el&&el.focus()}});
+    var el=Array.prototype.find.call(document.querySelectorAll('#fields input,#fields select,#fields textarea'),function(x){return x.type!=='checkbox'&&x.type!=='hidden'&&!x.value})||document.querySelector('#fields input,#fields select,#fields textarea');el&&el.focus()}});
 $('#fclear').addEventListener('click',function(){var was=editId;carry=null;if(!was&&formDirty()&&!confirm('入力中の内容を消します。よろしいですか？'))return;editId=null;renderForm();if(was)show(back)});
 function startEdit(id,from){if(formDirty()&&!editId&&!confirm('入力中の内容があります。消して編集に移りますか？'))return;editId=id;back=from;show('form');renderForm();scrollTo(0,0)}
 
@@ -416,7 +447,7 @@ $('#tbl').addEventListener('click',function(e){var b=e.target.closest('button');
 var CKL={ok:'一致',ng:'要確認'};
 function grid(rows){var fs=schemaNow().fields;rows=(rows||live()).slice().sort(ordAsc);
   return [['No.'].concat(fs.map(function(f){return f.n}),['登録日時','更新日時','照合','照合メモ'])].concat(rows.map(function(r){var v=r.v||{};
-    return [r.no||''].concat(fs.map(function(f){var x=v[f.id];if(f.t==='check')return x?'○':'';if(f.t==='number'&&x!==''&&x!=null&&!isNaN(+x))return +x;return x==null?'':x}),[fmt(r.t),r.u?fmt(r.u):'',CKL[r.ck]||'',r.ckm||''])}))}
+    return [r.no||''].concat(fs.map(function(f){var x=v[f.id];if(f.t==='check')return x?'○':'';if(f.t==='seg')return segLabel(x);if(f.t==='number'&&x!==''&&x!=null&&!isNaN(+x))return +x;return x==null?'':x}),[fmt(r.t),r.u?fmt(r.u):'',CKL[r.ck]||'',r.ckm||''])}))}
 function fname(ext,sfx){return (schemaNow().name||'データ').replace(/[\\/:*?"<>|]/g,'_')+(sfx||'')+'_'+ymd()+'.'+ext}
 function csvq(x){var s=String(x);return /[",\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s}
 function csvOf(g){return '﻿'+g.map(function(r){return r.map(csvq).join(',')}).join('\r\n')+'\r\n'}
@@ -440,6 +471,31 @@ $('#xcopy').addEventListener('click',function(){var rows=exportRows();if(!rows.l
    選択肢は「コード 名前」。補助は「01 山陰合同銀行【普通預金】」＝【】は科目の名前（選んだ科目の補助だけ出す・書き出しの前に確かめる） */
 var ACC_HEAD=['月日','伝票番号','証憑番号','借方科目コード','借方科目名','借方補助コード','借方口座名','借方部門コード','借方部門名','借方課税区分','借方事業区分','借方消費税額自動計算か否か','借方軽減税率か否か','借方税率','借方控除割合','借方取引金額','借方消費税等','借方税抜き金額','貸方科目コード','貸方科目名','貸方補助コード','貸方口座名','貸方部門コード','貸方部門名','貸方課税区分','貸方事業区分','貸方消費税額自動計算か否か','貸方軽減税率か否か','貸方税率','貸方控除割合','貸方取引金額','貸方消費税等','貸方税抜き金額','取引先コード','取引先名','取引先の事業者登録番号','元帳摘要','実際の仕入れ年月日表示区分','実際の仕入れ年月日１','実際の仕入れ年月日２','収支区分コード','収支区分名','内訳区分コード','内訳区分名'];
 var SHW_FIELDS=[['date','月日','date',1],['vno','伝票番号','number',1],['dacc','借方科目','select'],['dsub','借方補助','select'],['ddep','借方部門','select'],['cacc','貸方科目','select'],['csub','貸方補助','select'],['cdep','貸方部門','select'],['amt','金額','number',1],['camt','貸方金額（借方とちがうときだけ）','number'],['party','取引先','combo'],['memo','摘要','text']];
+/* 購入伺・執行伺の用紙の形（kind:'ukagai'）。事業・適用は「生活介護よめしま【002 生活介護　よめしま】」＝【】の中が会計ソフトの部門・現金の補助 */
+var UK_BIZ=['生活介護よめしま','生活介護かわつ','居宅介護','地域生活支援','放課後等デイサービス'],UK_TEK=['運営会計','作業会計','その他'],UK_CASH='1111 現金';
+var UK_FIELDS=[['date','日付','date',1],['item','購入物','text',1],['acc','科目（会計ソフト用）','select'],['kbn','支出・収入','seg',1,'支出\n収入','支出'],['biz','事業','seg',1],['amt','一金','number',1],['tek','適用','seg',0],['party','取引先','combo']];
+function nsp(x){return String(x||'').replace(/[\s　]/g,'')}
+function ukSchema(rows,base){
+  var s=base&&base.kind==='ukagai'?clone(base):{name:'購入伺・執行伺',kind:'ukagai',fields:[]};
+  UK_FIELDS.forEach(function(a){if(!roleF(s,a[0]))s.fields.push({id:nid(),n:a[1],t:a[2],req:!!a[3],o:a[4]||'',d:a[5],r:a[0]})});
+  var acc=new Map(),dep=new Map(),cashSub={},pty=new Map();
+  rows.forEach(function(o){[['dc','dn','dsc','dsn','ddc','ddn'],['cc','cn','csc','csn','cdc','cdn']].forEach(function(k){var c=o[k[0]];if(!c)return;
+      if(c===UK_CASH.split(' ')[0]){if(o[k[2]])cashSub[nsp(o[k[3]])]=cn(o[k[2]],o[k[3]]);return}
+      acc.set(c,cn(c,o[k[1]]));if(o[k[2]])acc.set(c+'|'+o[k[2]],cn(c,o[k[1]])+'／'+cn(o[k[2]],o[k[3]]));
+      if(o[k[4]])dep.set(o[k[4]],cn(o[k[4]],o[k[5]]))});
+    if(o.pc||o.pn)pty.set(o.pc?'0'+o.pc:'1'+o.pn,cn(o.pc,o.pn))});
+  addOpts(roleF(s,'acc'),byCode(acc));addOpts(roleF(s,'party'),byCode(pty));
+  var deps=Array.from(dep.values()),bf=roleF(s,'biz'),tf=roleF(s,'tek');
+  var withTag=function(list,find){return list.map(function(l){var hit=find(l);return hit?l+'【'+hit+'】':l})};
+  if(!opts(bf).length)bf.o=withTag(UK_BIZ,function(l){return deps.find(function(d){var n=nsp(splitCN(d).n);return n&&(n===nsp(l)||n.indexOf(nsp(l))>=0||nsp(l).indexOf(n)>=0)})}).join('\n');
+  else bf.o=opts(bf).map(function(o){if(/【[^】]*】$/.test(o))return o;var d=deps.find(function(d){return nsp(splitCN(d).n)===nsp(o)});return d?o+'【'+d+'】':o}).join('\n');
+  if(!opts(tf).length){tf.o=withTag(UK_TEK,function(l){return cashSub[nsp(l)]}).join('\n');tf.d=opts(tf)[0]}
+  return s}
+function tagOf(x){var m=/【([^】]*)】$/.exec(String(x||''));return m?m[1]:''}
+/* 用紙の1枚 → 会計ソフトの1行（支出：借方＝科目・部門／貸方＝現金・適用の補助、収入はその逆） */
+function ukLines(s,rows,start){return rows.map(function(r,i){var v=r.v||{},g=function(k){var f=roleF(s,k);return f?cs(v[f.id]):''};
+  var acc=g('acc').split('／'),a=acc[0]||'',as=acc[1]||'',dep=tagOf(g('biz')),cash=tagOf(g('tek')),inc=g('kbn')==='収入';
+  return {r:r,uk:1,kbn:g('kbn'),biz:g('biz'),date:g('date'),vno:String(start+i),dacc:inc?UK_CASH:a,dsub:inc?cash:as,ddep:inc?'':dep,cacc:inc?a:UK_CASH,csub:inc?as:cash,cdep:inc?dep:'',amt:numOf(g('amt')),camt:null,party:g('party'),memo:g('item'),acc0:a}})}
 function roleF(s,r){return (s||schemaNow()).fields.find(function(f){return f.r===r})}
 function splitCN(x){x=String(x==null?'':x).trim();var m=/^(\S+)\s+([\s\S]*)$/.exec(x);return m?{c:m[1],n:m[2].trim()}:{c:x,n:''}}
 function subName(n){return String(n||'').replace(/【[^】]*】$/,'')}
@@ -493,22 +549,25 @@ $('#shwBtn').addEventListener('click',function(){$('#shwFile').value='';$('#shwF
 $('#shwFile').addEventListener('change',function(){var file=this.files[0];if(!file)return;$('#dmsg').textContent='Excelを読んでいます…';
   Promise.all([loadX(),file.arrayBuffer()]).then(function(a){var got;try{got=readAccSheet(a[0],a[1])}catch(e){got=null}
     if(!got)return $('#dmsg').textContent='このファイルには「月日」「借方科目コード」「貸方科目コード」の見出しが見つかりません（会計ソフトに取り込む形のExcelを選んでください）。';
-    var cur=schemaNow(),same=cur.kind==='shiwake',s=shwSchema(got.rows,cur);
+    var cur=schemaNow(),same=cur.kind==='shiwake',s=shwSchema(got.rows,cur),u=ukSchema(got.rows,cur);
     var nOpt=function(r){return opts(roleF(s,r)).length};
-    var body='<p>読み取った仕訳：<b>'+got.rows.length+'行</b></p><p class="mut">科目 '+nOpt('dacc')+'・補助 '+nOpt('dsub')+'・部門 '+nOpt('ddep')+'・取引先 '+nOpt('party')+' を選択肢にします。</p>'+
-      (same?'<p class="mut">今の仕訳の入力欄に、足りない選択肢を足します。</p>':'<p class="mut">入力欄を仕訳の形に作り替えます（今までの入力済みのデータは消えません。一覧には出なくなります）。</p>')+
-      '<p class="mut">仕訳も取り込むと、新しいデータとして追加します（同じファイルを2回取り込むと2回分入ります）。</p>';
-    dialog('仕訳のExcelから作る',body,[['選択肢だけ作る',function(){putSchema(s);draft=clone(s);renderDesign();editId=null;renderForm();$('#dmsg').textContent='仕訳の入力欄を作りました。「入力」から入れられます。'}],
-      ['仕訳も取り込む',function(){putSchema(s);draft=clone(s);renderDesign();editId=null;renderForm();
+    var body='<p>読み取った仕訳：<b>'+got.rows.length+'行</b>（科目 '+nOpt('dacc')+'・取引先 '+nOpt('party')+'）</p>'+
+      '<p><b>用紙の形</b>：購入伺・執行伺の用紙と同じ並び（日付・購入物・科目・支出／収入・事業・一金・適用・取引先）で1枚ずつ入れます。会計ソフト用Excelでは、支出は「借方＝科目・事業の部門／貸方＝現金（適用の運営会計・作業会計）」、収入はその逆で書き出します。</p>'+
+      '<p class="mut"><b>借方・貸方の形</b>：会計ソフトと同じく借方・貸方を1行ずつ入れます（複合の伝票もそのまま）。「仕訳も取り込む」でこのファイルの仕訳もデータに入ります。</p>'+
+      (cur.kind==='ukagai'||same?'<p class="mut">今の入力欄と同じ形を選ぶと、足りない選択肢だけ足します。</p>':'<p class="mut">入力欄を作り替えます（今までの入力済みのデータは消えません。一覧には出なくなります）。</p>');
+    dialog('仕訳のExcelから作る',body,[['用紙の形で作る',function(){putSchema(u);draft=clone(u);renderDesign();editId=null;renderForm();$('#dmsg').textContent='購入伺・執行伺の形の入力欄を作りました。「入力」から入れられます。'+(opts(roleF(u,'biz')).some(function(o){return !tagOf(o)})?'（部門の番号が決まっていない事業があります：'+opts(roleF(u,'biz')).filter(function(o){return !tagOf(o)}).join('・')+'。会計ソフトに部門が要るときは、この下の「事業」の選択肢に【004 移動支援】のように書き足してください）':'')},1],['借方・貸方の形で作る',function(){putSchema(s);draft=clone(s);renderDesign();editId=null;renderForm();$('#dmsg').textContent='仕訳の入力欄を作りました。「入力」から入れられます。'}],
+      ['借方・貸方の形で仕訳も取り込む',function(){putSchema(s);draft=clone(s);renderDesign();editId=null;renderForm();
         got.rows.forEach(function(o){Q.push({kind:'put',opId:uid('o'),id:uid('r'),patch:shwRec(s,o),create:1,t:Date.now()})});saveQ();VIEW=null;renderAll();kick(50);
-        $('#dmsg').textContent='仕訳の入力欄を作り、'+got.rows.length+'行を取り込みました。Googleへ順に送っています。'},1]])},
+        $('#dmsg').textContent='仕訳の入力欄を作り、'+got.rows.length+'行を取り込みました。Googleへ順に送っています。'}]])},
    function(){$('#dmsg').textContent='Excelを読む機能を読み込めませんでした（電波を確かめてもう一度）。'})});
 
 /* 書き出し：44列・会計ソフトの形のまま */
 function shwLine(s,r){var v=r.v||{},g=function(k){var f=roleF(s,k);return f?cs(v[f.id]):''};
   return {r:r,date:g('date'),vno:g('vno'),dacc:g('dacc'),dsub:g('dsub'),ddep:g('ddep'),cacc:g('cacc'),csub:g('csub'),cdep:g('cdep'),amt:numOf(g('amt')),camt:numOf(g('camt')),party:g('party'),memo:g('memo')}}
 function shwProblems(L){var out=[],bal={};
-  L.forEach(function(l){var w='No.'+noOf(l.r)+(l.vno?'（伝票'+l.vno+'）':'')+'：';
+  L.forEach(function(l){var w='No.'+noOf(l.r)+(l.vno&&!l.uk?'（伝票'+l.vno+'）':'')+'：';
+    if(l.uk){if(!l.date)out.push(w+'日付がありません');if(!l.acc0)out.push(w+'科目がありません（会計ソフトで取り込めません）');if(l.kbn!=='支出'&&l.kbn!=='収入')out.push(w+'支出か収入かが選ばれていません');
+      if(l.amt==null)out.push(w+'一金（金額）がありません');if(l.biz&&!tagOf(l.biz))out.push(w+'事業「'+segLabel(l.biz)+'」の部門の番号が決まっていません（部門なしで書き出します）');return}
     if(!l.date)out.push(w+'月日がありません');if(!l.vno)out.push(w+'伝票番号がありません');
     if(!l.dacc&&!l.cacc)out.push(w+'借方・貸方の科目がどちらもありません');
     if(l.amt==null&&!(l.cacc&&l.camt!=null))out.push(w+'金額がありません');
@@ -527,13 +586,16 @@ function shwWrite(X,s,L,name){var ws={},R=L.length+1,T='@',set=function(r,c,v,t,
   ws['!ref']=X.utils.encode_range({s:{r:0,c:0},e:{r:R-1,c:ACC_HEAD.length-1}});ws['!cols']=ACC_HEAD.map(function(){return {wch:9.14}});
   var wb=X.utils.book_new();X.utils.book_append_sheet(wb,ws,'Sheet1');
   return save(name,new Blob([X.write(wb,{bookType:'xlsx',type:'array'})],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}))}
-$('#xacc').addEventListener('click',function(){var s=schemaNow(),df=roleF(s,'date');if(s.kind!=='shiwake'||!df)return;
+$('#xacc').addEventListener('click',function(){var s=schemaNow(),df=roleF(s,'date'),uk=s.kind==='ukagai';if((s.kind!=='shiwake'&&!uk)||!df)return;
   var ds=live().map(function(r){return (r.v||{})[df.id]||''}).filter(Boolean).sort(),last=ds[ds.length-1]||ymdOf(Date.now());
   var f0=last.slice(0,8)+'01',t0=ymdOf(Date.UTC(+last.slice(0,4),+last.slice(5,7),0)+12*36e5);
-  dialog('会計ソフト用Excel','<p class="mut">会計ソフトに取り込む形（「Excel読込みのための仕訳抽出」と同じ44列）で書き出します。月日・伝票番号の順に並べます。</p><div class="row"><label>月日（から）<input type="date" id="axf" value="'+f0+'"></label><label>月日（まで）<input type="date" id="axt" value="'+t0+'"></label></div><p id="axm" class="err" role="alert"></p>',
+  dialog('会計ソフト用Excel','<p class="mut">会計ソフトに取り込む形（「Excel読込みのための仕訳抽出」と同じ44列）で書き出します。月日・伝票番号の順に並べます。</p><div class="row"><label>月日（から）<input type="date" id="axf" value="'+f0+'"></label><label>月日（まで）<input type="date" id="axt" value="'+t0+'"></label></div>'+(uk?'<p><label>伝票番号のはじめ <input type="number" id="axv" min="1" step="1" value="1" style="max-width:120px"></label></p><p class="mut">1枚ずつ、日付の順に伝票番号を付けます（会計ソフトにもう入っている番号と重ならないように）。</p>':'')+'<p id="axm" class="err" role="alert"></p>',
     [['書き出す',function(){var fr=$('#axf').value,to=$('#axt').value;
-      var L=live().map(function(r){return shwLine(s,r)}).filter(function(l){return (!fr||(l.date&&l.date>=fr))&&(!to||(l.date&&l.date<=to))||(!l.date&&!fr&&!to)});
-      L.sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:((numOf(a.vno)||0)-(numOf(b.vno)||0))||ordAsc(a.r,b.r)});
+      var L;
+      if(uk){var dk=function(r){return cs((r.v||{})[df.id])};var rs=live().filter(function(r){var d=dk(r);return (!fr||(d&&d>=fr))&&(!to||(d&&d<=to))||(!d&&!fr&&!to)});
+        rs.sort(function(a,b){var x=dk(a),y=dk(b);return x<y?-1:x>y?1:ordAsc(a,b)});L=ukLines(s,rs,Math.max(1,Math.floor(+$('#axv').value||1)))}
+      else{L=live().map(function(r){return shwLine(s,r)}).filter(function(l){return (!fr||(l.date&&l.date>=fr))&&(!to||(l.date&&l.date<=to))||(!l.date&&!fr&&!to)});
+      L.sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:((numOf(a.vno)||0)-(numOf(b.vno)||0))||ordAsc(a.r,b.r)})}
       if(!L.length){xmsg('この期間の仕訳はありません。');return}
       var name='Excel読込みのための仕訳抽出_'+(fr&&to&&fr.slice(0,7)===to.slice(0,7)?fr.slice(0,7):(fr||'')+'〜'+(to||''))+'.xlsx';
       var go=function(){xmsg('Excelファイルを作成中…');loadX().then(function(X){xmsg(shwWrite(X,s,L,name)?name+' を保存しました（'+L.length+'行）。':'ファイルを保存できませんでした。')},function(){xmsg('Excel作成機能を読み込めませんでした（電波を確かめてもう一度）。')})};
@@ -557,7 +619,7 @@ $('#impFile').addEventListener('change',function(){var file=this.files[0];if(!fi
     var fs=schemaNow().fields,head=rows[0].map(function(h){return h.trim()}),map=head.map(function(h){return fs.find(function(f){return f.n===h})||null});
     var used=fs.filter(function(f){return map.indexOf(f)>=0}),skip=head.filter(function(h,i){return h&&!map[i]&&['No.','登録日時','更新日時','照合','照合メモ'].indexOf(h)<0});
     if(!used.length)return xmsg('1行目の項目名が、今の項目設計の名前と1つも合いません（'+head.slice(0,5).join('、')+'…）。');
-    var recs=rows.slice(1).map(function(r){var v={};map.forEach(function(f,i){if(!f)return;var x=(r[i]||'').trim();if(f.t==='check')x=/^(○|〇|1|true|はい|yes|✓)$/i.test(x);if(x!==''&&x!==false)v[f.id]=x});
+    var recs=rows.slice(1).map(function(r){var v={};map.forEach(function(f,i){if(!f)return;var x=(r[i]||'').trim();if(f.t==='check')x=/^(○|〇|1|true|はい|yes|✓)$/i.test(x);if(f.t==='seg'&&x){var so=opts(f).find(function(o){return o===x||segLabel(o)===x});if(so)x=so}if(x!==''&&x!==false)v[f.id]=x});
       var ckc=head.indexOf('照合'),ckm=head.indexOf('照合メモ'),p={v:v};var c=ckc>=0?(r[ckc]||'').trim():'';if(c==='一致')p.ck='ok';if(c==='要確認')p.ck='ng';if(ckm>=0&&r[ckm])p.ckm=r[ckm];return p}).filter(function(p){return Object.keys(p.v).length});
     dialog('CSVを取り込む','<p><b>'+recs.length+'件</b>を新しいデータとして追加します。</p><p class="mut">使う列：'+esc(used.map(function(f){return f.n}).join('、'))+'</p>'+(skip.length?'<p class="mut">使わない列（項目設計に無い名前）：'+esc(skip.join('、'))+'</p>':'')+'<p class="mut">今あるデータは変わりません。同じファイルを2回取り込むと2回分入ります。</p>',
       [['取り込む',function(){recs.forEach(function(p){var id=uid('r');Q.push({kind:'put',opId:uid('o'),id:id,patch:p,create:1,t:Date.now()})});saveQ();VIEW=null;renderAll();kick(50);xmsg(recs.length+'件を取り込みました。Googleへ順に送っています。')},1]])})});
@@ -598,11 +660,11 @@ $('#cexport').addEventListener('click',function(){var rows=visRows(checkRows().r
 /* ===== 項目設計 ===== */
 function openDesign(){draft=clone(schemaNow());$('#dmsg').textContent='';renderDesign()}
 function renderDesign(){$('#dname').value=draft.name;
-  $('#dfields').innerHTML=draft.fields.map(function(f,i){return '<div class="drow" data-i="'+i+'"><input aria-label="項目名" data-k="n" value="'+esc(f.n)+'" placeholder="項目名"><select aria-label="種類" data-k="t">'+TYPES.map(function(a){return '<option value="'+a[0]+'"'+(a[0]===f.t?' selected':'')+'>'+a[1]+'</option>'}).join('')+'</select><label class="chk"><input type="checkbox" data-k="req"'+(f.req?' checked':'')+'> 必須</label><div class="mv"><button type="button" data-m="-1" aria-label="上へ">↑</button><button type="button" data-m="1" aria-label="下へ">↓</button><button type="button" data-x="1" aria-label="この項目を削除">✕</button></div>'+(f.t==='select'||f.t==='combo'?'<textarea class="opts" aria-label="選択肢" data-k="o" rows="'+Math.min(6,Math.max(2,opts(f).length))+'" placeholder="選択肢を1行に1つ（またはカンマ区切り。例: 未対応,対応中,完了）">'+esc(opts(f).join('\n'))+'</textarea>':'')+'</div>'}).join('')}
+  $('#dfields').innerHTML=draft.fields.map(function(f,i){return '<div class="drow" data-i="'+i+'"><input aria-label="項目名" data-k="n" value="'+esc(f.n)+'" placeholder="項目名"><select aria-label="種類" data-k="t">'+TYPES.map(function(a){return '<option value="'+a[0]+'"'+(a[0]===f.t?' selected':'')+'>'+a[1]+'</option>'}).join('')+'</select><label class="chk"><input type="checkbox" data-k="req"'+(f.req?' checked':'')+'> 必須</label><div class="mv"><button type="button" data-m="-1" aria-label="上へ">↑</button><button type="button" data-m="1" aria-label="下へ">↓</button><button type="button" data-x="1" aria-label="この項目を削除">✕</button></div>'+(f.t==='select'||f.t==='combo'||f.t==='seg'?'<textarea class="opts" aria-label="選択肢" data-k="o" rows="'+Math.min(6,Math.max(2,opts(f).length))+'" placeholder="選択肢を1行に1つ（またはカンマ区切り。例: 未対応,対応中,完了）">'+esc(opts(f).join('\n'))+'</textarea>':'')+'</div>'}).join('')}
 $('#dname').addEventListener('input',function(e){draft.name=e.target.value});
 $('#dfields').addEventListener('input',function(e){var k=e.target.dataset.k,row=e.target.closest('.drow');if(!k||!row)return;var f=draft.fields[+row.dataset.i];
   f[k]=k==='req'?e.target.checked:e.target.value;if(k==='t')renderDesign()});
-$('#dfields').addEventListener('change',function(e){if(e.target.dataset.k==='t'){var row=e.target.closest('.drow'),f=row&&draft.fields[+row.dataset.i];if(f&&(f.t==='select'||f.t==='combo')&&f.o)f.o=opts(f).join('\n')}});
+$('#dfields').addEventListener('change',function(e){if(e.target.dataset.k==='t'){var row=e.target.closest('.drow'),f=row&&draft.fields[+row.dataset.i];if(f&&(f.t==='select'||f.t==='combo'||f.t==='seg')&&f.o)f.o=opts(f).join('\n')}});
 $('#dfields').addEventListener('click',function(e){var b=e.target.closest('button'),row=e.target.closest('.drow');if(!b||!row)return;var i=+row.dataset.i,F=draft.fields;
   if(b.dataset.x){var f=F[i],n=live().filter(function(r){var x=(r.v||{})[f.id];return x!==undefined&&x!==''&&x!==false}).length;
     if(n&&!confirm('「'+(f.n||'名前なし')+'」には入力済みのデータが'+n+'件あります。項目を外すと一覧・書き出しに出なくなります（データは残ります）。外しますか？'))return;F.splice(i,1)}
@@ -616,7 +678,7 @@ $('#dsave').addEventListener('click',function(){var ns=draft.fields.map(function
   if(!draft.fields.length)return $('#dmsg').textContent='項目を1つ以上作ってください。';
   if(ns.some(function(n){return !n}))return $('#dmsg').textContent='名前が空の項目があります。';
   if(new Set(ns).size!==ns.length)return $('#dmsg').textContent='同じ名前の項目があります。';
-  if(draft.fields.some(function(f){return f.t==='select'&&!opts(f).length}))return $('#dmsg').textContent='「選択肢」型の項目には選択肢を入れてください。';
+  if(draft.fields.some(function(f){return (f.t==='select'||f.t==='seg')&&!opts(f).length}))return $('#dmsg').textContent='「選択肢」「ボタンで選ぶ」の項目には選択肢を入れてください。';
   draft.fields.forEach(function(f){f.n=f.n.trim()});draft.name=draft.name.trim()||'データ';
   putSchema(clone(draft));editId=null;renderForm();$('#dmsg').textContent='保存しました。';toast('項目設計を保存しました')});
 
