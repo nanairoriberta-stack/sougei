@@ -256,8 +256,9 @@ function showKeepLink() {
       const r = await call("auth.deviceLink"), link = url("?page=calendar").replace(/[?&]k=[0-9a-f]+/, "") + "&k=" + r.key;
       if (!isExec(BASE) && !WRAP) throw { message: "公開URLが分かりません（設定シートのB2）" };
       out.innerHTML = `<label>あなた専用のアドレス<textarea id="sghKeepUrl" readonly rows="3" style="width:100%;font-size:12px">${esc(link)}</textarea></label>
-        <button class="go" id="sghKeepCopy">コピーする</button><a class="go" id="sghKeepOpen" href="${esc(link)}" target="_top">このアドレスで開く</a>
-        <ol class="sgh-steps"><li>「このアドレスで開く」を押す（Safariで開きます）</li><li>画面の下の共有ボタン（□に↑）を押す</li><li>「ホーム画面に追加」を押す</li><li>次からは、ホーム画面のアイコンから開く</li></ol>`;
+        <button class="go" id="sghKeepCopy">コピーする</button><a class="go" id="sghKeepOpen" data-keep-open href="${esc(link)}" target="_blank" rel="noopener">ブラウザ（Safari）で開く</a>
+        <ol class="sgh-steps"><li>「ブラウザ（Safari）で開く」を押す（新しいページで開きます）</li><li>画面の下の共有ボタン（□に↑）を押す</li><li>「ホーム画面に追加」を押す</li><li>次からは、ホーム画面のアイコンから開く</li></ol>
+        <p class="sgh-warn" style="background:#f4f6f5;border-color:#cfd8d4;color:#18201d">共有ボタン（□に↑）が出ないとき：「コピーする」を押して、iPhoneの<b>Safari</b>を開き、上のアドレスの欄に貼り付けて開いてください。</p>`;   // 2026-12-15 依頼者「ブラウザで開くにしてほしい。そうしないとホーム画面に追加のボタンが出ない」（以前は target=_top で、今の画面の中で開いていた）
       document.getElementById("sghKeepCopy").onclick = () => { const t = document.getElementById("sghKeepUrl"); t.select(); try { document.execCommand("copy"); } catch (e) {} if (navigator.clipboard) navigator.clipboard.writeText(link).catch(() => {}); toastHost("コピーしました"); };
       b.hidden = true;
     } catch (e) { b.disabled = false; out.textContent = "作れませんでした：" + ((e && e.message) || e); }

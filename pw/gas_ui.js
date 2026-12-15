@@ -71,6 +71,7 @@ const D = path.join(__dirname, "../gas/out");
     await K.pg.click('[data-a="keep"]'); await K.pg.waitForTimeout(200); await K.pg.click("#sghKeepGo"); await K.pg.waitForTimeout(1500);
     const link = await K.pg.locator("#sghKeepUrl").inputValue();
     assert.ok(/^https:\/\/script\.google\.com\/macros\/s\/TEST\/exec\?page=calendar&k=[0-9a-f]{64}$/.test(link), "専用のアドレス " + link);
+    assert.deepStrictEqual(await K.pg.evaluate(() => { const a = document.querySelector("[data-keep-open]"); return [a.textContent.trim(), a.target, a.getAttribute("href")]; }), ["ブラウザ（Safari）で開く", "_blank", link], "ブラウザで開く（新しいページ。2026-12-15 依頼者「ホーム画面に追加のボタンが出ない」）");
     await K.pg.locator("[data-keep]").screenshot({ path: "g_keep_link.png" });
     assert.deepStrictEqual(K.errs.filter((x) => !/Failed to load resource/.test(x)), [], "画面エラーなし"); await K.pg.context().close();
     api(key, "auth.logout", [key]);
