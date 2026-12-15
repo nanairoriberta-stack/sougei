@@ -158,6 +158,14 @@ async function fixture(file, rows = ROWS) {
   assert.strictEqual(await p.getAttribute(`[data-seg="${U.kbn.id}"] [data-o="支出"]`, "aria-pressed"), "true");
   assert.strictEqual(await p.getAttribute(`[data-seg="${U.tek.id}"] [data-o="運営会計【01 運営会計】"]`, "aria-pressed"), "true");
   await p.fill(`#i_${U.date.id}`, "2026-11-29");
+  const dsb = (k) => p.click(`[data-dstep="${U.date.id}"] [data-ds="${k}"]`);
+  await dsb(1); assert.strictEqual(await p.inputValue(`#i_${U.date.id}`), "2026-11-30");
+  await dsb(1); assert.strictEqual(await p.inputValue(`#i_${U.date.id}`), "2026-12-01", "月をまたぐ");
+  await dsb(0); const td = await p.evaluate(() => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); });
+  assert.strictEqual(await p.inputValue(`#i_${U.date.id}`), td, "今日");
+  await p.fill(`#i_${U.date.id}`, "2026-12-01"); await dsb(-1); await dsb(-1);
+  assert.strictEqual(await p.inputValue(`#i_${U.date.id}`), "2026-11-29", "前の日");
+  ok("日付の欄の「今日」と ← →（前の日・次の日）");
   await p.click("#sbtn"); assert.match(await p.textContent("#ferr"), /購入物.*事業.*一金/);
   await p.fill(`#i_${U.item.id}`, "スノーブロワー"); await p.selectOption(`#i_${U.acc.id}`, "6114 備品消耗品費／02 備品費");
   await p.click(`[data-seg="${U.biz.id}"] button:text-is("生活介護よめしま")`);

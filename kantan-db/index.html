@@ -41,11 +41,12 @@ h3{font-size:16px;margin:24px 0 8px}
 .fld label,.fld .lb{display:block;font-size:14px;font-weight:500;margin-bottom:6px}
 .fld em{font-style:normal;font-size:12px;color:var(--acci);margin-inline-start:6px}
 .wide{grid-column:1/-1}
+.dstep{display:flex;gap:6px;align-items:center}.dstep input{flex:1 1 auto;min-width:0}.dsb{display:flex;gap:4px;flex:none}.dsb button{min-height:44px;padding:0 12px;font-size:16px}
 .seg{display:flex;flex-wrap:wrap;gap:6px}
 .seg button{min-height:44px;padding:0 16px;border-radius:999px;font-size:15px}
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
 #fields.ukf{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
-#fields.ukf .uk-date{grid-column:2;justify-self:end;align-self:end;width:min(100%,240px)}
+#fields.ukf .uk-date{grid-column:2;justify-self:end;align-self:end;width:min(100%,400px)}
 .uk-h{grid-column:1;align-self:end;margin:0;font-size:22px;font-weight:700;padding-bottom:10px}
 .uk-box{grid-column:1/-1;border:2px solid var(--ink);border-radius:10px;padding:14px;display:grid;gap:14px}
 .uk-kbn .seg button{font-size:20px;min-height:52px;padding:0 24px}
@@ -394,7 +395,12 @@ function inputHTML(f,v){var a='id="i_'+f.id+'" name="'+f.id+'"';
   case 'number':return '<input type="number" inputmode="decimal" step="any" '+a+' value="'+esc(v)+'">';
   case 'seg':var so=opts(f);if(v&&so.indexOf(v)<0)so.push(v);return '<input type="hidden" '+a+' value="'+esc(v)+'"><div class="seg" role="group" aria-label="'+esc(f.n)+'" data-seg="'+f.id+'">'+so.map(function(o){return '<button type="button" data-o="'+esc(o)+'" aria-pressed="'+(o===v)+'">'+esc(segLabel(o))+'</button>'}).join('')+'</div>';
   case 'combo':return '<input type="text" list="dl_'+f.id+'" autocomplete="off" '+a+' value="'+esc(v)+'"><datalist id="dl_'+f.id+'">'+opts(f).map(function(o){return '<option value="'+esc(o)+'">'}).join('')+'</datalist>';
+  case 'date':return '<div class="dstep"><input type="date" '+a+' value="'+esc(v)+'"><div class="dsb" data-dstep="'+f.id+'"><button type="button" data-ds="-1" aria-label="前の日">←</button><button type="button" data-ds="0">今日</button><button type="button" data-ds="1" aria-label="次の日">→</button></div></div>';
   default:return '<input type="'+f.t+'" '+a+' value="'+esc(v)+'">'}}
+/* 日付の ← 今日 → */
+function dateStep(id,d){var i=document.getElementById('i_'+id);if(!i)return;var t=new Date(),m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(i.value);
+  if(d&&m)t=new Date(+m[1],+m[2]-1,+m[3]+d);i.value=ymdOf(t);i.dispatchEvent(new Event('input',{bubbles:true}));i.dispatchEvent(new Event('change',{bubbles:true}))}
+document.getElementById('fields').addEventListener('click',function(e){var b=e.target.closest('[data-ds]');if(!b)return;e.preventDefault();dateStep(b.parentNode.dataset.dstep,+b.dataset.ds)});
 var formBase='',carry=null;
 /* 仕訳：補助の選択肢は「01 山陰合同銀行【普通預金】」の形。選んだ科目のものだけ出す */
 function accName(x){return String(x||'').replace(/^\S+\s+/,'')}
