@@ -109,7 +109,7 @@ dialog ul{padding-inline-start:1.2em;max-height:50vh;overflow:auto}
 <section id="v-list" hidden>
 <div class="bar"><input id="q" type="search" placeholder="キーワードで絞り込み" aria-label="検索">
 <button class="pri" id="xcsv">CSV書き出し</button><button id="xxlsx">Excel(.xlsx)</button><button id="xcopy">コピー</button></div>
-<div class="bar2"><button id="ximp">CSVを取り込む</button><button id="trashBtn" aria-pressed="false">ゴミ箱</button><input type="file" id="impFile" accept=".csv,.tsv,.txt,text/csv" hidden></div>
+<div class="bar2"><button id="ximp">CSVを取り込む</button><button id="trashBtn" aria-pressed="false">ゴミ箱</button><button id="xacc" class="pri" hidden>会計ソフト用Excel</button><input type="file" id="impFile" accept=".csv,.tsv,.txt,text/csv" hidden></div>
 <p id="xmsg" class="mut" role="status">CSVはExcelでそのまま開けます（文字化けしない形式）。キーワードで絞り込んでいるときは、その分だけを書き出します。</p>
 <div class="card scroll" id="tw"><table class="stack" id="tbl"></table><p id="empty" class="mut" hidden></p><button id="more" hidden>さらに表示</button></div>
 </section>
@@ -138,6 +138,9 @@ dialog ul{padding-inline-start:1.2em;max-height:50vh;overflow:auto}
 <div class="row" style="margin-top:12px"><button type="button" id="dadd">＋ 項目を追加</button></div>
 <h3>テンプレートから始める</h3>
 <div class="row" id="presets"></div>
+<h3>会計ソフトの仕訳</h3>
+<p class="mut">会計ソフトに取り込む形のExcel（「Excel読込みのための仕訳抽出」）を選ぶと、そこにある科目・補助・部門・取引先を選択肢にした仕訳の入力欄を作ります。入力した仕訳は「一覧・書き出し」の「会計ソフト用Excel」で同じ形に書き出せます。</p>
+<div class="row"><button type="button" id="shwBtn">仕訳のExcelから作る</button><input type="file" id="shwFile" accept=".xlsx,.xls" hidden></div>
 <p class="mut">項目を削除しても入力済みのデータは消えません（一覧と書き出しに出なくなるだけです。同じ名前の項目を作り直しても元のデータには戻らないので、消す前によく確かめてください）。</p>
 <div class="row"><button class="pri" id="dsave">設計を保存</button><button id="dcancel">変更を破棄</button></div>
 <p id="dmsg" class="mut" role="status"></p>
@@ -159,7 +162,7 @@ dialog ul{padding-inline-start:1.2em;max-height:50vh;overflow:auto}
 (function(){
 'use strict';
 /* ===== 基本 ===== */
-var TYPES=[['text','文字'],['textarea','長文'],['number','数値'],['date','日付'],['select','選択肢'],['check','チェック'],['email','メール'],['tel','電話']];
+var TYPES=[['text','文字'],['textarea','長文'],['number','数値'],['date','日付'],['select','選択肢'],['combo','文字（候補つき）'],['check','チェック'],['email','メール'],['tel','電話']];
 var PRESETS={
 '顧客リスト':[['氏名','text',1],['会社名','text'],['メール','email'],['電話','tel'],['区分','select',0,'見込み,既存,休眠'],['初回接触日','date'],['メモ','textarea']],
 '在庫管理':[['品名','text',1],['品番','text'],['数量','number',1],['単価','number'],['保管場所','select',0,'倉庫A,倉庫B,店舗'],['入荷日','date'],['要発注','check']],
@@ -179,7 +182,7 @@ function fmt(t){var d=new Date(t);return d.getFullYear()+'/'+p2(d.getMonth()+1)+
 function hm(t){var d=new Date(t);return p2(d.getHours())+':'+p2(d.getMinutes())}
 function ymd(){var d=new Date();return ''+d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate())}
 function ymdOf(t){var d=new Date(t);return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())}
-function opts(f){return String(f.o||'').split(/[,、]/).map(function(s){return s.trim()}).filter(Boolean)}
+function opts(f){var o=String(f.o||'');return o.split(o.indexOf('\n')>=0?/\n/:/[,、]/).map(function(s){return s.trim()}).filter(Boolean)}
 function lsGet(k){try{var s=localStorage.getItem(k);return s?JSON.parse(s):null}catch(e){return null}}
 function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}
 
@@ -343,7 +346,7 @@ function show(v){
   if(v==='design')openDesign();if(v==='check')renderCheck();if(v==='list'){renderList();loadX().catch(function(){})}}
 document.querySelector('nav').addEventListener('click',function(e){var b=e.target.closest('button');if(b)show(b.dataset.v)});
 function renderAll(){renderHead();if(!$('#v-list').hidden)renderList();if(!$('#v-check').hidden)renderCheck();status()}
-function renderHead(){var s=schemaNow();$('#tname').textContent=s.name;$('#cnt').textContent=live().length;document.title=s.name+' - かんたんデータベース'}
+function renderHead(){var s=schemaNow();$('#xacc').hidden=s.kind!=='shiwake';$('#tname').textContent=s.name;$('#cnt').textContent=live().length;document.title=s.name+' - かんたんデータベース'}
 function cell(f,x){return f.t==='check'?(x?'○':''):(x==null?'':x)}
 
 /* ===== 入力 ===== */
@@ -352,14 +355,25 @@ function inputHTML(f,v){var a='id="i_'+f.id+'" name="'+f.id+'"';
   case 'textarea':return '<textarea '+a+' rows="3">'+esc(v)+'</textarea>';
   case 'select':var os=opts(f);if(v&&os.indexOf(v)<0)os.push(v);return '<select '+a+'><option value="">選択してください</option>'+os.map(function(o){return '<option'+(o===v?' selected':'')+'>'+esc(o)+'</option>'}).join('')+'</select>';
   case 'number':return '<input type="number" inputmode="decimal" step="any" '+a+' value="'+esc(v)+'">';
+  case 'combo':return '<input type="text" list="dl_'+f.id+'" autocomplete="off" '+a+' value="'+esc(v)+'"><datalist id="dl_'+f.id+'">'+opts(f).map(function(o){return '<option value="'+esc(o)+'">'}).join('')+'</datalist>';
   default:return '<input type="'+f.t+'" '+a+' value="'+esc(v)+'">'}}
-var formBase='';
+var formBase='',carry=null;
+/* 仕訳：補助の選択肢は「01 山陰合同銀行【普通預金】」の形。選んだ科目のものだけ出す */
+function accName(x){return String(x||'').replace(/^\S+\s+/,'')}
+function subFilter(){var fs=schemaNow().fields;[['dacc','dsub'],['cacc','csub']].forEach(function(p){
+  var fa=fs.find(function(f){return f.r===p[0]}),fb=fs.find(function(f){return f.r===p[1]});if(!fa||!fb)return;
+  var a=document.getElementById('i_'+fa.id),b=document.getElementById('i_'+fb.id);if(!a||!b||b.tagName!=='SELECT')return;
+  var nm=a.value?accName(a.value):'',cur=b.value,os=opts(fb).filter(function(o){var m=/【(.+)】$/.exec(o);return o===cur||(nm&&(!m||m[1]===nm))});
+  b.innerHTML='<option value="">'+(os.length?'選択してください':'（この科目に補助はありません）')+'</option>'+os.map(function(o){return '<option'+(o===cur?' selected':'')+'>'+esc(o)+'</option>'}).join('')})}
+document.getElementById('fields').addEventListener('change',function(e){var f=schemaNow().fields.find(function(x){return 'i_'+x.id===e.target.id});if(f&&(f.r==='dacc'||f.r==='cacc'))subFilter()});
 function readFormVals(){var v={};schemaNow().fields.forEach(function(f){var el=document.getElementById('i_'+f.id);if(!el)return;v[f.id]=f.t==='check'?el.checked:el.value.trim()});return v}
 function formDirty(){return !!document.getElementById('fields').children.length&&JSON.stringify(readFormVals())!==formBase}
 function renderForm(){var r=editId?byId(editId):null,fs=schemaNow().fields;
   $('#fields').innerHTML=fs.map(function(f){var v=r?(r.v||{})[f.id]:'';
     return f.t==='check'?'<div class="fld"><span class="lb">'+esc(f.n)+'</span><label class="chk"><input type="checkbox" id="i_'+f.id+'"'+(v?' checked':'')+'> はい</label></div>'
     :'<div class="fld'+(f.t==='textarea'?' wide':'')+'"><label for="i_'+f.id+'">'+esc(f.n)+(f.req?'<em>必須</em>':'')+'</label>'+inputHTML(f,v)+'</div>'}).join('');
+  if(!r&&carry)fs.forEach(function(f){var el=document.getElementById('i_'+f.id);if(el&&f.r&&carry[f.r]!=null)el.value=carry[f.r]});
+  subFilter();
   $('#fhead').textContent=editId?'データを編集（No.'+(r?noOf(r):'')+'）':'新規入力';$('#sbtn').textContent=editId?'更新する':'保存する';$('#fclear').textContent=editId?'編集をやめる':'クリア';$('#ferr').textContent='';
   formBase=JSON.stringify(readFormVals())}
 $('#f').addEventListener('submit',function(e){e.preventDefault();var fs=schemaNow().fields,v=readFormVals(),miss=[];
@@ -371,8 +385,9 @@ $('#f').addEventListener('submit',function(e){e.preventDefault();var fs=schemaNo
     var ch={};fs.forEach(function(f){var a=(o.v||{})[f.id];if(JSON.stringify(a==null?(f.t==='check'?false:''):a)!==JSON.stringify(v[f.id]))ch[f.id]=v[f.id]});
     editId=null;if(Object.keys(ch).length)put(was,{v:ch});renderForm();toast(Object.keys(ch).length?'更新しました':'変更はありませんでした');show(back)}
   else{var vv={};for(var k in v)if(v[k]!==''&&v[k]!==false)vv[k]=v[k];
-    put(uid('r'),{v:vv},true);renderForm();toast('保存しました');var el=document.querySelector('#fields input,#fields select,#fields textarea');el&&el.focus()}});
-$('#fclear').addEventListener('click',function(){var was=editId;if(!was&&formDirty()&&!confirm('入力中の内容を消します。よろしいですか？'))return;editId=null;renderForm();if(was)show(back)});
+    put(uid('r'),{v:vv},true);carry=null;if(schemaNow().kind==='shiwake'){carry={};fs.forEach(function(f){if(f.r==='date'||f.r==='vno')carry[f.r]=v[f.id]})}renderForm();toast(carry?'保存しました（月日・伝票番号はそのまま。同じ伝票の次の行を入れられます）':'保存しました');
+    var el=Array.prototype.find.call(document.querySelectorAll('#fields input,#fields select,#fields textarea'),function(x){return x.type!=='checkbox'&&!x.value})||document.querySelector('#fields input,#fields select,#fields textarea');el&&el.focus()}});
+$('#fclear').addEventListener('click',function(){var was=editId;carry=null;if(!was&&formDirty()&&!confirm('入力中の内容を消します。よろしいですか？'))return;editId=null;renderForm();if(was)show(back)});
 function startEdit(id,from){if(formDirty()&&!editId&&!confirm('入力中の内容があります。消して編集に移りますか？'))return;editId=id;back=from;show('form');renderForm();scrollTo(0,0)}
 
 /* ===== 一覧 ===== */
@@ -419,6 +434,111 @@ function copyText(t){if(navigator.clipboard&&navigator.clipboard.writeText)retur
   function fallback(){return new Promise(function(ok,ng){var ta=document.createElement('textarea');ta.value=t;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();var r=false;try{r=document.execCommand('copy')}catch(e){}ta.remove();r?ok():ng()})}}
 $('#xcopy').addEventListener('click',function(){var rows=exportRows();if(!rows.length)return xmsg('コピーするデータがありません。');
   copyText(grid(rows).map(function(r){return r.map(function(x){return String(x).replace(/[\t\r\n]+/g,' ')}).join('\t')}).join('\n')).then(function(){xmsg('コピーしました。Excelの A1 セルに貼り付けてください。')},function(){xmsg('コピーできませんでした。CSV書き出しをお使いください。')})});
+
+/* ===== 会計ソフトの仕訳（「Excel読込みのための仕訳抽出」の形） =====
+   入力欄は役目 r で見分ける：date 月日・vno 伝票番号・dacc/dsub/ddep 借方の科目・補助・部門・cacc/csub/cdep 貸方・amt 金額・camt 貸方金額（借方とちがうときだけ）・party 取引先・memo 摘要
+   選択肢は「コード 名前」。補助は「01 山陰合同銀行【普通預金】」＝【】は科目の名前（選んだ科目の補助だけ出す・書き出しの前に確かめる） */
+var ACC_HEAD=['月日','伝票番号','証憑番号','借方科目コード','借方科目名','借方補助コード','借方口座名','借方部門コード','借方部門名','借方課税区分','借方事業区分','借方消費税額自動計算か否か','借方軽減税率か否か','借方税率','借方控除割合','借方取引金額','借方消費税等','借方税抜き金額','貸方科目コード','貸方科目名','貸方補助コード','貸方口座名','貸方部門コード','貸方部門名','貸方課税区分','貸方事業区分','貸方消費税額自動計算か否か','貸方軽減税率か否か','貸方税率','貸方控除割合','貸方取引金額','貸方消費税等','貸方税抜き金額','取引先コード','取引先名','取引先の事業者登録番号','元帳摘要','実際の仕入れ年月日表示区分','実際の仕入れ年月日１','実際の仕入れ年月日２','収支区分コード','収支区分名','内訳区分コード','内訳区分名'];
+var SHW_FIELDS=[['date','月日','date',1],['vno','伝票番号','number',1],['dacc','借方科目','select'],['dsub','借方補助','select'],['ddep','借方部門','select'],['cacc','貸方科目','select'],['csub','貸方補助','select'],['cdep','貸方部門','select'],['amt','金額','number',1],['camt','貸方金額（借方とちがうときだけ）','number'],['party','取引先','combo'],['memo','摘要','text']];
+function roleF(s,r){return (s||schemaNow()).fields.find(function(f){return f.r===r})}
+function splitCN(x){x=String(x==null?'':x).trim();var m=/^(\S+)\s+([\s\S]*)$/.exec(x);return m?{c:m[1],n:m[2].trim()}:{c:x,n:''}}
+function subName(n){return String(n||'').replace(/【[^】]*】$/,'')}
+function subAcc(o){var m=/【([^】]*)】$/.exec(String(o||''));return m?m[1]:null}
+function hcol(h){return ACC_HEAD.indexOf(h)}
+function xserial(ymd){var p=/^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd);return p?(Date.UTC(+p[1],+p[2]-1,+p[3])-Date.UTC(1899,11,30))/864e5:null}
+function xdate(x){if(typeof x==='number'&&isFinite(x)){var d=new Date(Date.UTC(1899,11,30)+Math.round(x*864e5));return d.getUTCFullYear()+'-'+p2(d.getUTCMonth()+1)+'-'+p2(d.getUTCDate())}
+  var m=/^(\d{4})[\/\-.年](\d{1,2})[\/\-.月](\d{1,2})/.exec(String(x||'').trim());return m?m[1]+'-'+p2(m[2])+'-'+p2(m[3]):''}
+function cs(x){return x==null?'':String(x).trim()}
+function cn(c,n){c=cs(c);n=cs(n);return c&&n?c+' '+n:c||n}
+
+/* Excelの行 → 仕訳の行（見出しの名前で列を探す） */
+function readAccSheet(X,buf){var wb=X.read(buf,{type:'array'});
+  for(var si=0;si<wb.SheetNames.length;si++){var rows=X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[si]],{header:1,raw:true,defval:''});
+    for(var hi=0;hi<Math.min(rows.length,20);hi++){var h=rows[hi].map(cs);if(h.indexOf('月日')<0||h.indexOf('借方科目コード')<0||h.indexOf('貸方科目コード')<0)continue;
+      var ix={};ACC_HEAD.forEach(function(n){ix[n]=h.indexOf(n)});
+      var g=function(r,n){return ix[n]>=0?r[ix[n]]:''};
+      var out=rows.slice(hi+1).map(function(r){return {date:xdate(g(r,'月日')),vno:cs(g(r,'伝票番号')),
+        dc:cs(g(r,'借方科目コード')),dn:cs(g(r,'借方科目名')),dsc:cs(g(r,'借方補助コード')),dsn:cs(g(r,'借方口座名')),ddc:cs(g(r,'借方部門コード')),ddn:cs(g(r,'借方部門名')),da:g(r,'借方取引金額'),
+        cc:cs(g(r,'貸方科目コード')),cn:cs(g(r,'貸方科目名')),csc:cs(g(r,'貸方補助コード')),csn:cs(g(r,'貸方口座名')),cdc:cs(g(r,'貸方部門コード')),cdn:cs(g(r,'貸方部門名')),ca:g(r,'貸方取引金額'),
+        pc:cs(g(r,'取引先コード')),pn:cs(g(r,'取引先名')),memo:cs(g(r,'元帳摘要'))}}).filter(function(o){return o.date||o.dc||o.cc});
+      return {rows:out}}}
+  return null}
+function numOf(x){if(x===''||x==null)return null;var n=+String(x).replace(/[,，\s]/g,'');return isFinite(n)?n:null}
+/* ファイルにある科目・補助・部門・取引先を選択肢に（今の選択肢に無いものだけ足す） */
+function addOpts(f,list){var cur=opts(f),seen=new Set(cur);list.forEach(function(o){if(o&&!seen.has(o)){seen.add(o);cur.push(o)}});f.o=cur.join('\n')}
+function byCode(m){return Array.from(m.keys()).sort(function(a,b){return a<b?-1:a>b?1:0}).map(function(k){return m.get(k)})}
+function shwSchema(rows,base){
+  var s=base&&base.kind==='shiwake'?clone(base):{name:'仕訳',kind:'shiwake',fields:SHW_FIELDS.map(function(a){return {id:nid(),n:a[1],t:a[2],req:!!a[3],o:'',r:a[0]}})};
+  SHW_FIELDS.forEach(function(a){if(!roleF(s,a[0]))s.fields.push({id:nid(),n:a[1],t:a[2],req:!!a[3],o:'',r:a[0]})});
+  var acc=new Map(),sub=new Map(),dep=new Map(),pty=new Map(),accN={};
+  rows.forEach(function(o){[['dc','dn','dsc','dsn','ddc','ddn'],['cc','cn','csc','csn','cdc','cdn']].forEach(function(k){
+    var c=o[k[0]];if(!c)return;accN[c]=o[k[1]]||accN[c]||'';acc.set(c,cn(c,accN[c]));
+    if(o[k[2]])sub.set(c+'|'+o[k[2]],cn(o[k[2]],o[k[3]])+'【'+(accN[c]||c)+'】');
+    if(o[k[4]])dep.set(o[k[4]],cn(o[k[4]],o[k[5]]))});
+    if(o.pc||o.pn)pty.set(o.pc?'0'+o.pc:'1'+o.pn,cn(o.pc,o.pn))});
+  ['dacc','cacc'].forEach(function(r){addOpts(roleF(s,r),byCode(acc))});
+  ['dsub','csub'].forEach(function(r){addOpts(roleF(s,r),byCode(sub))});
+  ['ddep','cdep'].forEach(function(r){addOpts(roleF(s,r),byCode(dep))});
+  addOpts(roleF(s,'party'),byCode(pty));
+  return s}
+function shwRec(s,o){var v={},set=function(r,x){if(x!==''&&x!=null)v[roleF(s,r).id]=String(x)};
+  var da=numOf(o.da),ca=numOf(o.ca);
+  set('date',o.date);set('vno',o.vno);
+  if(o.dc){set('dacc',cn(o.dc,o.dn));if(o.dsc)set('dsub',cn(o.dsc,o.dsn)+'【'+(o.dn||o.dc)+'】');if(o.ddc)set('ddep',cn(o.ddc,o.ddn))}
+  if(o.cc){set('cacc',cn(o.cc,o.cn));if(o.csc)set('csub',cn(o.csc,o.csn)+'【'+(o.cn||o.cc)+'】');if(o.cdc)set('cdep',cn(o.cdc,o.cdn))}
+  var amt=o.dc?da:ca;set('amt',amt);if(o.dc&&o.cc&&ca!=null&&ca!==da)set('camt',ca);
+  set('party',cn(o.pc,o.pn));set('memo',o.memo);return {v:v}}
+
+$('#shwBtn').addEventListener('click',function(){$('#shwFile').value='';$('#shwFile').click()});
+$('#shwFile').addEventListener('change',function(){var file=this.files[0];if(!file)return;$('#dmsg').textContent='Excelを読んでいます…';
+  Promise.all([loadX(),file.arrayBuffer()]).then(function(a){var got;try{got=readAccSheet(a[0],a[1])}catch(e){got=null}
+    if(!got)return $('#dmsg').textContent='このファイルには「月日」「借方科目コード」「貸方科目コード」の見出しが見つかりません（会計ソフトに取り込む形のExcelを選んでください）。';
+    var cur=schemaNow(),same=cur.kind==='shiwake',s=shwSchema(got.rows,cur);
+    var nOpt=function(r){return opts(roleF(s,r)).length};
+    var body='<p>読み取った仕訳：<b>'+got.rows.length+'行</b></p><p class="mut">科目 '+nOpt('dacc')+'・補助 '+nOpt('dsub')+'・部門 '+nOpt('ddep')+'・取引先 '+nOpt('party')+' を選択肢にします。</p>'+
+      (same?'<p class="mut">今の仕訳の入力欄に、足りない選択肢を足します。</p>':'<p class="mut">入力欄を仕訳の形に作り替えます（今までの入力済みのデータは消えません。一覧には出なくなります）。</p>')+
+      '<p class="mut">仕訳も取り込むと、新しいデータとして追加します（同じファイルを2回取り込むと2回分入ります）。</p>';
+    dialog('仕訳のExcelから作る',body,[['選択肢だけ作る',function(){putSchema(s);draft=clone(s);renderDesign();editId=null;renderForm();$('#dmsg').textContent='仕訳の入力欄を作りました。「入力」から入れられます。'}],
+      ['仕訳も取り込む',function(){putSchema(s);draft=clone(s);renderDesign();editId=null;renderForm();
+        got.rows.forEach(function(o){Q.push({kind:'put',opId:uid('o'),id:uid('r'),patch:shwRec(s,o),create:1,t:Date.now()})});saveQ();VIEW=null;renderAll();kick(50);
+        $('#dmsg').textContent='仕訳の入力欄を作り、'+got.rows.length+'行を取り込みました。Googleへ順に送っています。'},1]])},
+   function(){$('#dmsg').textContent='Excelを読む機能を読み込めませんでした（電波を確かめてもう一度）。'})});
+
+/* 書き出し：44列・会計ソフトの形のまま */
+function shwLine(s,r){var v=r.v||{},g=function(k){var f=roleF(s,k);return f?cs(v[f.id]):''};
+  return {r:r,date:g('date'),vno:g('vno'),dacc:g('dacc'),dsub:g('dsub'),ddep:g('ddep'),cacc:g('cacc'),csub:g('csub'),cdep:g('cdep'),amt:numOf(g('amt')),camt:numOf(g('camt')),party:g('party'),memo:g('memo')}}
+function shwProblems(L){var out=[],bal={};
+  L.forEach(function(l){var w='No.'+noOf(l.r)+(l.vno?'（伝票'+l.vno+'）':'')+'：';
+    if(!l.date)out.push(w+'月日がありません');if(!l.vno)out.push(w+'伝票番号がありません');
+    if(!l.dacc&&!l.cacc)out.push(w+'借方・貸方の科目がどちらもありません');
+    if(l.amt==null&&!(l.cacc&&l.camt!=null))out.push(w+'金額がありません');
+    if(l.dsub&&!l.dacc)out.push(w+'借方補助があるのに借方科目がありません');if(l.csub&&!l.cacc)out.push(w+'貸方補助があるのに貸方科目がありません');
+    [['dsub','dacc','借方'],['csub','cacc','貸方']].forEach(function(k){var a=subAcc(l[k[0]]);if(l[k[0]]&&l[k[1]]&&a!=null&&a!==splitCN(l[k[1]]).n)out.push(w+k[2]+'補助「'+subName(splitCN(l[k[0]]).n)+'」は「'+a+'」の補助です（科目は「'+splitCN(l[k[1]]).n+'」）')});
+    var key=l.vno;if(!key)return;var b=bal[key]||(bal[key]={d:0,c:0});if(l.dacc)b.d+=l.amt||0;if(l.cacc)b.c+=(l.camt!=null?l.camt:l.amt)||0});
+  Object.keys(bal).forEach(function(k){var b=bal[k];if(Math.round(b.d)!==Math.round(b.c))out.push('伝票'+k+'：借方 '+b.d.toLocaleString()+' と貸方 '+b.c.toLocaleString()+' が合いません')});
+  return out}
+function shwWrite(X,s,L,name){var ws={},R=L.length+1,T='@',set=function(r,c,v,t,z){if(v===''||v==null)return;ws[X.utils.encode_cell({r:r,c:c})]={v:v,t:t,z:z}};
+  ACC_HEAD.forEach(function(h,c){set(0,c,h,'s',T)});
+  L.forEach(function(l,i){var r=i+1,d=splitCN(l.dacc),c=splitCN(l.cacc),ds=splitCN(l.dsub),cs2=splitCN(l.csub),dd=splitCN(l.ddep),cd=splitCN(l.cdep),p=/^\d+\s/.test(l.party)?splitCN(l.party):{c:'',n:l.party};
+    set(r,0,xserial(l.date),'n','yyyy/mm/dd;@');var vn=numOf(l.vno);if(vn!=null)set(r,1,vn,'n','0_ ');else set(r,1,l.vno,'s',T);
+    if(l.dacc){var da=l.amt;set(r,3,d.c,'s',T);set(r,4,d.n,'s',T);set(r,5,ds.c,'s',T);set(r,6,subName(ds.n),'s',T);set(r,7,dd.c,'s',T);set(r,8,dd.n,'s',T);set(r,15,da,'n','#,##0');set(r,17,da,'n','#,##0')}
+    if(l.cacc){var ca=l.camt!=null?l.camt:l.amt;set(r,18,c.c,'s',T);set(r,19,c.n,'s',T);set(r,20,cs2.c,'s',T);set(r,21,subName(cs2.n),'s',T);set(r,22,cd.c,'s',T);set(r,23,cd.n,'s',T);set(r,30,ca,'n','#,##0');set(r,32,ca,'n','#,##0');set(r,37,9,'n','0_ ')}
+    set(r,33,p.c,'s',T);set(r,34,p.n,'s',T);set(r,36,l.memo,'s',T)});
+  ws['!ref']=X.utils.encode_range({s:{r:0,c:0},e:{r:R-1,c:ACC_HEAD.length-1}});ws['!cols']=ACC_HEAD.map(function(){return {wch:9.14}});
+  var wb=X.utils.book_new();X.utils.book_append_sheet(wb,ws,'Sheet1');
+  return save(name,new Blob([X.write(wb,{bookType:'xlsx',type:'array'})],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}))}
+$('#xacc').addEventListener('click',function(){var s=schemaNow(),df=roleF(s,'date');if(s.kind!=='shiwake'||!df)return;
+  var ds=live().map(function(r){return (r.v||{})[df.id]||''}).filter(Boolean).sort(),last=ds[ds.length-1]||ymdOf(Date.now());
+  var f0=last.slice(0,8)+'01',t0=ymdOf(Date.UTC(+last.slice(0,4),+last.slice(5,7),0)+12*36e5);
+  dialog('会計ソフト用Excel','<p class="mut">会計ソフトに取り込む形（「Excel読込みのための仕訳抽出」と同じ44列）で書き出します。月日・伝票番号の順に並べます。</p><div class="row"><label>月日（から）<input type="date" id="axf" value="'+f0+'"></label><label>月日（まで）<input type="date" id="axt" value="'+t0+'"></label></div><p id="axm" class="err" role="alert"></p>',
+    [['書き出す',function(){var fr=$('#axf').value,to=$('#axt').value;
+      var L=live().map(function(r){return shwLine(s,r)}).filter(function(l){return (!fr||(l.date&&l.date>=fr))&&(!to||(l.date&&l.date<=to))||(!l.date&&!fr&&!to)});
+      L.sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:((numOf(a.vno)||0)-(numOf(b.vno)||0))||ordAsc(a.r,b.r)});
+      if(!L.length){xmsg('この期間の仕訳はありません。');return}
+      var name='Excel読込みのための仕訳抽出_'+(fr&&to&&fr.slice(0,7)===to.slice(0,7)?fr.slice(0,7):(fr||'')+'〜'+(to||''))+'.xlsx';
+      var go=function(){xmsg('Excelファイルを作成中…');loadX().then(function(X){xmsg(shwWrite(X,s,L,name)?name+' を保存しました（'+L.length+'行）。':'ファイルを保存できませんでした。')},function(){xmsg('Excel作成機能を読み込めませんでした（電波を確かめてもう一度）。')})};
+      var pr=shwProblems(L);if(!pr.length)return go();
+      setTimeout(function(){dialog('確かめてください（'+pr.length+'件）','<p>会計ソフトで取り込めない・合わない仕訳があるかもしれません。</p><ul class="mut" id="axp">'+pr.slice(0,50).map(function(t){return '<li>'+esc(t)+'</li>'}).join('')+(pr.length>50?'<li>ほか '+(pr.length-50)+'件</li>':'')+'</ul>',[['このまま書き出す',go],['やめて直す',function(){},1]])},0)},1]])});
 
 /* ===== CSVの取り込み ===== */
 function parseCSV(s){var rows=[],row=[],f='',q=false,i=0,d=s.indexOf('\t')>=0&&s.split('\n')[0].indexOf(',')<0?'\t':',';
@@ -478,10 +598,11 @@ $('#cexport').addEventListener('click',function(){var rows=visRows(checkRows().r
 /* ===== 項目設計 ===== */
 function openDesign(){draft=clone(schemaNow());$('#dmsg').textContent='';renderDesign()}
 function renderDesign(){$('#dname').value=draft.name;
-  $('#dfields').innerHTML=draft.fields.map(function(f,i){return '<div class="drow" data-i="'+i+'"><input aria-label="項目名" data-k="n" value="'+esc(f.n)+'" placeholder="項目名"><select aria-label="種類" data-k="t">'+TYPES.map(function(a){return '<option value="'+a[0]+'"'+(a[0]===f.t?' selected':'')+'>'+a[1]+'</option>'}).join('')+'</select><label class="chk"><input type="checkbox" data-k="req"'+(f.req?' checked':'')+'> 必須</label><div class="mv"><button type="button" data-m="-1" aria-label="上へ">↑</button><button type="button" data-m="1" aria-label="下へ">↓</button><button type="button" data-x="1" aria-label="この項目を削除">✕</button></div>'+(f.t==='select'?'<input class="opts" aria-label="選択肢" data-k="o" value="'+esc(f.o)+'" placeholder="選択肢をカンマ区切りで（例: 未対応,対応中,完了）">':'')+'</div>'}).join('')}
+  $('#dfields').innerHTML=draft.fields.map(function(f,i){return '<div class="drow" data-i="'+i+'"><input aria-label="項目名" data-k="n" value="'+esc(f.n)+'" placeholder="項目名"><select aria-label="種類" data-k="t">'+TYPES.map(function(a){return '<option value="'+a[0]+'"'+(a[0]===f.t?' selected':'')+'>'+a[1]+'</option>'}).join('')+'</select><label class="chk"><input type="checkbox" data-k="req"'+(f.req?' checked':'')+'> 必須</label><div class="mv"><button type="button" data-m="-1" aria-label="上へ">↑</button><button type="button" data-m="1" aria-label="下へ">↓</button><button type="button" data-x="1" aria-label="この項目を削除">✕</button></div>'+(f.t==='select'||f.t==='combo'?'<textarea class="opts" aria-label="選択肢" data-k="o" rows="'+Math.min(6,Math.max(2,opts(f).length))+'" placeholder="選択肢を1行に1つ（またはカンマ区切り。例: 未対応,対応中,完了）">'+esc(opts(f).join('\n'))+'</textarea>':'')+'</div>'}).join('')}
 $('#dname').addEventListener('input',function(e){draft.name=e.target.value});
 $('#dfields').addEventListener('input',function(e){var k=e.target.dataset.k,row=e.target.closest('.drow');if(!k||!row)return;var f=draft.fields[+row.dataset.i];
   f[k]=k==='req'?e.target.checked:e.target.value;if(k==='t')renderDesign()});
+$('#dfields').addEventListener('change',function(e){if(e.target.dataset.k==='t'){var row=e.target.closest('.drow'),f=row&&draft.fields[+row.dataset.i];if(f&&(f.t==='select'||f.t==='combo')&&f.o)f.o=opts(f).join('\n')}});
 $('#dfields').addEventListener('click',function(e){var b=e.target.closest('button'),row=e.target.closest('.drow');if(!b||!row)return;var i=+row.dataset.i,F=draft.fields;
   if(b.dataset.x){var f=F[i],n=live().filter(function(r){var x=(r.v||{})[f.id];return x!==undefined&&x!==''&&x!==false}).length;
     if(n&&!confirm('「'+(f.n||'名前なし')+'」には入力済みのデータが'+n+'件あります。項目を外すと一覧・書き出しに出なくなります（データは残ります）。外しますか？'))return;F.splice(i,1)}

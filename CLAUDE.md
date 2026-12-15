@@ -734,4 +734,5 @@ Excel出力の前の確認（`exportCheck`）の2つめ以降に「← 前のチ
 - 元は claude.ai のアーティファクト（引き継ぎ書つき）。送迎表とは別のスプレッドシート・別の Apps Script に貼る（`kantan-db/README.md` に手順）。`Code.gs`＋`index.html`（HTML の名前は `index`）、ビルドなし
 - 保存：隠しシート `_records` に1件1行（JSON）、`_meta` に項目設計・No.。画面は差分（`patch`）だけ送る → サーバーがロックして重ねる（`apply_`・`patch_`、画面は `patchRec`＝同じ決まり）。操作ID `opId` で二重にしない。未送信は端末 `kdb:q1` に即保存・自動再送・1件だけ失敗したものは「確認」で見せる（消さない）。削除はゴミ箱（`del`）。No. は作るときにサーバーが決め、使い回さない（`maxNo`）。変更履歴に前の値。「一覧」シートは見る用
 - 照合メモ（`ckm`）・照合の表示ごとの書き出し・CSV取り込み・バックアップ(JSON)・一覧の「さらに表示」
-- テスト `kantan-db/test-server.js`（`test.sh` に入れた）・`kantan-db/test-ui.js`（`test.sh ui`）
+- テスト `kantan-db/test-server.js`（`test.sh` に入れた）・`kantan-db/test-ui.js`・`kantan-db/test-shiwake.js`（`test.sh ui`）
+- 会計ソフトの仕訳（2026-12-15 依頼者が「Excel読込みのための仕訳抽出」を送った「打ったデータをこの形で会計ソフトに飲み込ませる」）：項目設計「仕訳のExcelから作る」（`readAccSheet`・`shwSchema`：見出しの名前で列を探す・科目／補助（`01 名前【科目名】`）／部門／取引先を選択肢に・`kind:'shiwake'`、項目の役目 `r`＝date vno dacc dsub ddep cacc csub cdep amt camt party memo）、一覧「会計ソフト用Excel」（`shwWrite`：44列 `ACC_HEAD`・日付は yyyy/mm/dd;@・伝票番号と列38の9（貸方がある行だけ）は 0_・金額は #,##0・コードは文字 @、書き出す前の確かめ `shwProblems`＝伝票ごとの借方・貸方の合計など）。選択肢は改行区切りも（「工具、器具及び備品」）・種類「文字（候補つき）」`combo`。依頼者の6月のファイル（476行）で取り込み→書き出しが元と全セル同じを確かめた（ファイルはリポジトリに入れない）

@@ -163,18 +163,22 @@ function saveSchema_(schema, baseRev, opId) {
   return { schema: s, rev: rev + 1 };
 }
 
-var TYPES_ = ['text', 'textarea', 'number', 'date', 'select', 'check', 'email', 'tel'];
+var TYPES_ = ['text', 'textarea', 'number', 'date', 'select', 'combo', 'check', 'email', 'tel'];
 function cleanSchema_(s) {
   if (!s || !Array.isArray(s.fields) || !s.fields.length) throw new Error('項目がありません');
   var seen = {};
-  return {
+  var out = {
     name: String(s.name || 'データ').slice(0, 40),
     fields: s.fields.slice(0, 100).map(function (f) {
       if (!ID_RE.test(String(f.id || '')) || seen[f.id]) throw new Error('項目のIDが正しくありません');
       seen[f.id] = 1;
-      return { id: f.id, n: String(f.n || '').slice(0, 60), t: TYPES_.indexOf(f.t) >= 0 ? f.t : 'text', req: !!f.req, o: String(f.o || '').slice(0, 2000) };
+      var o = { id: f.id, n: String(f.n || '').slice(0, 60), t: TYPES_.indexOf(f.t) >= 0 ? f.t : 'text', req: !!f.req, o: String(f.o || '').slice(0, 20000) };
+      if (/^[a-z]{1,10}$/.test(String(f.r || ''))) o.r = f.r;   // 仕訳の書き出しで使う役目（dacc など）
+      return o;
     })
   };
+  if (/^[a-z]{1,20}$/.test(String(s.kind || ''))) out.kind = s.kind;   // shiwake＝会計ソフト用の仕訳
+  return out;
 }
 
 /* バックアップから戻す：ここに無い（IDがちがう）データだけ足す。今あるデータは上書きしない */
