@@ -68,7 +68,7 @@ const ok = (name) => { n++; console.log("✔ " + name); };
   const id2 = serverRecs().find((r) => r.no === 2).id;
   await A2.click('nav [data-v="list"]'); await A2.click(`[data-d="${id2}"]`); await settle(A2);
   assert.strictEqual(serverRecs().find((r) => r.no === 2).del, 1);
-  await A2.click('nav [data-v="check"]');
+  await A2.click('nav [data-v="check"]'); await A2.selectOption("#cmode", "all");
   const nos = await A2.$$eval(".ckh b", (bs) => bs.map((b) => b.textContent.trim()));
   assert.deepStrictEqual(nos, ["No.1", "No.3", "No.4", "No.5"]);
   ok("削除しても No. は振り直されない（紙の番号とずれない）");

@@ -199,6 +199,52 @@ async function fixture(file, rows = ROWS) {
   if (process.env.KDB_SHOTS) await p.screenshot({ path: path.join(process.env.KDB_SHOTS, "ukagai_pc.png"), fullPage: true });
   ok("用紙の形の入力画面はスマホの幅でもはみ出さない");
 
+  // 照合：1枚ずつ（紙と同じ並び）・Enter／Backspace・検索・番号でまとめて確認完了／取り消し
+  await p.click('nav [data-v="check"]');
+  assert.strictEqual(await p.inputValue("#cmode"), "one"); assert.ok(await p.isVisible("#csheet")); assert.ok(!(await p.isVisible("#clist")));
+  const total = serverRecs().length;
+  await p.fill("#cq", "作品"); await p.waitForTimeout(100);
+  assert.match(await p.textContent("#csheet .snav b"), /^1 \/ 1枚目$/);
+  const on = await p.$$eval("#csheet .pp-opts span.on", (x) => x.map((e) => e.textContent));
+  assert.deepStrictEqual(on, ["収入", "生活介護かわつ", "作業会計"]);
+  assert.strictEqual(await p.textContent("#csheet .pp-amt .v"), "3,000"); assert.strictEqual(await p.textContent("#csheet .pp-date"), "2026年11月30日");
+  assert.strictEqual(await p.textContent("#csheet .pp-h"), "執行伺");
+  const offs = await p.$$eval("#csheet .pp-box .pp-opts:nth-child(2) span:not(.on)", (x) => x.map((e) => e.textContent));
+  assert.ok(offs.includes("生活介護よめしま") && offs.includes("放課後等デイサービス"), "選ばなかった事業も紙と同じに並ぶ " + offs);
+  if (process.env.KDB_SHOTS) await p.screenshot({ path: path.join(process.env.KDB_SHOTS, "sheet_pc.png"), fullPage: true });
+  await p.fill("#cq", ""); await p.waitForTimeout(100); await p.click("#csheet .snav b");
+  assert.strictEqual(await p.textContent("#csheet .snav b"), `1 / ${total}枚目`);
+  await p.keyboard.press("Enter"); assert.strictEqual(await p.textContent("#csheet .snav b"), `2 / ${total}枚目`);
+  await p.keyboard.press("Enter"); assert.strictEqual(await p.textContent("#csheet .snav b"), `3 / ${total}枚目`);
+  await p.keyboard.press("Backspace"); assert.strictEqual(await p.textContent("#csheet .snav b"), `2 / ${total}枚目`);
+  const id2 = await p.getAttribute("#csheet [data-sheet]", "data-sheet");
+  await p.click('#csheet [data-c="oknext"]'); assert.strictEqual(await p.textContent("#csheet .snav b"), `3 / ${total}枚目`);
+  await p.keyboard.press("Enter"); assert.strictEqual(await p.textContent("#csheet .snav b"), `4 / ${total}枚目`, "ボタンを押したあともEnterは次へ（ボタンを押し直さない）");
+  await settle(); assert.strictEqual(serverRecs().find((r) => r.id === id2).ck, "ok");
+  await p.fill("#cq", "2"); await p.keyboard.press("Tab"); await p.waitForTimeout(100);   // 数字だけ＝No.2 も探す
+  assert.ok((await p.textContent("#csheet .snav")).includes("No.2"));
+  await p.fill("#cq", ""); await p.waitForTimeout(100);
+  ok("照合を1枚ずつ紙と同じ並びで見る（Enter＝次・Backspace＝前・検索・確認完了にして次へ）");
+
+  const nos = serverRecs().map((r) => r.no).sort((x, y) => x - y), lo = nos[0], hi = nos[3];
+  await p.fill("#rfrom", String(lo)); await p.fill("#rto", "\uFF10".repeat(0) + String(hi).replace(/\d/g, (d) => String.fromCharCode(0xFF10 + +d)));   // 全角でも読む
+  let msg = ""; p.on("dialog", (d) => { msg = d.message(); });
+  await p.click("#rok"); await settle();
+  assert.match(msg, new RegExp(`No\\.${lo}〜No\\.${hi}の3件を確認完了`));
+  assert.strictEqual(serverRecs().filter((r) => r.no >= lo && r.no <= hi && r.ck === "ok").length, 4);
+  assert.strictEqual(serverRecs().filter((r) => r.ck === "ok").length, 4, "範囲の外は変えない");
+  await p.click("#rclr"); await settle();
+  assert.strictEqual(serverRecs().filter((r) => r.ck).length, 0, "確認を取り消すと未確認に戻る");
+  await p.click('#csheet [data-c="ok"]'); await settle(); assert.strictEqual(serverRecs().filter((r) => r.ck === "ok").length, 1);
+  assert.match(await p.textContent('#csheet [data-c="ok"]'), /取り消し/);
+  await p.click('#csheet [data-c="ok"]'); await settle(); assert.strictEqual(serverRecs().filter((r) => r.ck).length, 0, "1枚ずつでも確認完了を取り消せる");
+  ok("No.〇〜〇番をまとめて確認完了にする・あとから取り消す");
+
+  await p.setViewportSize({ width: 390, height: 800 });
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "照合もスマホの幅で横にはみ出さない");
+  if (process.env.KDB_SHOTS) await p.screenshot({ path: path.join(process.env.KDB_SHOTS, "sheet_390.png"), fullPage: true });
+  await p.setViewportSize({ width: 1100, height: 900 });
+
   assert.deepStrictEqual(errs, []);
   await browser.close();
   fs.rmSync(dir, { recursive: true, force: true });

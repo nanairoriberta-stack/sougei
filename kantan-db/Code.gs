@@ -146,7 +146,7 @@ function diffText_(b, a, names, isNew) {
     var n = names[k] || k;
     out.push(isNew ? n + ': ' + short_(y) : n + ': ' + short_(x) + ' → ' + short_(y));
   }
-  var CK = { ok: '一致', ng: '要確認' };
+  var CK = { ok: '確認完了', ng: '要確認' };
   if ((b.ck || '') !== (a.ck || '')) out.push('照合: ' + (CK[b.ck] || '未確認') + ' → ' + (CK[a.ck] || '未確認'));
   if ((b.ckm || '') !== (a.ckm || '')) out.push('照合メモ: ' + short_(b.ckm) + ' → ' + short_(a.ckm));
   return txt_(out.join(' ／ ').slice(0, 2000));
@@ -293,7 +293,7 @@ function viewAfter_(recs) {
 }
 function writeView_(recs) {
   var schema = metaAll_().schema || { name: 'データ', fields: [] }, fs = schema.fields;
-  var CK = { ok: '一致', ng: '要確認' };
+  var CK = { ok: '確認完了', ng: '要確認' };
   var head = ['No.'].concat(fs.map(function (f) { return f.n; }), ['登録日時', '更新日時', '照合', '照合メモ']);
   var rows = recs.filter(function (r) { return !r.del; }).sort(function (a, b) { return a.no - b.no; }).map(function (r) {
     return [r.no].concat(fs.map(function (f) {
