@@ -83,11 +83,11 @@ function specsFor(master, events, date) {
     const title0 = nm0 && !(t0 === nm0 || t0.startsWith(nm0 + " ") || t0.startsWith(nm0 + "　") || t0.startsWith(nm0)) ? `${nm0} ${t0 || "その他"}` : (t0 || (nm0 ? `${nm0} その他` : ""));
     // いきいきのコマは「中村 いきいき」だけ（日付・時刻は送迎表には出さない。2026-11-27 依頼者「いきいきサービスに日付と時間は送迎表の中には表示しないように」）
     const titleK = ev.label === "ikiiki" ? `${(ev.users || [])[0] || ""} いきいき`.trim() : title0;
-    out.push({ id: ev.id, rev: ev.rev, type: sg0.type, koma: !ev.sg, ik: ev.label === "ikiiki", title: titleK, whole: half ? true : whole, from, to, staff, users, half, wd: wdOf(date), biz: ev.biz === "houkago" ? "houkago" : "seikatsu", missingStaff,
+    out.push({ id: ev.id, rev: ev.rev, type: sg0.type, koma: !ev.sg, ik: ev.label === "ikiiki", title: ev.tbd && titleK ? `${titleK}（時間未定）` : titleK, whole: half ? true : whole, from, to, staff, users, half, wd: wdOf(date), biz: ev.biz === "houkago" ? "houkago" : "seikatsu", missingStaff,
       meet: appTime(sg0.meet), send: appTime(sg0.send), noMeet: sg0.noMeet || "", noSend: sg0.noSend || "", missing,
       reason: sg0.reason || "", note: sg0.note || "", deptId: dept ? dept.id : "",
       goMeet: !!sg0.goMeet, goSend: !!sg0.goSend, meetTbd: !!sg0.meetTbd, sendTbd: !!sg0.sendTbd, wstart: appTime(sg0.wstart), wend: appTime(sg0.wend), meetPlace: sg0.meetPlace || "", sendPlace: sg0.sendPlace || "", noRide: !!sg0.noRide, libOnly: !!sg0.libOnly, afrom: appTime(sg0.afrom), ato: appTime(sg0.ato), noAway: !!sg0.noAway, shuku: !!sg0.shuku, tbd: !!sg0.tbd, kAt: appTime(sg0.kAt), at: appTime(sg0.at), ats: (sg0.ats || []).map(appTime).filter(Boolean),
-      evTbd: !!ev.tbd, memo: ev.tbd ? (memoOf(ev) ? `時間未定・${memoOf(ev)}` : "時間未定") : memoOf(ev), missUsers: missingUsers, lib: sg0.lib || "off", libParts: sg0.type === "liberta" ? libParts(ev, date) : null });
+      evTbd: !!ev.tbd, memo: memoOf(ev), missUsers: missingUsers, lib: sg0.lib || "off", libParts: sg0.type === "liberta" ? libParts(ev, date) : null });
   }
   return out;
 }
@@ -114,7 +114,7 @@ function blocksOf(spec) {
     const f0 = toMinX(spec.from), t0 = toMinX(spec.to), dur = f0 != null && t0 != null && t0 > f0 ? t0 - f0 : 0;
     // 時間未定のヘルプは 8:30 に「時間未定」のコマ（特記事項に時刻を出さない wholeDay。2026-12-15）
     return who.map((sid) => Object.assign({ id: `cal_${spec.id}_${sid}`, kind: "help", time: spec.from || "8:30", staffId: sid,
-      label: names || spec.note, vehicleId: "", userIds: spec.users.map((u) => u.id), calId: spec.id }, note ? { note } : {}, dur > 0 ? { durMin: dur } : {}, spec.from ? {} : { wholeDay: true }));
+      label: (names || spec.note) + (spec.evTbd ? "（時間未定）" : ""), vehicleId: "", userIds: spec.users.map((u) => u.id), calId: spec.id }, note ? { note } : {}, dur > 0 ? { durMin: dur } : {}, spec.from ? {} : { wholeDay: true }));
   }
   if (spec.type !== "staff_off" && spec.type !== "staff_plan") return [];
   if (spec.type === "staff_off" && (spec.whole || spec.half)) return [];

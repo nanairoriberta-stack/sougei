@@ -295,11 +295,11 @@ console.log('place OK');
           {id:'tb3',rev:1,date:D,endDate:D,allDay:true,tbd:true,start:'',end:'',label:'other',title:'会議',tanto:['日野']}];
  const z=C.reconcile(m,sheet,U,D);
  const h1=z.blocks.find(b=>b.id==='cal_tb1___hold__');
- assert.ok(h1&&h1.kind==='help'&&h1.time==='8:30'&&h1.wholeDay&&/時間未定/.test(h1.note)&&/病院/.test(h1.note),'時間未定のヘルプは保留の8:30に '+JSON.stringify(h1));
+ assert.ok(h1&&h1.kind==='help'&&h1.time==='8:30'&&h1.wholeDay&&h1.label==='森（時間未定）'&&h1.note==='病院','時間未定のヘルプは保留の8:30に '+JSON.stringify(h1));
  const p1=z.blocks.find(b=>b.id===`cal_tb2_${S('日野').id}`);
- assert.ok(p1&&p1.time==='8:30'&&p1.durMin===60&&p1.wholeDay&&p1.note==='時間未定','時間未定のモニタリングは担当の欄の8:30に1時間 '+JSON.stringify(p1));
+ assert.ok(p1&&p1.time==='8:30'&&p1.durMin===60&&p1.wholeDay&&p1.label==='モニタリング（森）（時間未定）'&&!p1.note,'時間未定のモニタリングは担当の欄の8:30に1時間 '+JSON.stringify(p1));
  const o1=z.blocks.find(b=>b.id===`cal_tb3_${S('日野').id}`);
- assert.ok(o1&&o1.time==='8:30'&&o1.note==='時間未定','時間未定のその他予定 '+JSON.stringify(o1));
+ assert.ok(o1&&o1.time==='8:30'&&o1.label==='会議（時間未定）','時間未定のその他予定 '+JSON.stringify(o1));
 }
 console.log('monitor OK');
 // ===== 利用日外利用：その日だけ利用日にする（送迎表の「今日だけ利用」）。迎え・送りの変更も一緒に =====
