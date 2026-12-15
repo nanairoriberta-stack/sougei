@@ -1319,7 +1319,9 @@ const D = path.join(__dirname, "../gas/out");
     assert.deepStrictEqual(await P.$$eval("[data-chat-node]", (b) => b.map((x) => x.textContent)), ["ヘルプ", "生活介護", "リベルタ", "その他"]);
     await node("ヘルプ");
     assert.deepStrictEqual(await P.$$eval("[data-chat-node]", (b) => b.map((x) => x.textContent)), ["居宅", "移動支援", "定期ヘルプキャンセル", "いきいき利用"]);
-    await node("居宅"); await nm("黒", "黒田"); await day("2026-12-17"); await tm("08:00"); await pk("60");
+    await node("居宅"); await nm("黒", "黒田"); await day("2026-12-17");
+    assert.match(await P.locator("[data-chat-skip]").textContent(), /時間未定/, "時刻の質問の下に「時間未定」");
+    await tm("08:00"); await pk("60");
     await skip();   // 行き先：家
     await skip();   // 担当：まだ決まっていない
     assert.match(await P.locator("[data-chat-title]").textContent(), /黒田 ヘルプ/, "確かめの画面");
@@ -1566,6 +1568,30 @@ const D = path.join(__dirname, "../gas/out");
     const ev = Object.values(api(t, "docs.query", [{ col: "days", from: "2026-01-01", to: "2027-12-31" }]).data).flatMap((d) => Object.values(d.events || {})).find((e) => e.label === "help" && e.start === "09:00" && !e.deleted);   // 入る日は開いている日（テストの流れで変わる）
     assert.ok(ev && ev.end === "12:30", "9:00〜12:30のヘルプ " + JSON.stringify(ev && [ev.start, ev.end]));
     global.__longHelp = ev.id; console.log("長いヘルプ：カレンダーに 9:00〜12:30"); }
+  { // 時間未定（2026-12-15 依頼者「時間未定ボタンを時間選ぶとこの下に」）：チェックで時刻・ヘルプの時間の欄が消え、時刻なし＋tbd で保存。外すと戻る
+    await add("help"); await A.pg.click('[data-sgpick="users"][data-name="中村"]').catch(async () => { await A.pg.fill("#f-sgq-users", "中村"); await A.pg.waitForTimeout(300); await A.pg.click('[data-sgpick="users"][data-name="中村"]'); });
+    assert.ok(await A.pg.locator("[data-tbd]").isVisible(), "時間未定のチェックが出る");
+    const below = await A.pg.evaluate(() => document.querySelector("#w-start").getBoundingClientRect().bottom <= document.querySelector("[data-tbd]").getBoundingClientRect().top + 2);
+    assert.ok(below, "時刻の欄の下にある");
+    await A.pg.check("[data-tbd]"); await A.pg.waitForTimeout(300);
+    assert.ok(!(await A.pg.locator("#w-start").isVisible()), "時刻の欄が消える");
+    assert.strictEqual(await A.pg.locator('input[name="w-hdur"]').count(), 0, "ヘルプの時間も消える");
+    await A.pg.locator(".sheet").screenshot({ path: "g_tbd.png" });
+    await A.pg.uncheck("[data-tbd]"); await A.pg.waitForTimeout(300);
+    assert.ok(await A.pg.locator("#w-start").isVisible(), "外すと時刻の欄が戻る");
+    await A.pg.check("[data-tbd]"); await A.pg.waitForTimeout(300); await A.pg.fill("#f-memo", "未定テスト"); await save();
+    const ev = Object.values(api(t, "docs.query", [{ col: "days", from: "2026-01-01", to: "2027-12-31" }]).data).flatMap((d) => Object.values(d.events || {})).find((e) => e.label === "help" && e.memo === "未定テスト" && !e.deleted);
+    assert.ok(ev && ev.tbd === true && ev.allDay && !ev.start, "時間未定で保存 " + JSON.stringify(ev && [ev.tbd, ev.allDay, ev.start]));
+    assert.ok(await A.pg.locator("text=時間未定").count(), "一覧に「時間未定」");
+    // その他予定でも（終日のチェックは隠れる）
+    await add("other"); assert.ok(await A.pg.locator("[data-tbd]").isVisible(), "その他予定にも");
+    await A.pg.check("[data-tbd]"); await A.pg.waitForTimeout(300);
+    assert.ok(!(await A.pg.locator("#f-allday").isVisible()), "終日のチェックは隠れる");
+    await A.pg.click("[data-close]"); await A.pg.waitForTimeout(300);
+    if (await A.pg.locator("[data-draft-drop]").count()) { await A.pg.click("[data-draft-drop]"); await A.pg.waitForTimeout(300); }
+    // 職員休み・休日出勤には出ない
+    await add("hwork"); assert.strictEqual(await A.pg.locator("[data-tbd]").count(), 0, "休日出勤には出ない"); await A.pg.click("[data-close]"); await A.pg.waitForTimeout(300);
+    console.log("時間未定 OK"); }
   // 利用者休み：欠席（理由つき）
   const absent = m.users.find((u) => !["森", "中村"].includes(u.name) && u.name.length >= 2).name;
   await add("user"); await pick("users", absent); await A.pg.click('[data-fill="w-reason"][data-v="体調不良"]'); await save();

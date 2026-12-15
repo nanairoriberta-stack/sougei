@@ -60,6 +60,8 @@ function normEvent(r, id, depth) {
     // いきいき（泊まり）：本当の入る日時・帰る日時（カレンダーには泊まる日＝date〜endDate だけ出す。帰る日は出さない。2026-11-27 依頼者）
     // 利用者その他を送迎表に載せない（2026-12-04 依頼者「送迎表に出すのチェックボックスほしい」。チェックを外したものだけ noKoma）
     ...(r.label === "uother" && r.noKoma === true ? { noKoma: true } : {}),
+    // 時間未定（2026-12-15 依頼者「時間未定ボタン」）：時刻なし（終日と同じ持ち方）で、表示は「時間未定」。送迎表は 8:30 のコマに「時間未定」
+    ...(r.tbd === true && allDay ? { tbd: true } : {}),
     ...(r.label === "ikiiki" && r.stay && DATE_RE.test(r.stay.from) && DATE_RE.test(r.stay.to) && r.stay.to >= r.stay.from
       ? { stay: { from: r.stay.from, fromT: TIME_RE.test(r.stay.fromT) ? r.stay.fromT : "", to: r.stay.to, toT: TIME_RE.test(r.stay.toT) ? r.stay.toT : "" } } : {}),
   };

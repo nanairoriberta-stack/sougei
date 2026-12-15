@@ -86,7 +86,7 @@ function specsFor(master, events, date) {
       meet: appTime(sg0.meet), send: appTime(sg0.send), noMeet: sg0.noMeet || "", noSend: sg0.noSend || "", missing,
       reason: sg0.reason || "", note: sg0.note || "", deptId: dept ? dept.id : "",
       goMeet: !!sg0.goMeet, goSend: !!sg0.goSend, meetTbd: !!sg0.meetTbd, sendTbd: !!sg0.sendTbd, wstart: appTime(sg0.wstart), wend: appTime(sg0.wend), meetPlace: sg0.meetPlace || "", sendPlace: sg0.sendPlace || "", noRide: !!sg0.noRide, libOnly: !!sg0.libOnly, afrom: appTime(sg0.afrom), ato: appTime(sg0.ato), noAway: !!sg0.noAway, shuku: !!sg0.shuku, tbd: !!sg0.tbd, kAt: appTime(sg0.kAt), at: appTime(sg0.at), ats: (sg0.ats || []).map(appTime).filter(Boolean),
-      memo: memoOf(ev), missUsers: missingUsers, lib: sg0.lib || "off", libParts: sg0.type === "liberta" ? libParts(ev, date) : null });
+      evTbd: !!ev.tbd, memo: ev.tbd ? (memoOf(ev) ? `時間未定・${memoOf(ev)}` : "時間未定") : memoOf(ev), missUsers: missingUsers, lib: sg0.lib || "off", libParts: sg0.type === "liberta" ? libParts(ev, date) : null });
   }
   return out;
 }
@@ -105,14 +105,15 @@ function midOf(s, wd, off) {
 
 function blocksOf(spec) {
   if (spec.type === "help") {                              // ヘルプ：開始時刻に【ヘルプ（利用者）】。職員が無ければ保留欄（担当者が送迎表で割り当てる）。長さは送迎表の決まり（既定1時間）
-    if (!spec.from) return [];
+    if (!spec.from && !spec.evTbd) return [];
     const who = spec.staff.length ? spec.staff.map((s) => s.id) : [HOLD_ID];
     const names = spec.users.map((u) => u.name).concat(spec.users.length ? [] : (spec.missUsers || [])).join("・");
     const note = withMemo(names && spec.note && spec.note !== names ? spec.note : "", spec.memo);   // 家以外の行き先・メモは（ ）書きで出る
     // ヘルプの時間（カレンダーで30分・1時間などを選ぶ＝開始〜終了。2026-10-30〜）。選んでいない古い予定は送迎表の決まり（既定1時間）
     const f0 = toMinX(spec.from), t0 = toMinX(spec.to), dur = f0 != null && t0 != null && t0 > f0 ? t0 - f0 : 0;
-    return who.map((sid) => Object.assign({ id: `cal_${spec.id}_${sid}`, kind: "help", time: spec.from, staffId: sid,
-      label: names || spec.note, vehicleId: "", userIds: spec.users.map((u) => u.id), calId: spec.id }, note ? { note } : {}, dur > 0 ? { durMin: dur } : {}));
+    // 時間未定のヘルプは 8:30 に「時間未定」のコマ（特記事項に時刻を出さない wholeDay。2026-12-15）
+    return who.map((sid) => Object.assign({ id: `cal_${spec.id}_${sid}`, kind: "help", time: spec.from || "8:30", staffId: sid,
+      label: names || spec.note, vehicleId: "", userIds: spec.users.map((u) => u.id), calId: spec.id }, note ? { note } : {}, dur > 0 ? { durMin: dur } : {}, spec.from ? {} : { wholeDay: true }));
   }
   if (spec.type !== "staff_off" && spec.type !== "staff_plan") return [];
   if (spec.type === "staff_off" && (spec.whole || spec.half)) return [];
@@ -125,8 +126,8 @@ function blocksOf(spec) {
   }
   return spec.staff.map((s) => {
     // その他の予定から作るコマ（koma）の終日は 8:30 から1時間（利用者その他と同じ。勤務時間いっぱいのコマにしない）
-    const from = spec.whole ? (spec.koma ? "8:30" : (s.start || "8:30")) : spec.from;
-    const to = spec.whole ? (spec.koma ? "9:30" : (s.end || "17:30")) : spec.to;
+    const from = spec.whole ? (spec.koma || spec.evTbd ? "8:30" : (s.start || "8:30")) : spec.from;
+    const to = spec.whole ? (spec.koma || spec.evTbd ? "9:30" : (s.end || "17:30")) : spec.to;
     const dur = Math.max(15, (toMinX(to) ?? toMinX(from) + 60) - toMinX(from));
     return Object.assign({ id: `cal_${spec.id}_${s.id}`, kind: "block", time: from, durMin: dur, staffId: s.id,
       label: spec.type === "staff_off" ? `不在（${spec.title}）` : spec.title, calId: spec.id }, spec.whole ? { wholeDay: true } : {}, spec.memo && spec.type !== "staff_off" ? { note: spec.memo } : {});
