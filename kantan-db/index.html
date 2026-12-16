@@ -638,19 +638,19 @@ function ymdJ(d){var p=/^(\d{4})-(\d{2})-(\d{2})$/.exec(d||'');return p?(+p[1])+
 function pastFind(q){var ws=String(q||'').split(/[\s　]+/).map(nrm).filter(Boolean);if(!ws.length)return null;var q0=ws.join('');
   var hit=pastIdx().filter(function(e){return ws.every(function(w){return e.k.indexOf(w)>=0})});
   hit.forEach(function(e){e.sc=e.k===q0?2:1});
-  hit.sort(function(a,b){return b.sc-a.sc||b.n-a.n||(a.d<b.d?1:a.d>b.d?-1:0)});
+  hit.sort(function(a,b){return b.n-a.n||b.sc-a.sc||(a.d<b.d?1:a.d>b.d?-1:0)});
   var tally=new Map();hit.forEach(function(e){tally.set(e.a,(tally.get(e.a)||0)+e.n)});
   return {hit:hit,acc:Array.from(tally.entries()).sort(function(a,b){return b[1]-a[1]})}}
+var PAST_N=3; /* 出す候補の数（2026-12-16 依頼者「3つくらいで十分」） */
 function itemField(){var s=schemaNow();return s.kind==='ukagai'?roleF(s,'item'):null}
 function renderPast(){var box=document.getElementById('pastBox'),fi=itemField();if(!box||!fi)return;var el=document.getElementById('i_'+fi.id);
   var r=pastFind(el&&el.value);if(!r||!pastIdx().length){box.hidden=true;box.innerHTML='';return}
   var html;
   if(!r.hit.length)html='<p class="past-h">過去のデータに「'+esc(el.value.trim())+'」に合うものはありません。短い言葉（例：「手数料」）で探すと見つかることがあります。</p>';
-  else html='<p class="past-h">過去のデータ（'+r.hit.length+'件が合います）。押すとその科目が入ります。</p>'+
-    (r.acc.length>1?'<div class="past-acc"><span>よく使う科目：</span>'+r.acc.slice(0,4).map(function(a){return '<button type="button" data-pacc="'+esc(a[0])+'">'+esc(a[0])+' <small>'+a[1]+'回</small></button>'}).join('')+'</div>':'')+
-    '<ul>'+r.hit.slice(0,8).map(function(e){return '<li><button type="button" data-pacc="'+esc(e.a)+'"><b>'+esc(e.m)+'</b><span>'+esc(e.a)+'</span><small>'+
+  else html='<p class="past-h">過去のデータ（よく使う順）。押すとその科目が入ります。</p>'+
+    '<ul>'+r.hit.slice(0,PAST_N).map(function(e){return '<li><button type="button" data-pacc="'+esc(e.a)+'"><b>'+esc(e.m)+'</b><span>'+esc(e.a)+'</span><small>'+
       [e.p,e.d?(e.n>1?'最後 ':'')+ymdJ(e.d):'',e.amt!=null?e.amt.toLocaleString('ja-JP')+'円':'',e.n+'回',e.mine?'このアプリで入力':''].filter(Boolean).join('・')+'</small></button></li>'}).join('')+'</ul>'+
-    (r.hit.length>8?'<p class="past-h" style="margin:6px 0 0">ほかに'+(r.hit.length-8)+'件。言葉を足すとしぼれます（空白で区切ると両方を含むもの）。</p>':'');
+    (r.hit.length>PAST_N?'<p class="past-h" style="margin:6px 0 0">ほかに'+(r.hit.length-PAST_N)+'件。言葉を足すとしぼれます（空白で区切ると両方を含むもの）。</p>':'');
   box.innerHTML=html;box.hidden=false}
 function setAcc(acc){var f=roleF(schemaNow(),'acc'),el=f&&document.getElementById('i_'+f.id);if(!el)return;
   if(el.tagName==='SELECT'&&!Array.prototype.some.call(el.options,function(o){return o.value===acc})){var o=document.createElement('option');o.textContent=acc;el.appendChild(o)}

@@ -207,6 +207,8 @@ async function fixture(file, rows = ROWS) {
     [7, 3, ["6231", "その他の管理費", "01", "雑費", "", "", 110], ["1111", "現金", "01", "運営会計", "", "", 110], "", "見本市", "証明書　手数料"],
     [8, 4, ["1111", "現金", "01", "運営会計", "", "", 5000], ["1113", "普通預金", "01", "見本銀行", "", "", 5000], "", "見本銀行", "預金引き出し"],
     [9, 5, ["6116", "燃料費", "", "", "", "", 3000], ["1111", "現金", "01", "運営会計", "", "", 3000], "", "見本石油", "ガソリン代"],
+    [2, 6, ["6230", "支払手数料", "", "", "", "", 660], ["1111", "現金", "01", "運営会計", "", "", 660], "", "見本銀行", "口振手数料"],
+    [1, 7, ["6230", "支払手数料", "", "", "", "", 550], ["1111", "現金", "01", "運営会計", "", "", 550], "", "見本銀行", "IB手数料"],
   ];
   const src3 = path.join(dir, "past.xlsx"); await fixture(src3, ROWS3);
   await p.click('nav [data-v="design"]');
@@ -214,9 +216,9 @@ async function fixture(file, rows = ROWS) {
   const xl = { mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" };
   await p.setInputFiles("#pastFile", [{ name: "past.xlsx", ...xl, buffer: fs.readFileSync(src3) }, { name: "uk.xlsx", ...xl, buffer: fs.readFileSync(src2) }]);
   await p.waitForFunction(() => /ファイルを読みました/.test(document.querySelector("#pmsg").textContent), null, { timeout: 15000 });
-  assert.match(await p.textContent("#pmsg"), /8行を足しました.*今の過去のデータ：8行（2026年：6月）/);
+  assert.match(await p.textContent("#pmsg"), /10行を足しました.*今の過去のデータ：10行（2026年：6月）/);
   const pl = JSON.parse(g.ctx.api("pastList", [])).data;
-  assert.strictEqual(pl.length, 8, "現金と預金のあいだ（預金引き出し）は入れない");
+  assert.strictEqual(pl.length, 10, "現金と預金のあいだ（預金引き出し）は入れない");
   assert.deepStrictEqual(pl.find((a) => a[2] === "作品売上").slice(1, 4), ["収入", "作品売上", "4112 事業収益／01 生活介護事業収益"]);
   await p.setInputFiles("#pastFile", [{ name: "past.xlsx", ...xl, buffer: fs.readFileSync(src3) }]);
   await p.waitForFunction(() => /0行を足しました/.test(document.querySelector("#pmsg").textContent), null, { timeout: 15000 });
@@ -229,9 +231,9 @@ async function fixture(file, rows = ROWS) {
   await p.fill(`#i_${U.item.id}`, "手数料");
   await p.waitForSelector("#pastBox:not([hidden])");
   const items = await p.$$eval("#pastBox li button", (bs) => bs.map((b) => [b.querySelector("b").textContent, b.querySelector("span").textContent]));
-  assert.deepStrictEqual(items, [["振込手数料", "6230 支払手数料"], ["証明書　手数料", "6231 その他の管理費／01 雑費"]], "よく使うものが先");
+  assert.deepStrictEqual(items, [["振込手数料", "6230 支払手数料"], ["証明書　手数料", "6231 その他の管理費／01 雑費"], ["口振手数料", "6230 支払手数料"]], "候補は3つまで・よく使うもの→新しいものが先");
   assert.match(await p.textContent("#pastBox li button small"), /見本銀行・最後 2026\/6\/6・220円・2回/);
-  assert.match(await p.textContent("#pastBox .past-acc"), /6230 支払手数料 2回/);
+  assert.match(await p.textContent("#pastBox"), /ほかに1件/);
   await p.click("#pastBox li:nth-child(2) button");
   assert.strictEqual(await p.inputValue(`#i_${U.acc.id}`), "6231 その他の管理費／01 雑費");
   assert.ok(await p.isHidden("#pastBox")); assert.strictEqual(await p.inputValue(`#i_${U.item.id}`), "手数料", "購入物はそのまま");
