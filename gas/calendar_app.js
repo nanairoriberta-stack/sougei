@@ -1362,19 +1362,32 @@ const CQ=(()=>{
   const tanto=(ask)=>who("staff",ask||"担当職員はだれですか？",{opt:"まだ決まっていない"});
   const plan=[who("users","利用者はだれですか？"),date,...[tmTbd("何時からですか？"),tm("何時までですか？","end",{when:d=>!d.tbd,after:"start"})],place,tanto()];
   // 迎え変更・送り変更（k＝meet／send）
-  const ride=k=>{const nm=k==="meet"?"迎え":"送り",M=k+"M",TM=k==="meet"?"mtm":"stm",PL=k==="meet"?"mplace":"splace",NT=k==="meet"?"nrmt":"nrst",NO=k==="meet"?"nrmo":"nrso";
-    return[who("users","利用者はだれですか？"),date,
-      pick(`${nm}をどう変えますか？`,d=>[["time:time",`時刻を変える`],["time:keep",`時刻はいつものまま、${nm}先だけ変える`],["time:tbd",`時刻は未定`],...goOpt(d.label,k,d.w).map(([v,l])=>["go",l]),...nrOpts(k,d.w[M]).map(([v,l])=>[v,l+`（${nm}なし）`]),["other",`その他の理由で${nm}なし`]],
+  // 利用日外利用（ex）は「いつもの時刻（変えない）」も（2026-12-16 依頼者「会話で予定入れるやつもこれらの入力の変更に対応して」）
+  const rideQ=(k,ex)=>{const nm=k==="meet"?"迎え":"送り",M=k+"M",TM=k==="meet"?"mtm":"stm",PL=k==="meet"?"mplace":"splace",NT=k==="meet"?"nrmt":"nrst",NO=k==="meet"?"nrmo":"nrso";
+    return[
+      pick(ex?`${nm}はどうしますか？`:`${nm}をどう変えますか？`,d=>[...(ex?[["same",`いつもの時刻（変えない）`]]:[]),["time:time",`時刻を変える`],["time:keep",`時刻はいつものまま、${nm}先だけ変える`],["time:tbd",`時刻は未定`],...goOpt(d.label,k,d.w).map(([v,l])=>["go",l]),...nrOpts(k,d.w[M]).map(([v,l])=>[v,l+`（${nm}なし）`]),["other",`その他の理由で${nm}なし`]],
         (d,v)=>{if(v.startsWith("time:")){d.w[M]="time";d.w[TM]=v.slice(5)}else d.w[M]=v}),
       wt(`${nm}の時刻は何時ですか？`,k,{when:d=>d.w[M]==="go"||(d.w[M]==="time"&&d.w[TM]==="time"),dflt:d=>d.w[M]==="time"?defTimeOf(k,d.w,d):""}),
       text(`${nm}先はどこですか？`,d=>d.w[PL],(d,v)=>{d.w[PL]=v},{when:d=>d.w[M]==="time"&&d.w[TM]==="keep",ph:"例：実家・病院"}),
       text(`${nm}先は変わりますか？`,d=>d.w[PL],(d,v)=>{d.w[PL]=v},{when:d=>d.w[M]==="go"||(d.w[M]==="time"&&d.w[TM]!=="keep"),skip:"変わらない",ph:"例：実家・病院"}),
       text(`${nm}なしの理由は何ですか？`,d=>d.w[NO],(d,v)=>{d.w[NO]=v},{when:d=>d.w[M]==="other",ph:k==="meet"?"例：祖母送り":"例：祖母迎え"}),
       wt(`時刻はわかりますか？`,NT,{when:d=>String(d.w[M]).startsWith("r:")||d.w[M]==="other",skip:"わからない"})]};
+  const ride=k=>[who("users","利用者はだれですか？"),date,...rideQ(k)];
+  // 複数えらぶ（t:"multi"）：ボタンを押して印を付け、「次へ」
+  const multi=(ask,opts,set,o={})=>Object.assign({t:"multi",ask,opts,set},o);
+  const has=(x)=>d=>(d.w._ex||[]).includes(x)||(x==="away"&&d.label==="shift"&&d.w.kinmu==="中抜け");   // 勤務「中抜け」は中抜けの時間をいつも聞く
+  // 中抜け・その日の部署・ﾘﾍﾞﾙﾀのみ・理由（時間変更・休日出勤。いつもの入力画面と同じ。2026-12-16）
+  const awayQ=[pick("中抜け（いない時間）はどうしますか？",d=>{const si=staffInfo((d.w.staff||[])[0],d.date,bizOf(d));return[["time","時間を入れる"],...(si.a?[["none",`この日はなし（いつもは${si.a[0]}〜${si.a[1]}）`]]:[])]},(d,v)=>{d.w.awM=v},{when:d=>has("away")(d)&&!(d.label==="shift"&&d.w.kinmu==="中抜け")}),
+    wt("中抜けは何時からですか？","afrom",{when:d=>has("away")(d)&&d.w.awM==="time",dflt:d=>{const si=staffInfo((d.w.staff||[])[0],d.date,bizOf(d));return si.a?hm2(si.a[0]):""}}),
+    wt("中抜けは何時までですか？","ato",{when:d=>has("away")(d)&&d.w.awM==="time",dflt:d=>{const si=staffInfo((d.w.staff||[])[0],d.date,bizOf(d));return si.a?hm2(si.a[1]):""}})];
+  const deptQ=pick("その日の部署はどこですか？",d=>{const u=usualDept((d.w.staff||[])[0],d.date,bizOf(d));return[["",u?`${u}（いつも）`:"いつもどおり"],...SGN.depts.filter(x=>x!==u).map(x=>[x,x])]},(d,v)=>{d.w.dept=v},{when:has("dept")});
+  const libQ=pick("この日は ﾘﾍﾞﾙﾀ（ﾏﾝｼｮﾝ）のみですか？",()=>[["y","はい（送迎には入らない）"],["n","いいえ"]],(d,v)=>{d.w.libOnly=v==="y"},{when:d=>has("lib")(d)&&!KINMU_NORIDE.has(d.w.kinmu)});
+  const exQ=(hw)=>multi("ほかに入れることはありますか？（あれば押してから「次へ」）",d=>[...(hw&&d.w.shuku||d.w.kinmu==="中抜け"?[]:[["away",KINMU_AWAY[d.w.kinmu]?"中抜けの時間を直す":"中抜け（いない時間）"]]),["dept","部署がいつもと違う"],...(KINMU_NORIDE.has(d.w.kinmu)?[]:[["lib","ﾘﾍﾞﾙﾀ（ﾏﾝｼｮﾝ）のみ"]]),...(hw?[]:[["reason","理由を書く"]])],(d,v)=>{d.w._ex=v},{none:"ない（次へ）"});
   return{
     leave:[who("staff","休むのはだれですか？"),date,pick("休みの形は？",()=>[["day","1日"],["am","AM休み"],["pm","PM休み"],["naka","中抜け"],["hours","時間休み"]],(d,v)=>{d.w.leave=v}),
       tm("何時からですか？","start",{when:d=>!!LEAVE_T[d.w.leave]}),tm("何時までですか？","end",{when:d=>!!LEAVE_T[d.w.leave],after:"start"}),until("何日まで休みますか？"),
-      pick("特別休暇（忌引・育休など）ですか？",()=>[["n","いいえ"],["忌引","忌引"],["育休","育休"],["産休","産休"],["y","ほかの特別休暇"]],(d,v)=>{d.w.toku=v!=="n";d.w.tokuK=v==="n"||v==="y"?"":v})].map(q=>q.until?Object.assign({},q,{when:d=>d.w.leave==="day"}):q),
+      pick("特別休暇（忌引・育休など）ですか？",()=>[["n","いいえ"],["忌引","忌引"],["育休","育休"],["産休","産休"],["y","ほかの特別休暇"]],(d,v)=>{d.w.toku=v!=="n";d.w.tokuK=v==="n"||v==="y"?"":v;d.w._tokuY=v==="y"}),
+      text("特別休暇の種類は？",d=>d.w.tokuK,(d,v)=>{d.w.tokuK=v},{when:d=>!!d.w._tokuY,skip:"書かない",ph:"例：介護休暇・慶事"})].map(q=>q.until?Object.assign({},q,{when:d=>d.w.leave==="day"}):q),
     early:[who("staff","早退するのはだれですか？"),date,wt("何時に早退しますか？","et",{info:d=>{const si=staffInfo((d.w.staff||[])[0],d.date,bizOf(d));return si.t?`いつもは${hm1(si.t[1])}退勤です。`:""}})],
     late:[who("staff","遅刻するのはだれですか？"),date,
       pick("出勤の時刻は決まっていますか？",()=>[["time","決まっている"],["tbd","時刻未定（用事が済み次第）"]],(d,v)=>{d.w.ltm=v}),
@@ -1382,13 +1395,18 @@ const CQ=(()=>{
       text("何のあとに出勤しますか？",d=>d.w.ltr,(d,v)=>{d.w.ltr=v},{when:d=>d.w.ltm==="tbd",ph:"例：病院受診"}),
       wt("出勤の見込みの時刻は？",  "lt",{when:d=>d.w.ltm==="tbd",skip:"わからない"})],
     shift:[who("staff","だれの勤務ですか？"),date,
-      pick("どの勤務にしますか？",()=>[...KINMU.filter(k=>k!=="中抜け").map(k=>[k,k]),["","時刻で変える"]],(d,v)=>{d.w.kinmu=v;if(v)applyKinmu(d.w,d);else{d.w.wsM="same";d.w.weM="same"}}),
+      pick("どの勤務にしますか？",()=>[...KINMU.map(k=>[k,k]),["","時刻で変える"]],(d,v)=>{d.w.kinmu=v;if(v)applyKinmu(d.w,d);else{d.w.wsM="same";d.w.weM="same"}}),
       pick("出勤の時刻は？",()=>[["same","いつもどおり"],["time","変える"]],(d,v)=>{d.w.wsM=v},{when:d=>!d.w.kinmu}),
       wt("何時に出勤しますか？","wstart",{when:d=>!d.w.kinmu&&d.w.wsM==="time"}),
       pick("退勤の時刻は？",()=>[["same","いつもどおり"],["time","変える"]],(d,v)=>{d.w.weM=v},{when:d=>!d.w.kinmu}),
       wt("何時に退勤しますか？","wend",{when:d=>!d.w.kinmu&&d.w.weM==="time"}),
-      until("何日までですか？")],
-    hwork:[who("staff","休日出勤するのはだれですか？"),date,tm("出勤の時刻は？","start"),tm("退勤の時刻は？","end",{after:"start"})],
+      wt("何時に出勤しますか？","wstart",{when:d=>d.w.kinmu==="中抜け"}),wt("何時に退勤しますか？","wend",{when:d=>d.w.kinmu==="中抜け"}),
+      until("何日までですか？"),exQ(false),...awayQ,deptQ,libQ,
+      text("理由は？",d=>d.w.reason,(d,v)=>{d.w.reason=v},{when:has("reason"),skip:"書かない",fills:PICK.shift})],
+    hwork:[who("staff","休日出勤するのはだれですか？"),date,
+      pick("宿直（泊まり）ですか？",()=>[["n","いいえ"],["y","宿直（泊まり）"]],(d,v)=>{d.w.shuku=v==="y";if(d.w.shuku){d.endDate=cpShift(d.date,1);d.start="17:00";d.end="09:00"}else d.endDate=d.date}),
+      tm("出勤の時刻は？","start"),tm("退勤の時刻は？","end",{after:"start",info:d=>d.w.shuku?`退勤は次の日（${cMd(d.endDate)}）の朝の時刻です。`:""}),
+      exQ(true),...awayQ,deptQ,libQ],
     sother:[who("staff","だれの予定ですか？"),text("何の予定ですか？",d=>d.title,(d,v)=>{d.title=v},{ph:"例：研修（名前は前に付きます）"}),date,allDay,...tt,place,
       pick("送迎表のその職員の欄にも載せますか？",()=>[["y","載せる"],["n","載せない"]],(d,v)=>{d.w.plan=v==="y"})],
     help:[who("users","利用者はだれですか？"),date,tmTbd("何時からですか？"),
@@ -1397,21 +1415,23 @@ const CQ=(()=>{
       text("行き先はどこですか？",d=>d.w.dest,(d,v)=>{d.w.dest=v},{skip:"家（行き先なし）",ph:"例：○○病院"}),tanto()],
     idou:plan,monitor:plan,shien:plan,nintei:plan,mendan:plan,
     hcancel:[who("users","利用者はだれですか？"),date,
-      pick("どのヘルプをなしにしますか？",d=>[["all","この日のヘルプ全部"],...defHelps(d.w,d).map(h=>["t:"+hm2(h.t),`${hm1(h.t)}　${h.l||"ヘルプ"}`]),["x","時刻を入れる"]],
-        (d,v)=>{if(v==="all"){d.w.hcM="all";d.w.hcSel=[];d.w.hct=""}else if(v==="x"){d.w.hcM="pick";d.w.hcSel=[];d.w._hcx=true}else{d.w.hcM="pick";d.w.hcSel=[v.slice(2)];d.w.hct="";d.w._hcx=false}},
+      pick("どのヘルプをなしにしますか？",d=>{const dh=defHelps(d.w,d);return[["all","この日のヘルプ全部"],...dh.map(h=>["t:"+hm2(h.t),`${hm1(h.t)}　${h.l||"ヘルプ"}`]),...(dh.length>1?[["m","いくつか選ぶ"]]:[]),["x","時刻を入れる"]]},
+        (d,v)=>{d.w._hcm=v==="m";if(v==="all"){d.w.hcM="all";d.w.hcSel=[];d.w.hct=""}else if(v==="x"||v==="m"){d.w.hcM="pick";d.w.hcSel=[];d.w.hct="";d.w._hcx=v==="x"}else{d.w.hcM="pick";d.w.hcSel=[v.slice(2)];d.w.hct="";d.w._hcx=false}},
         {info:d=>{const h=defHelps(d.w,d);return h.length?`いつものヘルプ：${h.map(x=>hm1(x.t)).join("・")}`:"いつものヘルプは見つかりませんでした。"}}),
+      multi("なしにするヘルプを押してください（いくつでも）",d=>defHelps(d.w,d).map(h=>[hm2(h.t),`${hm1(h.t)}　${h.l||"ヘルプ"}`]),(d,v)=>{d.w.hcSel=v},{when:d=>!!d.w._hcm,need:1}),
       wt("何時のヘルプですか？","hct",{when:d=>!!d.w._hcx})],
     ikiiki:[who("users","利用者はだれですか？"),Object.assign({},date,{ask:"入る日は何日ですか？"}),tm("何時からですか？","start",{dflt:()=>"17:00"}),
       {t:"date",ask:"帰る日は何日ですか？",set:(d,v)=>{d.endDate=v<d.date?d.date:v},nextDay:true},tm("何時までですか？","end",{dflt:()=>"09:00"})],
     user:[who("users","休むのはだれですか？"),date,until("何日まで休みますか？"),text("理由は？",d=>d.w.reason,(d,v)=>{d.w.reason=v},{skip:"書かない",fills:PICK.user})],
     ride:ride("meet"),rsend:ride("send"),
-    extra:[who("users","来るのはだれですか？"),date,until("何日までですか？")],
+    extra:[who("users","来るのはだれですか？"),date,until("何日までですか？"),...rideQ("meet",true),...rideQ("send",true)],
     uother:[who("users","だれの予定ですか？"),text("何の予定ですか？",d=>d.title,(d,v)=>{d.title=v},{ph:"例：入浴（名前は前に付きます）"}),date,allDay,...tt,place,
       pick("送迎表にも載せますか？（保留の欄にコマ）",()=>[["y","載せる"],["n","載せない"]],(d,v)=>{d.w.koma=v==="y"})],
     liberta:[who("users","リベルタの利用者はだれですか？"),pick("リベルタに泊まりますか？",()=>[["off","泊まらない（なし）"],["on","泊まる（あり）"]],(d,v)=>{d.w.lib=v}),
       Object.assign({},date,{ask:"はじめの日は何日ですか？"}),pick("はじめの日は？",()=>[["am","朝から"],["pm","夜から"]],(d,v)=>{d.w.lf=v}),
       until("おわりの日は何日ですか？"),pick("おわりの日は？",()=>[["am","朝まで"],["pm","夜まで"]],(d,v)=>{d.w.lto=v})],
-    other:[text("何の予定ですか？",d=>d.title,(d,v)=>{d.title=v},{ph:"例：週次定例"}),date,allDay,...tt,place,tanto("担当の職員はいますか？")]};
+    other:[text("何の予定ですか？",d=>d.title,(d,v)=>{d.title=v},{ph:"例：週次定例"}),date,allDay,...tt,place,tanto("担当の職員はいますか？"),
+      pick("送迎表のその職員の欄にも載せますか？（会議・研修・外出など）",()=>[["n","載せない"],["y","載せる"]],(d,v)=>{d.w.plan=v==="y"},{when:d=>(d.w.staff||[]).length>0})]};
 })();
 let CH=null;
 function chatNewD(day){const d={title:"",date:day||S.sel,endDate:day||S.sel,allDay:false,start:"10:00",end:"11:00",label:"other",place:"",memo:"",members:S.me?[S.me]:[],sg:null,biz:newBiz()};d.w=workOf(d);return d}
@@ -1472,7 +1492,10 @@ function chatDraw(toEnd){
       +(r.err?"":`<div class="chat-memo"><label class="by" for="chat-memo">メモ（あれば。送迎表のコマ・特記事項にも出ます）</label><textarea class="input" id="chat-memo" maxlength="2000" rows="2">${esc(d.memo||"")}</textarea></div>`)}
   else{const info=q.info?q.info(d):"";log+=bot(esc(q.ask)+(info?`<br><span class="by">${esc(info)}</span>`:""));
     const skip=q.skip||q.opt?`<button type="button" class="ghost" data-chat-skip>${esc(q.skip||q.opt)}</button>`:"";
-    if(q.t==="pick")ctl=`<div class="chat-opts">${q.opts(d).map(([v,l])=>`<button type="button" class="chat-opt" data-chat-pick="${esc(v)}">${esc(l)}</button>`).join("")}</div>`;
+    if(q.t==="multi"){if(CH.mq!==CH.qi){CH.mq=CH.qi;CH.msel=[]}const sel=new Set(CH.msel);
+      ctl=`<div class="chat-opts" data-chat-multi>${q.opts(d).map(([v,l])=>`<button type="button" class="chat-opt${sel.has(v)?" on":""}" data-chat-mt="${esc(v)}" aria-pressed="${sel.has(v)}">${sel.has(v)?"✓ ":""}${esc(l)}</button>`).join("")}</div>`
+        +`<div class="chat-opts"><button type="button" class="primary" data-chat-mdone>${esc(sel.size||!q.none?"次へ":q.none)}</button></div>`}
+    else if(q.t==="pick")ctl=`<div class="chat-opts">${q.opts(d).map(([v,l])=>`<button type="button" class="chat-opt" data-chat-pick="${esc(v)}">${esc(l)}</button>`).join("")}</div>`;
     else if(q.t==="name"){const qq=CH.nq||"",names=chatNames(q.k,qq),list=names.slice(0,qq?30:400);
       ctl=`<form class="faq-form" data-chat-form><input class="input" id="chat-in" data-chat-name="${q.k}" placeholder="名前で探す（ひらがなでも）" autocomplete="off" value="${esc(qq)}"></form>`
         +`<div class="chat-names" data-chat-names>${list.length?list.map(n=>`<button type="button" class="chat-opt" data-chat-nm="${esc(n)}">${esc(n)}</button>`).join(""):`<span class="by">「${esc(qq)}」に合う名前がありません。</span>`}</div>`
@@ -1511,6 +1534,10 @@ $("chatRoot").addEventListener("click",e=>{const t=e.target;if(!CH)return;
   if(t.closest("[data-chat-classic]")){const day=CH.d.date,keep=!CH.done&&!CH.node&&CH.hist.length>1;chatSet(false);if(keep)return chatToForm();CH=null;$("chatRoot").innerHTML="";openEditor(null,day,null,true);return}
   if(t.closest("[data-chat-back]")){chatBack();return}
   const nd=t.closest("[data-chat-node]");if(nd){const c=CH.node.ch[Number(nd.dataset.chatNode)];if(!c)return;chatAnswer(c.n,()=>{if(c.L)chatLeaf(c.L);else CH.node=c});return}
+  const mt=t.closest("[data-chat-mt]");if(mt){const v=mt.dataset.chatMt,s0=new Set(CH.msel||[]);s0.has(v)?s0.delete(v):s0.add(v);CH.msel=[...s0];CH.warn="";chatDraw();return}
+  if(t.closest("[data-chat-mdone]")){const q=chatQ();if(!q)return;const o=q.opts(CH.d),v=o.map(x=>x[0]).filter(x=>(CH.msel||[]).includes(x));
+    if(q.need&&v.length<q.need){CH.warn="押して選んでください。";chatDraw();return}
+    chatAnswer(v.length?o.filter(x=>v.includes(x[0])).map(x=>x[1]).join("・"):q.none||"なし",()=>{q.set(CH.d,v);CH.mq=null;chatNext()});return}
   const pk=t.closest("[data-chat-pick]");if(pk){const q=chatQ();if(!q)return;chatAnswer(pk.textContent,()=>{q.set(CH.d,pk.dataset.chatPick);chatNext()});return}
   const nm=t.closest("[data-chat-nm]");if(nm){chatPickName(nm.dataset.chatNm);return}
   const dt=t.closest("[data-chat-date]");if(dt){const q=chatQ();if(!q)return;const v=dt.dataset.chatDate;chatAnswer(dt.textContent,()=>{q.set(CH.d,v);chatNext()});return}

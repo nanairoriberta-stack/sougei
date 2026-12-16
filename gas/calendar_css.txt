@@ -496,6 +496,7 @@ html[data-biz] .daysheet .ds-row:hover,html[data-biz] .daysheet .ds-row:active{b
 .chat-opts{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}
 .chat-opt{border:1.5px solid var(--accent,#2563eb);background:var(--bg2,#fff);color:inherit;border-radius:999px;padding:8px 14px;font:inherit;font-size:15px;cursor:pointer}
 .chat-opt:hover{background:color-mix(in srgb,var(--accent,#2563eb) 12%,transparent)}
+.chat-opt.on,.chat-opt.on:hover{background:var(--accent,#2563eb);color:#fff}
 .chat-names{display:flex;flex-wrap:wrap;gap:6px;max-height:30vh;overflow:auto;margin:6px 0}
 .chat-names .chat-opt{border-radius:10px;padding:6px 10px}
 .chat-memo{margin:8px 0}

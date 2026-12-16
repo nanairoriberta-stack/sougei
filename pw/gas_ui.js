@@ -1372,9 +1372,61 @@ const D = path.join(__dirname, "../gas/out");
     assert.deepStrictEqual(await P.$$eval("[data-chat-node]", (b) => b.map((x) => x.textContent)), ["時間変更", "休日出勤", "ここにはない（その他）"]);
     await node("時間変更"); await nm("八", "八壁"); await day("2026-12-17"); await pk("早番");
     await P.click('[data-chat-date="2026-12-17"]'); await W();   // この日だけ
+    // ほかに入れること（中抜け・部署・ﾘﾍﾞﾙﾀのみ・理由。いつもの入力画面と同じ。2026-12-16 依頼者「会話で予定入れるやつもこれらの入力の変更に対応して」）
+    assert.deepStrictEqual(await P.$$eval("[data-chat-mt]", (b) => b.map((x) => x.dataset.chatMt)), ["away", "dept", "lib", "reason"], "ほかに入れること");
+    assert.strictEqual((await P.textContent("[data-chat-mdone]")).trim(), "ない（次へ）");
+    await P.click("[data-chat-mdone]"); await W();
     await P.click("[data-chat-save]"); await W(1500);
     got = evs(); const sf = got.find((e) => e.sg && e.sg.type === "shift" && e.sg.staff[0] === "八壁");
     assert.ok(sf && sf.sg.wstart === "06:00" && /早番/.test(sf.sg.reason), "時間変更 " + JSON.stringify(sf && sf.sg));
+    // 時間変更：中抜け・理由も
+    await P.click("[data-chat-again]"); await W();
+    await node("職員"); await node("ここにはない"); await node("時間変更"); await nm("日", "日野"); await day("2026-12-17"); await pk("日勤");
+    await P.click('[data-chat-date="2026-12-17"]'); await W();
+    await P.click('[data-chat-mt="away"]'); await W(); await P.click('[data-chat-mt="reason"]'); await W();
+    assert.strictEqual(await P.locator("[data-chat-mt].on").count(), 2, "押したものに印");
+    await P.click("[data-chat-mdone]"); await W();
+    await pk("time"); await tm("12:00"); await tm("14:00");
+    await P.click('[data-chat-fill="残業"]'); await W();
+    await P.click("[data-chat-save]"); await W(1500);
+    const sf2 = evs().find((e) => e.sg && e.sg.type === "shift" && e.sg.staff[0] === "日野");
+    assert.ok(sf2 && sf2.sg.afrom === "12:00" && sf2.sg.ato === "14:00" && sf2.sg.reason === "日勤・残業", "時間変更の中抜け・理由 " + JSON.stringify(sf2 && sf2.sg));
+    // 休日出勤：宿直・部署
+    await P.click("[data-chat-again]"); await W();
+    await node("職員"); await node("ここにはない"); await node("休日出勤"); await nm("白", "白戸"); await day("2026-12-17");
+    await pk("y");
+    assert.strictEqual(await P.inputValue("[data-chat-tin]"), "17:00", "宿直は17:00から");
+    await tm("17:00");
+    assert.match(await P.locator("[data-chat-bot]").last().textContent(), /次の日/, "退勤は次の日の朝");
+    await tm("09:00");
+    assert.deepStrictEqual(await P.$$eval("[data-chat-mt]", (b) => b.map((x) => x.dataset.chatMt)), ["dept", "lib"], "宿直は中抜けを聞かない");
+    await P.click('[data-chat-mt="dept"]'); await W(); await P.click("[data-chat-mdone]"); await W();
+    const dpt = await P.$$eval("[data-chat-pick]", (b) => b.map((x) => x.dataset.chatPick).filter(Boolean));
+    await pk(dpt[0]);
+    await P.click("[data-chat-save]"); await W(1500);
+    const hw = evs().find((e) => e.sg && e.sg.type === "hwork" && e.sg.staff[0] === "白戸");
+    assert.ok(hw && hw.sg.shuku && hw.endDate === "2026-12-18" && hw.start === "17:00" && hw.end === "09:00" && hw.sg.dept === dpt[0], "休日出勤（宿直・部署） " + JSON.stringify(hw && { d: hw.endDate, s: hw.start, e: hw.end, sg: hw.sg }));
+    // 利用日外利用：迎えはいつもの時刻・送りは家族迎え
+    await P.click("[data-chat-again]"); await W();
+    await node("利用者"); await node("生活介護"); await node("利用日外利用"); await nm("中", "中村"); await day("2026-12-17");
+    await P.click('[data-chat-date="2026-12-17"]'); await W();
+    await pk("same"); await pk("r:家族迎え"); await skip();
+    await P.click("[data-chat-save]"); await W(1500);
+    const ex = evs().find((e) => e.sg && e.sg.type === "user_extra" && e.sg.users[0] === "中村");
+    assert.ok(ex && ex.sg.noSend === "家族迎え" && !ex.sg.meet && !ex.sg.noMeet, "利用日外利用の送り " + JSON.stringify(ex && ex.sg));
+    // ヘルプキャンセル：いつものヘルプをいくつか選ぶ（月曜）
+    await P.click("[data-chat-again]"); await W();
+    await node("利用者"); await node("ヘルプ"); await node("定期ヘルプキャンセル"); await nm("黒", "黒田"); await day("2026-12-21");
+    await pk("m");
+    const mts = await P.$$eval("[data-chat-mt]", (b) => b.map((x) => x.dataset.chatMt));
+    assert.ok(mts.length >= 2, "いつものヘルプが並ぶ " + JSON.stringify(mts));
+    await P.click("[data-chat-mdone]"); await W();
+    assert.match(await P.textContent("[data-chat-warn]"), /押して選んで/, "1つも押さないと進まない");
+    await P.click(`[data-chat-mt="${mts[0]}"]`); await W(); await P.click(`[data-chat-mt="${mts[mts.length - 1]}"]`); await W();
+    await P.click("[data-chat-mdone]"); await W();
+    await P.click("[data-chat-save]"); await W(1500);
+    const hcs = Object.values(api(t, "docs.query", [{ col: "days", from: "2026-12-21", to: "2026-12-21" }]).data.reduce((a, d) => Object.assign(a, d.events || {}), {})).find((e) => !e.deleted && e.label === "hcancel" && e.sg.users[0] === "黒田");
+    assert.ok(hcs && JSON.stringify(hcs.sg.ats) === JSON.stringify([mts[0], mts[mts.length - 1]]), "ヘルプキャンセルを2つ " + JSON.stringify(hcs && hcs.sg));
     // 途中で「いつもの入力画面にする」：入れた内容のまま入力画面で開き、次から＋はいつもの入力画面
     await P.click("[data-chat-again]"); await W();
     await node("職員"); await node("休み"); await nm("八", "八壁");
