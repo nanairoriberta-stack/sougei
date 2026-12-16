@@ -285,7 +285,11 @@ console.log('place OK');
           {id:'id2',rev:1,date:D,endDate:D,allDay:false,start:'10:00',end:'11:00',label:'idou',title:'移動支援（森）',sg:{type:'staff_plan',staff:[],users:['森']}}];
  const y=C.reconcile(m,sheet,I,D);
  const b1=y.blocks.find(b=>b.id===`cal_id1_${S('日野').id}`);
- assert.ok(b1&&b1.time==='13:00'&&b1.durMin===120&&b1.label==='移動支援（森）','移動支援は担当職員の欄に');
+ assert.ok(b1&&b1.time==='13:00'&&b1.durMin===120&&b1.label==='ヘルプ（移動支援）森','移動支援は担当職員の欄に「ヘルプ（移動支援）森」（以前の題名も直して出す。2026-12-16）');
+ { const I2=[Object.assign({},I[0],{title:'ヘルプ（移動支援）森'})]; const y2=C.reconcile(m,sheet,I2,D);
+   assert.strictEqual(y2.blocks.find(b=>b.id===`cal_id1_${S('日野').id}`).label,'ヘルプ（移動支援）森','新しい題名はそのまま');
+   const old=JSON.parse(JSON.stringify(y)); old.blocks.find(b=>b.id===`cal_id1_${S('日野').id}`).label='移動支援（森）';
+   assert.strictEqual(C.reconcile(m,old,I,D).blocks.find(b=>b.id===`cal_id1_${S('日野').id}`).label,'ヘルプ（移動支援）森','前に入ったコマの名前も直る'); }
  assert.ok(y.blocks.some(b=>b.id==='cal_id2_hold'&&b.staffId==='__hold__'),'担当なしの移動支援は保留に');
  // 時間未定（2026-12-15 依頼者「時間未定ボタン」）：時刻なしで持ち、送迎表は 8:30 のコマに「時間未定」（特記事項に時刻を出さない wholeDay）
  assert.strictEqual(T.normEvent({date:D,title:'ヘルプ（森）',label:'help',allDay:true,tbd:true},'abcdef16',0).tbd,true);

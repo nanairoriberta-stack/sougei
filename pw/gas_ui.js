@@ -73,6 +73,14 @@ const D = path.join(__dirname, "../gas/out");
     assert.ok(/^https:\/\/script\.google\.com\/macros\/s\/TEST\/exec\?page=calendar&k=[0-9a-f]{64}$/.test(link), "専用のアドレス " + link);
     assert.deepStrictEqual(await K.pg.evaluate(() => { const a = document.querySelector("[data-keep-open]"); return [a.textContent.trim(), a.target, a.getAttribute("href")]; }), ["ブラウザ（Safari）で開く", "_blank", link], "ブラウザで開く（新しいページ。2026-12-15 依頼者「ホーム画面に追加のボタンが出ない」）");
     await K.pg.locator("[data-keep]").screenshot({ path: "g_keep_link.png" });
+    { // iPhone では Safari そのものを開く「x-safari-https://…」（2026-12-16 依頼者「サファリで開いた状態にならずに、下から共有のマークがだせない」）
+      await K.pg.evaluate(() => Object.defineProperty(navigator, "userAgent", { get: () => "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148" }));
+      await K.pg.click("#sghClose").catch(() => {}); await K.pg.waitForTimeout(200);
+      await K.pg.locator(".sgh-chip").first().click(); await K.pg.waitForTimeout(200);
+      await K.pg.click('[data-a="keep"]'); await K.pg.waitForTimeout(200); await K.pg.click("#sghKeepGo"); await K.pg.waitForTimeout(1500);
+      const l2 = await K.pg.locator("#sghKeepUrl").inputValue(), h2 = await K.pg.getAttribute("[data-keep-open]", "href");
+      assert.strictEqual(h2, "x-safari-" + l2, "iPhoneは x-safari-https://…");
+      assert.ok(/Safari が開きます/.test(await K.pg.textContent("[data-keep]")), "案内"); }
     assert.deepStrictEqual(K.errs.filter((x) => !/Failed to load resource/.test(x)), [], "画面エラーなし"); await K.pg.context().close();
     api(key, "auth.logout", [key]);
     const K2 = await open("calendar.html", { width: 390, height: 844 }, `window.__SG_EDITION="v1";window.__SG_BASE="https://script.google.com/macros/s/TEST/exec";window.__SG_KEY="${key}";`, "calendar_key2.html");
@@ -831,7 +839,7 @@ const D = path.join(__dirname, "../gas/out");
   const pick = async (kind, name) => { await A.pg.fill("#f-sgq-" + kind, name); await A.pg.click(`[data-sgpick="${kind}"][data-name="${name}"]`); };
   await A.pg.click("#addBtn"); await A.pg.waitForTimeout(300);
   assert.deepStrictEqual(await A.pg.$$eval('input[name="f-grp"]', (o) => o.map((x) => x.value)), ["staff", "user", "other"], "ラベルの1段目の並び");
-  assert.deepStrictEqual(await A.pg.$$eval('input[name="f-label"]', (o) => o.map((x) => x.value)), ["help", "hcancel", "user", "ride", "rsend", "extra", "monitor", "shien", "nintei", "mendan", "idou", "liberta", "ikiiki", "uother"], "利用者の中の並び");
+  assert.deepStrictEqual(await A.pg.$$eval('input[name="f-label"]', (o) => o.map((x) => x.value)), ["help", "hcancel", "idou", "user", "ride", "rsend", "extra", "monitor", "shien", "nintei", "mendan", "liberta", "ikiiki", "uother"], "利用者の中の並び");
   assert.strictEqual(await A.pg.evaluate(() => { const c = document.querySelector('input[name="f-label"]:checked'); return c && c.value + (document.activeElement === c ? ":focus" : ""); }), "help:focus", "開いたときはヘルプ");
   await A.pg.keyboard.press("Escape"); await A.pg.waitForTimeout(200);
   const add = async (label) => { if (await A.pg.locator("#askOv").count()) { await A.pg.click('[data-ask-send="no"]'); await A.pg.waitForTimeout(200); } await A.pg.click("#addBtn"); await A.pg.waitForTimeout(300); await pickLabel(A.pg, label); await A.pg.waitForTimeout(300); };
@@ -1427,8 +1435,21 @@ const D = path.join(__dirname, "../gas/out");
     await P.click("[data-chat-save]"); await W(1500);
     const hcs = Object.values(api(t, "docs.query", [{ col: "days", from: "2026-12-21", to: "2026-12-21" }]).data.reduce((a, d) => Object.assign(a, d.events || {}), {})).find((e) => !e.deleted && e.label === "hcancel" && e.sg.users[0] === "黒田");
     assert.ok(hcs && JSON.stringify(hcs.sg.ats) === JSON.stringify([mts[0], mts[mts.length - 1]]), "ヘルプキャンセルを2つ " + JSON.stringify(hcs && hcs.sg));
-    // 途中で「いつもの入力画面にする」：入れた内容のまま入力画面で開き、次から＋はいつもの入力画面
+    // 移動支援はヘルプの一種：題名「ヘルプ（移動支援）中村」・日の一覧はヘルプの枠（2026-12-16 依頼者）
     await P.click("[data-chat-again]"); await W();
+    await node("利用者"); await node("ヘルプ"); await node("移動支援"); await nm("中", "中村"); await day("2026-12-17"); await tm("13:00"); await tm("15:00"); await skip(); await skip();
+    assert.strictEqual((await P.textContent("[data-chat-title]")).trim(), "ヘルプ（移動支援）中村", "移動支援の題名");
+    await P.click("[data-chat-save]"); await W(1500);
+    assert.ok(evs().some((e) => e.label === "idou" && e.title === "ヘルプ（移動支援）中村"), "移動支援が入る");
+    await P.click("[data-chat-close]"); await W(300);
+    await P.click('.cell[data-day="2026-12-17"]'); await W(500);
+    const hb = await P.evaluate(() => [...document.querySelectorAll('[data-box="help"]')].filter((b) => b.offsetParent).map((b) => [...b.querySelectorAll("[data-ev]")].map((r) => r.textContent)));
+    assert.ok(hb.length === 1 && hb[0].some((t) => /ヘルプ（移動支援）中村/.test(t)) && hb[0].some((t) => /黒田/.test(t)), "移動支援はヘルプと同じ枠 " + JSON.stringify(hb));
+    assert.strictEqual(await P.locator('[data-box="move"]').count(), 0, "移動支援だけの枠は無い");
+    if (await P.locator("[data-day-close]").count()) { await P.click("[data-day-close]"); await W(300); }
+    await P.click("#addBtn"); await W(400);
+    // 途中で「いつもの入力画面にする」：入れた内容のまま入力画面で開き、次から＋はいつもの入力画面
+    assert.ok(await P.locator("[data-chat-tree]").isVisible(), "＋で会話の画面が開く");
     await node("職員"); await node("休み"); await nm("八", "八壁");
     await P.click("[data-chat-classic]"); await W(400);
     assert.strictEqual(await P.locator("#chatOv").count(), 0, "会話の画面は閉じる");

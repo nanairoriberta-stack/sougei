@@ -244,6 +244,10 @@ function loadExcelJs() {
   return excelJsP || (excelJsP = new Promise((ok, ng) => { const sc = document.createElement("script"); sc.src = "https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"; sc.onload = () => ok(G.ExcelJS); sc.onerror = () => { excelJsP = null; ng(new Error("Excelの部品を読み込めませんでした（通信を確かめてください）")); }; document.head.appendChild(sc); }));
 }
 /* 📱 ログインしたままにする：その人専用のアドレス（鍵つき）を作り、ホーム画面に追加してもらう */
+/* iPhone では「x-safari-https://…」で開くと、ホーム画面のアイコンの中・ほかのアプリの中からでも Safari そのものが開く（iOS 17 から）＝共有ボタン（□に↑）と「ホーム画面に追加」が出る
+   （2026-12-16 依頼者「サファリで開いた状態にならずに、下から共有のマークがだせない」：ふつうの新しいページはアイコンの中の小さなブラウザで開き、共有ボタンが無かった） */
+function isIOS() { const u = navigator.userAgent || ""; return /iPhone|iPad|iPod/.test(u) || (/Macintosh/.test(u) && (navigator.maxTouchPoints || 0) > 1); }
+function safariLink(link) { return /^https:\/\//.test(link) ? "x-safari-" + link : link; }
 function showKeepLink() {
   showOverlay(`<div class="sgh-card" data-keep><h1>📱 ログインしたままにする</h1>
     <p>iPhoneのSafariでは、閉じるたびにログインが消えることがあります。下の「アドレスを作る」で、あなた専用のアドレスを作り、ホーム画面に追加してください。次からはそこから開くと、ログインしたまま使えます。</p>
@@ -257,8 +261,8 @@ function showKeepLink() {
       const r = await call("auth.deviceLink"), link = url("?page=calendar").replace(/[?&]k=[0-9a-f]+/, "") + "&k=" + r.key;
       if (!isExec(BASE) && !WRAP) throw { message: "公開URLが分かりません（設定シートのB2）" };
       out.innerHTML = `<label>あなた専用のアドレス<textarea id="sghKeepUrl" readonly rows="3" style="width:100%;font-size:12px">${esc(link)}</textarea></label>
-        <button class="go" id="sghKeepCopy">コピーする</button><a class="go" id="sghKeepOpen" data-keep-open href="${esc(link)}" target="_blank" rel="noopener">ブラウザ（Safari）で開く</a>
-        <ol class="sgh-steps"><li>「ブラウザ（Safari）で開く」を押す（新しいページで開きます）</li><li>画面の下の共有ボタン（□に↑）を押す</li><li>「ホーム画面に追加」を押す</li><li>次からは、ホーム画面のアイコンから開く</li></ol>
+        <button class="go" id="sghKeepCopy">コピーする</button><a class="go" id="sghKeepOpen" data-keep-open href="${esc(isIOS() ? safariLink(link) : link)}" target="_blank" rel="noopener">ブラウザ（Safari）で開く</a>
+        <ol class="sgh-steps"><li>「ブラウザ（Safari）で開く」を押す（Safari が開きます。「開きますか？」と出たら「開く」）</li><li>画面の下の共有ボタン（□に↑）を押す</li><li>「ホーム画面に追加」を押す</li><li>次からは、ホーム画面のアイコンから開く</li></ol>
         <p class="sgh-warn" style="background:#f4f6f5;border-color:#cfd8d4;color:#18201d">共有ボタン（□に↑）が出ないとき：「コピーする」を押して、iPhoneの<b>Safari</b>を開き、上のアドレスの欄に貼り付けて開いてください。</p>`;   // 2026-12-15 依頼者「ブラウザで開くにしてほしい。そうしないとホーム画面に追加のボタンが出ない」（以前は target=_top で、今の画面の中で開いていた）
       document.getElementById("sghKeepCopy").onclick = () => { const t = document.getElementById("sghKeepUrl"); t.select(); try { document.execCommand("copy"); } catch (e) {} if (navigator.clipboard) navigator.clipboard.writeText(link).catch(() => {}); toastHost("コピーしました"); };
       b.hidden = true;

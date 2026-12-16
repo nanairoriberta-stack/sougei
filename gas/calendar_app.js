@@ -3,13 +3,15 @@
 const APP_VERSION="2026.11.16c";   // 予備（ログインするとサーバーの版 SGHost.me.version を出す。2026-11-16〜 版を上げるのは Code.gs だけ＝依頼者の差し替えを少なく）
 const appVer=()=>{try{return(window.SGHost&&SGHost.me&&SGHost.me.version)||APP_VERSION}catch{return APP_VERSION}};
 const C=window.TCCore;
-const LABELS=[{k:"leave",n:"職員休み"},{k:"late",n:"遅刻"},{k:"early",n:"早退"},{k:"shift",n:"職員時間変更"},{k:"hwork",n:"休日出勤"},{k:"sother",n:"職員その他"},{k:"help",n:"ヘルプ"},{k:"hcancel",n:"ヘルプキャンセル"},{k:"user",n:"利用者休み"},{k:"ride",n:"迎え変更"},{k:"rsend",n:"送り変更"},{k:"extra",n:"利用日外利用"},{k:"monitor",n:"モニタリング"},{k:"shien",n:"支援会議"},{k:"nintei",n:"認定調査"},{k:"idou",n:"移動支援"},{k:"mendan",n:"面談"},{k:"liberta",n:"リベルタ利用"},{k:"ikiiki",n:"いきいき"},{k:"uother",n:"利用者その他"},{k:"other",n:"その他予定"},{k:"mevent",n:"ﾏﾝｼｮﾝイベント"}];   // ﾏﾝｼｮﾝイベント＝マンションのタブだけ（2026-11-17）
+const LABELS=[{k:"leave",n:"職員休み"},{k:"late",n:"遅刻"},{k:"early",n:"早退"},{k:"shift",n:"職員時間変更"},{k:"hwork",n:"休日出勤"},{k:"sother",n:"職員その他"},{k:"help",n:"ヘルプ"},{k:"hcancel",n:"ヘルプキャンセル"},{k:"user",n:"利用者休み"},{k:"ride",n:"迎え変更"},{k:"rsend",n:"送り変更"},{k:"extra",n:"利用日外利用"},{k:"monitor",n:"モニタリング"},{k:"shien",n:"支援会議"},{k:"nintei",n:"認定調査"},{k:"idou",n:"ヘルプ（移動支援）"},{k:"mendan",n:"面談"},{k:"liberta",n:"リベルタ利用"},{k:"ikiiki",n:"いきいき"},{k:"uother",n:"利用者その他"},{k:"other",n:"その他予定"},{k:"mevent",n:"ﾏﾝｼｮﾝイベント"}];   // ﾏﾝｼｮﾝイベント＝マンションのタブだけ（2026-11-17）
 /* ラベルは2段（2026-11-05 依頼者）：1段目 職員／利用者／その他予定、2段目はその中のラベル（その他予定は2段目なし）。ヘルプは利用者を選んで入れるので利用者の中 */
-const GRP=[{k:"staff",n:"職員",ls:[["leave","休み"],["late","遅刻"],["early","早退"],["shift","時間変更"],["hwork","休日出勤"],["sother","その他"]]},{k:"user",n:"利用者",ls:[["help","ヘルプ"],["hcancel","ヘルプキャンセル"],["user","休み"],["ride","迎え変更"],["rsend","送り変更"],["extra","利用日外利用"],["monitor","モニタリング"],["shien","支援会議"],["nintei","認定調査"],["mendan","面談"],["idou","移動支援"],["liberta","リベルタ利用"],["ikiiki","いきいき"],["uother","その他"]]},{k:"other",n:"その他予定",ls:[["other","その他予定"]]}];
+const GRP=[{k:"staff",n:"職員",ls:[["leave","休み"],["late","遅刻"],["early","早退"],["shift","時間変更"],["hwork","休日出勤"],["sother","その他"]]},{k:"user",n:"利用者",ls:[["help","ヘルプ"],["hcancel","ヘルプキャンセル"],["idou","移動支援"],["user","休み"],["ride","迎え変更"],["rsend","送り変更"],["extra","利用日外利用"],["monitor","モニタリング"],["shien","支援会議"],["nintei","認定調査"],["mendan","面談"],["liberta","リベルタ利用"],["ikiiki","いきいき"],["uother","その他"]]},{k:"other",n:"その他予定",ls:[["other","その他予定"]]}];
 const grpOf=k=>(GRP.find(g=>g.ls.some(l=>l[0]===k))||GRP[2]);
 const NAME_FIRST=k=>k==="sother"||k==="uother";   // 職員・利用者の「その他」は名前を上に、タイトル・時間・場所はその下（2026-11-07 依頼者）
 /* 一覧・月のマスに出す題名：職員・利用者の「その他」は「名前 内容」（以前に入れた「PM検診」も「横田 PM検診」と出す。2026-11-07 依頼者） */
-const ttl=e=>{if(!e||!NAME_FIRST(e.label))return(e&&e.title)||"";const nm=(e.label==="sother"?(e.tanto||[])[0]:(e.users||[])[0])||"",t=String(e.title||"").trim();return nm&&!(t===nm||t.startsWith(nm+" ")||t.startsWith(nm+"　"))?`${nm} ${t}`:t};
+const ttl=e=>{if(e&&e.label==="idou")return idouTitle(e.title);if(!e||!NAME_FIRST(e.label))return(e&&e.title)||"";const nm=(e.label==="sother"?(e.tanto||[])[0]:(e.users||[])[0])||"",t=String(e.title||"").trim();return nm&&!(t===nm||t.startsWith(nm+" ")||t.startsWith(nm+"　"))?`${nm} ${t}`:t};
+// 以前の題名「移動支援（森）」は「ヘルプ（移動支援）森」で出す（2026-12-16）
+const idouTitle=t=>{t=String(t||"");const m=/^移動支援（(.*)）(.*)$/.exec(t);return m?`ヘルプ（移動支援）${m[1]}${m[2]}`:t};
 const isOth=k=>k==="other"||k==="sother"||k==="uother"||k==="mevent";
 const TBD_OK=k=>isOth(k)||k==="help"||["monitor","shien","nintei","idou","mendan"].includes(k);   // 「時間未定」を選べるラベル（2026-12-15 依頼者「時間未定ボタンを時間選ぶとこの下に」）   // タイトル・時間・場所を入れる「その他」のラベル
 const LMAP=Object.fromEntries(LABELS.map(l=>[l.k,l]));
@@ -152,10 +154,10 @@ function renderGrid(vis){
 }
 /* 予定を種類ごとの枠でまとめて囲む（2026-11-26 依頼者「カレンダーの項目をもう少し直感的に分かりやすく。職員の休みだけで枠を囲むような。3個あれば3個の外側に囲むように」
    →「ヘルプやその他の項目もある程度判断して枠つくって」）。枠はその種類の1つ目の予定の場所に。日の欄（パソコン）・日の一覧（スマホ）・リスト。色は代表のラベルの色 */
-const BOXES=[{k:"leave",n:"職員の休み",ic:"🏖",ls:["leave"]},{k:"work",n:"職員の勤務",ic:"🕘",ls:["late","early","shift","hwork"]},{k:"help",n:"ヘルプ",ic:"🆘",ls:["help","hcancel"]},
-  {k:"uoff",n:"利用者の休み",ic:"🏠",ls:["user"]},{k:"ride",n:"送迎",ic:"🚐",ls:["ride","rsend","extra"]},{k:"meet",n:"面談・会議",ic:"📝",ls:["monitor","shien","nintei","mendan"]},{k:"move",n:"移動支援",ic:"🚶",ls:["idou"]},
+const BOXES=[{k:"leave",n:"職員の休み",ic:"🏖",ls:["leave"]},{k:"work",n:"職員の勤務",ic:"🕘",ls:["late","early","shift","hwork"]},{k:"help",n:"ヘルプ",ic:"🆘",ls:["help","idou","hcancel"]},
+  {k:"uoff",n:"利用者の休み",ic:"🏠",ls:["user"]},{k:"ride",n:"送迎",ic:"🚐",ls:["ride","rsend","extra"]},{k:"meet",n:"面談・会議",ic:"📝",ls:["monitor","shien","nintei","mendan"]},
   {k:"lib",n:"リベルタ",ic:"🏢",ls:["liberta"]},{k:"stay",n:"いきいき（泊まり）",ic:"🛏",ls:["ikiiki"]},{k:"misc",n:"その他",ic:"📌",ls:["sother","uother","other","mevent"]}];
-const BOX_COL={leave:"#e11d48",work:"var(--l-shift)",help:"var(--l-help)",uoff:"var(--l-user)",ride:"var(--l-ride)",meet:"var(--l-monitor)",move:"var(--l-idou)",lib:"var(--l-liberta)",stay:"var(--l-ikiiki)",misc:"var(--l-other)"};
+const BOX_COL={leave:"#e11d48",work:"var(--l-shift)",help:"var(--l-help)",uoff:"var(--l-user)",ride:"var(--l-ride)",meet:"var(--l-monitor)",lib:"var(--l-liberta)",stay:"var(--l-ikiiki)",misc:"var(--l-other)"};
 const boxOf=l=>BOXES.find(b=>b.ls.includes(l))||BOXES[BOXES.length-1];
 function boxed(evs,row){const by={};for(const e of evs)(by[boxOf(e.label).k]=by[boxOf(e.label).k]||[]).push(e);let out="";const done={};
   for(const e of evs){const b=boxOf(e.label);if(done[b.k])continue;done[b.k]=1;const l=by[b.k];
@@ -852,6 +854,7 @@ function copyGo(){
 function autoTitle(label,sg,d){
   const nm=a=>a.slice(0,3).join("・")+(a.length>3?"他":"");
   if(!sg)return"";
+  if(label==="idou")return`ヘルプ（移動支援）${nm(sg.users)||"利用者"}`;   // 移動支援はヘルプの一種（2026-12-16 依頼者「ヘルプ（移動支援）名前と表示して」）
   if(PLAN_LABELS.includes(label))return`${LMAP[label].n}（${nm(sg.users)||"利用者"}）`;
   const r=sg.reason?`（${sg.reason}）`:"";
   if(sg.type==="staff_off"&&sg.toku){const k=sg.note?`（${sg.note}）`:"",f=sg.half?HALF[sg.half]:sg.reason==="中抜け"?"中抜け":sg.reason==="時間休み"?hoursText(d||{}):"";return`${nm(sg.staff)} 特別休暇${k}${f?" "+f:""}`}

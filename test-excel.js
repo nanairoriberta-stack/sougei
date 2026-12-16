@@ -198,7 +198,8 @@ const ExcelJS = require("./pw/node_modules/exceljs");
       const us5 = m.users.filter((u) => (u.days || []).includes(1)), [b1, b2, b3] = us5;
       const dOf = (u) => (dm3.departments.find((d) => d.id === (dm3.users.find((x) => x.id === u.id) || u).deptId) || {}).name;
       const b4 = us5.find((u) => u.id !== b1.id && u.id !== b2.id && dOf(u) && dOf(u) !== dOf(b3));   // ほかの部署の人（部署ごとの枠を確かめる）
-      const sh5 = Object.assign({}, sheet, { userAbsent: { [b1.id]: true, [b2.id]: true }, noRide: { [b3.id]: { meet: "家族送り" }, [b4.id]: { meet: "家族送り" } }, notes: "南小は1人で帰る" });
+      const sh5 = Object.assign({}, sheet, { userAbsent: { [b1.id]: true, [b2.id]: true }, noRide: { [b3.id]: { meet: "家族送り" }, [b4.id]: { meet: "家族送り" } }, notes: "南小は1人で帰る",
+        blocks: [...(sheet.blocks || []), { id: "cal_idou1_hold", kind: "block", time: "13:00", durMin: 120, staffId: "__hold__", label: `ヘルプ（移動支援）${b3.name}`, calId: "idou1" }] });
       const wb5 = E.buildWorkbook(ExcelJS, dm3, sh5, date); const b5 = new ExcelJS.Workbook(); await b5.xlsx.load(await wb5.xlsx.writeBuffer());
       const ws5 = b5.getWorksheet("送迎表"), aoa5 = [], cells = [];
       ws5.eachRow({ includeEmpty: true }, (row, rn) => { const a = []; row.eachCell({ includeEmpty: true }, (c, cn) => { const v = c.value && c.value.richText ? c.value.richText.map((x) => x.text).join("") : c.value; a[cn - 1] = v; if (c.isMerged && c.master && c.master.address !== c.address) return; if (v != null && String(v)) cells.push({ r: rn, c: cn, v: String(v) }); }); aoa5[rn - 1] = a; });
@@ -223,6 +224,10 @@ const ExcelJS = require("./pw/node_modules/exceljs");
       assert.ok(/◆ﾍﾙﾌﾟ\n黒田 8:00〜/.test(nt), "◆ヘルプに分ける・「ﾍﾙﾌﾟ」の字は出さない（2026-12-01 依頼者「黒田 8:00〜のように」） " + JSON.stringify(nt.slice(nt.indexOf("◆ﾍﾙﾌﾟ"), nt.indexOf("◆ﾍﾙﾌﾟ") + 60)));
       assert.ok(!/(^|\n)[^\n◆]*ﾍﾙﾌﾟ \d/.test(nt.slice(nt.indexOf("◆ﾍﾙﾌﾟ"))), "ヘルプの行に「ﾍﾙﾌﾟ」の字が残らない");
       assert.ok(/◆その他\n南小は1人で帰る/.test(nt), "◆その他に手で書いた特記事項");
+      { // 移動支援はヘルプの一種（2026-12-16 依頼者）：◆ヘルプに「名前(移動支援) 13:00〜15:00」
+        const hz = nt.slice(nt.indexOf("◆ﾍﾙﾌﾟ")).split(/\n◆/)[0], oz = nt.split("◆その他")[1] || "";
+        assert.ok(hz.split("\n").some((l) => l.includes(E.toHankakuKana(b3.name)) && /移動支援/.test(l) && /13:00〜15:00/.test(l) && !/ﾍﾙﾌﾟ|ヘルプ/.test(l)), "移動支援は◆ヘルプに " + JSON.stringify(hz));
+        assert.ok(!/移動支援/.test(oz), "◆その他には出さない " + JSON.stringify(oz)); }
       const helpIn = (nt.split("◆その他")[1] || "").split("\n").some((l) => /ﾍﾙﾌﾟ \d|ヘルプ \d/.test(l));
       assert.ok(!helpIn, "ヘルプは◆その他に入れない");
       // 部署：1行ずつの表（2026-12-04〜 依頼者の見本「利用者｜職員｜配車」）。左の列に部署の名前を縦に、上から 嫁島・津田・川津・あいのて。特記事項(利用者)は右
