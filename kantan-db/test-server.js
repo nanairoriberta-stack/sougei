@@ -129,5 +129,24 @@ t("過去のデータ：同じ行は二度入らない・数式に化けない�
   assert.strictEqual(g.call("pastAdd", rows, "a.xlsx").added, 2, "消したあとはまた入れられる");
 });
 
+t("過去のデータ：3年分（約1万8千行）を何回かに分けて入れても、画面に渡すのはまとめた形で軽い", () => {
+  const g = srv(), items = ["振込手数料", "ガソリン代", "コーヒー豆", "食料品　朝食用", "切手"], accs = ["6228 支払手数料（管）", "6116 燃料費", "5412 材料仕入高", "6118 その他の事業費／03 グループホーム食材料費", "6114 備品消耗品費／01 消耗品費"];
+  let vno = 0;
+  for (let y = 2024; y <= 2026; y++) for (let m = 1; m <= 12; m++) {
+    if (y === 2025 && m === 3) continue;
+    const rows = [];
+    for (let i = 0; i < 500; i++) { const k = i % 5; rows.push([`${y}-${String(m).padStart(2, "0")}-${String(1 + (i % 28)).padStart(2, "0")}`, "支出", items[k] + (i % 50 === 0 ? i : ""), accs[k], "見本店", "", "運営会計", 100 + i, String(++vno)]); }
+    g.call("pastAdd", rows, y + "-" + m);
+  }
+  const S = g.call("pastSummary");
+  assert.strictEqual(S.total, 35 * 500);
+  assert.strictEqual(Object.keys(S.months).length, 35); assert.ok(!S.months["2025-03"]);
+  assert.ok(S.agg.length < 60, "同じ購入物＋科目は1つに：" + S.agg.length);
+  const f = S.agg.find((a) => a[0] === "振込手数料");
+  assert.strictEqual(f[1], "6228 支払手数料（管）"); assert.ok(f[2] > 3000); assert.strictEqual(f[3], "2026-12-28", "いちばん新しい日付");
+  assert.ok(JSON.stringify(S).length < 20000, "画面に渡す大きさ：" + JSON.stringify(S).length);
+  assert.strictEqual(g.call("pastAdd", [["2024-01-01", "支出", "振込手数料", "6228 支払手数料（管）", "見本店", "", "運営会計", 100, "1"]]).added, 0, "前に入れた行は入らない");
+});
+
 console.log(fail ? `!! ${fail}件 失敗` : `すべて通りました（${n}件）`);
 if (fail) process.exit(1);

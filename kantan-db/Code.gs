@@ -8,7 +8,7 @@
    ・「一覧」シートは人が見る用（アプリの内容を自動で書き出す。ここを直してもアプリには戻らない） */
 
 var KDB = {
-  VERSION: '2026.12.16',
+  VERSION: '2026.12.16b',
   REC: '_records', META: '_meta', LOG: '変更履歴', VIEW: '一覧',
   MAX_JSON: 45000,      // 1セルの上限(5万字)より少なめ
   KEEP_OPS: 40,         // 1件ごとに覚えておく操作IDの数
@@ -65,6 +65,8 @@ var API_ = {
   restore: function (data) { return withLock_(function () { return restore_(data); }); },
   /* 過去のデータ（会計ソフトの仕訳）：購入物から科目を探す候補。入力したデータとは別のシート「_過去のデータ」 */
   pastList: function () { return pastRead_().rows; },
+  /* 画面に渡すのはまとめた形（同じ購入物＋科目は1つに・回数つき）＝何年分でも軽い */
+  pastSummary: function () { return pastSum_(pastRead_().rows); },
   pastAdd: function (rows, file) { return withLock_(function () { return pastAdd_(rows, file); }); },
   pastClear: function () { return withLock_(function () { return pastClear_(); }); }
 };
@@ -256,6 +258,18 @@ function pastAdd_(rows, file) {
     log_([[new Date(), user_(), '過去のデータ', '', txt_('読み込み ' + add.length + '行' + (skip ? '（同じ行・購入物か科目のない行 ' + skip + '行は入れず）' : '') + (file ? '：' + String(file).slice(0, 200) : ''))]]);
   }
   return { added: add.length, skipped: skip, total: p.rows.length + add.length };
+}
+function pastSum_(rows) {
+  var m = {}, keys = [], months = {};
+  rows.forEach(function (a) {
+    var ym = String(a[0] || '').slice(0, 7);
+    if (/^\d{4}-\d{2}$/.test(ym)) months[ym] = (months[ym] || 0) + 1;
+    var k = a[2] + '\u0001' + a[3], e = m[k];
+    if (!e) { e = m[k] = [a[2], a[3], 0, '', '', null]; keys.push(k); }
+    e[2]++;
+    if (!e[3] || String(a[0] || '') >= e[3]) { e[3] = String(a[0] || ''); e[4] = a[4] || ''; e[5] = a[7] == null ? null : a[7]; }
+  });
+  return { agg: keys.map(function (k) { return m[k]; }), months: months, total: rows.length };
 }
 function pastClear_() {
   var s = pastSheet_(), n = s.getLastRow() - 1;

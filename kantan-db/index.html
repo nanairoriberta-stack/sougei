@@ -219,7 +219,7 @@ var PRESETS={
 '在庫管理':[['品名','text',1],['品番','text'],['数量','number',1],['単価','number'],['保管場所','select',0,'倉庫A,倉庫B,店舗'],['入荷日','date'],['要発注','check']],
 '問い合わせ記録':[['受付日','date',1],['お名前','text',1],['連絡先','text'],['内容','textarea',1],['対応状況','select',0,'未対応,対応中,完了'],['担当','text']]
 };
-var LS={q:'kdb:q1',c:'kdb:c1',loc:'kdb:local1',past:'kdb:past1',pc:'kdb:pc1'};
+var LS={q:'kdb:q1',c:'kdb:c1',loc:'kdb:local1',past:'kdb:past1',pc:'kdb:pc2'};
 var ID_RE=/^[A-Za-z0-9_-]{1,40}$/;
 var sq=0;
 function uid(p){return (p||'')+Date.now().toString(36)+Math.random().toString(36).slice(2,8)+(sq++).toString(36)}
@@ -277,6 +277,7 @@ var LOCAL=(function(){
       var sa=0;if(data.schema&&data.schema.fields){if(!d.schema){d.schema=data.schema;d.schemaRev++;sa=data.schema.fields.length}else{var have={};d.schema.fields.forEach(function(f){have[f.id]=1});var ex=data.schema.fields.filter(function(f){return !have[f.id]});if(ex.length){d.schema={name:d.schema.name,fields:d.schema.fields.concat(ex)};d.schemaRev++;sa=ex.length}}}
       put(d);return {added:add,skipped:skip,schemaAdded:sa}},
     pastList:function(){return (lsGet(LS.past)||{rows:[]}).rows},
+    pastSummary:function(){return pastSum((lsGet(LS.past)||{rows:[]}).rows)},
     pastAdd:function(rows){var d=lsGet(LS.past)||{rows:[],keys:{}},add=0,skip=0;rows.forEach(function(a){var k=[a[0],a[2],a[3],a[4],a[7],a[8]].join('|');if(!a[2]||!a[3]||d.keys[k]){skip++;return}d.keys[k]=1;d.rows.push(a.slice(0,8));add++});
       if(!lsSet(LS.past,d))throw new Error('端末の保存領域がいっぱいです');return {added:add,skipped:skip,total:d.rows.length}},
     pastClear:function(){localStorage.removeItem(LS.past);return {total:0}}
@@ -609,8 +610,16 @@ $('#shwFile').addEventListener('change',function(){var file=this.files[0];if(!fi
 
 /* ===== 過去のデータ：購入物 → 科目の候補 =====
    1行＝[日付,支出収入,購入物,科目,取引先,事業,適用,金額]。科目は用紙の選択肢と同じ書き方（「6114 備品消耗品費／02 備品費」） */
-var PAST=lsGet(LS.pc)||null,PIDX=null;
-function pastLoad(){call('pastList',[]).then(function(rows){PAST=rows||[];PIDX=null;lsSet(LS.pc,PAST);pastStatus()},function(){})}
+/* 画面が持つのはまとめた形 {agg:[[購入物,科目,回数,最後の日付,取引先,金額]], months:{年月:行数}, total}（サーバーの pastSum_ と同じ）。
+   端末の控えは入力の控え（kdb:q1）の場所を取らないよう 80万字まで */
+function pastSum(rows){var m={},keys=[],months={};rows.forEach(function(a){var ym=String(a[0]||'').slice(0,7);if(/^\d{4}-\d{2}$/.test(ym))months[ym]=(months[ym]||0)+1;
+  var k=a[2]+'\u0001'+a[3],e=m[k];if(!e){e=m[k]=[a[2],a[3],0,'','',null];keys.push(k)}e[2]++;if(!e[3]||String(a[0]||'')>=e[3]){e[3]=String(a[0]||'');e[4]=a[4]||'';e[5]=a[7]==null?null:a[7]}});
+  return {agg:keys.map(function(k){return m[k]}),months:months,total:rows.length}}
+try{localStorage.removeItem('kdb:pc1')}catch(e){}
+var PAST=(function(x){return x&&Array.isArray(x.agg)?x:null})(lsGet(LS.pc)),PIDX=null;
+function pastKeep(x){PAST=x&&Array.isArray(x.agg)?x:{agg:[],months:{},total:0};PIDX=null;var j='';try{j=JSON.stringify(PAST)}catch(e){}
+  try{if(j.length<800000)localStorage.setItem(LS.pc,j);else localStorage.removeItem(LS.pc)}catch(e){try{localStorage.removeItem(LS.pc)}catch(e2){}}}
+function pastLoad(){call('pastSummary',[]).then(function(x){pastKeep(x);pastStatus()},function(){})}
 function isCash(c){return /^111\d$/.test(String(c||''))}
 function pastRowsOf(rows){var out=[];rows.forEach(function(o){if(!o.memo)return;var d=o.dc&&!isCash(o.dc),c=o.cc&&!isCash(o.cc),side;
     if(d&&(!c||isCash(o.cc)||!o.cc))side='d';else if(c&&!d)side='c';else if(d)side='d';else return;
@@ -618,10 +627,10 @@ function pastRowsOf(rows){var out=[];rows.forEach(function(o){if(!o.memo)return;
     var acc=cn(o[k[0]],o[k[1]])+(o[k[2]]?'／'+cn(o[k[2]],o[k[3]]):'');
     out.push([o.date,side==='d'?'支出':'収入',o.memo,acc,cn(o.pc,o.pn),cn(o[k[4]],o[k[5]]),o[k[6]]||'',numOf(o[k[7]]),o.vno])});return out}
 function pastIdx(){if(PIDX)return PIDX;var m=new Map();
-  var addE=function(memo,acc,date,party,amt,mine){if(!memo||!acc)return;var key=nrm(memo)+'\u0001'+acc,e=m.get(key);
+  var addE=function(memo,acc,date,party,amt,mine,cnt){if(!memo||!acc)return;var key=nrm(memo)+'\u0001'+acc,e=m.get(key);
     if(!e){e={m:memo,k:nrm(memo),a:acc,n:0,d:'',p:'',amt:null,mine:0};m.set(key,e)}
-    e.n++;if(mine)e.mine++;if(!e.d||(date&&date>=e.d)){e.d=date||e.d;e.p=party||e.p;e.amt=amt==null?e.amt:amt}};
-  (PAST||[]).forEach(function(a){addE(a[2],a[3],a[0],a[4],a[7])});
+    e.n+=cnt||1;if(mine)e.mine++;if(!e.d||(date&&date>=e.d)){e.d=date||e.d;e.p=party||e.p;e.amt=amt==null?e.amt:amt}};
+  ((PAST&&PAST.agg)||[]).forEach(function(a){addE(a[0],a[1],a[3],a[4],a[5],0,a[2])});
   var s=schemaNow();if(s.kind==='ukagai'){var fi=roleF(s,'item'),fa=roleF(s,'acc'),fd=roleF(s,'date'),fp=roleF(s,'party'),fm=roleF(s,'amt');
     if(fi&&fa)live().forEach(function(r){var v=r.v||{};if(r.id===editId)return;addE(cs(v[fi.id]),cs(v[fa.id]),fd?cs(v[fd.id]):'',fp?cs(v[fp.id]):'',fm?numOf(v[fm.id]):null,1)})}
   return PIDX=Array.from(m.values())}
@@ -654,10 +663,14 @@ document.getElementById('fields').addEventListener('keydown',function(e){var box
   var bs=Array.prototype.slice.call(box.querySelectorAll('li button'));if(!bs.length)return;var i=bs.indexOf(document.activeElement);
   if(e.key==='ArrowDown'&&(i>=0||(fi&&e.target.id==='i_'+fi.id))){e.preventDefault();bs[Math.min(bs.length-1,i+1)].focus()}
   else if(e.key==='ArrowUp'&&i>=0){e.preventDefault();if(i===0&&fi)document.getElementById('i_'+fi.id).focus();else bs[i-1].focus()}});
-function pastMonths(rows){var m={};rows.forEach(function(a){var x=/^(\d{4})-(\d{2})/.exec(a[0]||'');if(x)m[x[1]+'-'+x[2]]=(m[x[1]+'-'+x[2]]||0)+1});
-  return Object.keys(m).sort().map(function(k){return (+k.slice(0,4))+'年'+(+k.slice(5))+'月'})}
-function pastStatus(){var el=$('#pmsg');if(!el||IMPB)return;var rows=PAST||[];
-  el.textContent=rows.length?'今の過去のデータ：'+rows.length.toLocaleString('ja-JP')+'行（'+pastMonths(rows).join('・')+'）':'過去のデータはまだありません。'}
+/* 入っている月を年ごとに「2026年：2・4・5・7月」、はじめの月〜おわりの月で入っていない月も */
+function pastMonths(P){var ks=Object.keys((P&&P.months)||{}).sort();if(!ks.length)return '';var by={},miss=[];
+  ks.forEach(function(k){(by[k.slice(0,4)]=by[k.slice(0,4)]||[]).push(+k.slice(5))});
+  for(var y=+ks[0].slice(0,4),mo=+ks[0].slice(5);;){var k=y+'-'+p2(mo);if(k>ks[ks.length-1])break;if(!P.months[k])miss.push(y+'年'+mo+'月');if(++mo>12){mo=1;y++}}
+  return Object.keys(by).map(function(y){return y+'年：'+by[y].join('・')+'月'}).join('、')+(miss.length?'。入っていない月：'+miss.join('・'):'')}
+function pastTotal(){return (PAST&&PAST.total)||0}
+function pastNow(){return '今の過去のデータ：'+pastTotal().toLocaleString('ja-JP')+'行（'+pastMonths(PAST)+'）'}
+function pastStatus(){var el=$('#pmsg');if(!el||IMPB)return;el.textContent=pastTotal()?pastNow():'過去のデータはまだありません。'}
 var IMPB=false;
 $('#pastBtn').addEventListener('click',function(){$('#pastFile').value='';$('#pastFile').click()});
 $('#pastFile').addEventListener('change',function(){var files=Array.prototype.slice.call(this.files||[]);if(!files.length)return;IMPB=true;var msg=$('#pmsg');msg.textContent='Excelを読んでいます…';
@@ -672,13 +685,13 @@ $('#pastFile').addEventListener('change',function(){var files=Array.prototype.sl
     var done=function(){IMPB=false;
       var s=schemaNow();if(s.kind==='ukagai'){var u=clone(s),fa=roleF(u,'acc');if(fa){var before=opts(fa).length,accs={};rows.forEach(function(a){if(!isCash(String(a[3]).split(' ')[0]))accs[a[3]]=1});
         addOpts(fa,Object.keys(accs).sort());if(opts(fa).length!==before)putSchema(u)}}
-      call('pastList',[]).then(function(all){PAST=all||[];PIDX=null;lsSet(LS.pc,PAST);
-        msg.textContent=files.length+'ファイルを読みました：'+added.toLocaleString('ja-JP')+'行を足しました'+(skipped?'（もう入っていた行・購入物か科目のない行 '+skipped+'行は入れていません）':'')+'。今の過去のデータ：'+PAST.length.toLocaleString('ja-JP')+'行（'+pastMonths(PAST).join('・')+'）'+(bad.length?'。読めなかったファイル：'+bad.join('、'):'')},
+      call('pastSummary',[]).then(function(x){pastKeep(x);
+        msg.textContent=files.length+'ファイルを読みました：'+added.toLocaleString('ja-JP')+'行を足しました'+(skipped?'（もう入っていた行・購入物か科目のない行 '+skipped+'行は入れていません）':'')+'。'+pastNow()+(bad.length?'。読めなかったファイル：'+bad.join('、'):'')},
         function(){msg.textContent=added+'行を足しました。'})};
     step()},function(){IMPB=false;msg.textContent='Excelを読む機能を読み込めませんでした（電波を確かめてもう一度）。'})});
-$('#pastClr').addEventListener('click',function(){if(!(PAST||[]).length){toast('過去のデータはありません');return}
-  dialog('過去のデータを消す','<p>科目の候補に使っている過去のデータ（'+PAST.length.toLocaleString('ja-JP')+'行）をすべて消します。入力したデータは消えません。</p>',[['消す',function(){
-    call('pastClear',[]).then(function(){PAST=[];PIDX=null;lsSet(LS.pc,PAST);pastStatus();toast('過去のデータを消しました')},function(e){toast('消せませんでした：'+(e&&e.message||e))})},1]])});
+$('#pastClr').addEventListener('click',function(){if(!pastTotal()){toast('過去のデータはありません');return}
+  dialog('過去のデータを消す','<p>科目の候補に使っている過去のデータ（'+pastTotal().toLocaleString('ja-JP')+'行）をすべて消します。入力したデータは消えません。</p>',[['消す',function(){
+    call('pastClear',[]).then(function(){pastKeep(null);pastStatus();toast('過去のデータを消しました')},function(e){toast('消せませんでした：'+(e&&e.message||e))})},1]])});
 
 /* 書き出し：44列・会計ソフトの形のまま */
 function shwLine(s,r){var v=r.v||{},g=function(k){var f=roleF(s,k);return f?cs(v[f.id]):''};

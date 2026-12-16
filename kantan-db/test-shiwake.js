@@ -214,7 +214,7 @@ async function fixture(file, rows = ROWS) {
   const xl = { mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" };
   await p.setInputFiles("#pastFile", [{ name: "past.xlsx", ...xl, buffer: fs.readFileSync(src3) }, { name: "uk.xlsx", ...xl, buffer: fs.readFileSync(src2) }]);
   await p.waitForFunction(() => /ファイルを読みました/.test(document.querySelector("#pmsg").textContent), null, { timeout: 15000 });
-  assert.match(await p.textContent("#pmsg"), /8行を足しました.*今の過去のデータ：8行（2026年6月）/);
+  assert.match(await p.textContent("#pmsg"), /8行を足しました.*今の過去のデータ：8行（2026年：6月）/);
   const pl = JSON.parse(g.ctx.api("pastList", [])).data;
   assert.strictEqual(pl.length, 8, "現金と預金のあいだ（預金引き出し）は入れない");
   assert.deepStrictEqual(pl.find((a) => a[2] === "作品売上").slice(1, 4), ["収入", "作品売上", "4112 事業収益／01 生活介護事業収益"]);
