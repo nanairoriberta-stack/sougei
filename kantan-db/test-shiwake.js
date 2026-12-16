@@ -200,6 +200,56 @@ async function fixture(file, rows = ROWS) {
   assert.strictEqual(w2.getCell(2, 8).numFmt, "@"); assert.strictEqual(w2.getCell(2, 2).numFmt, "0_ ");
   ok("用紙の形の会計ソフト用Excel：支出＝借方 科目・部門／貸方 現金・適用、収入はその逆・伝票番号は日付の順に付ける");
 
+  // 過去のデータ：購入物に打つと過去の購入物と科目が出て、押すと科目に入る
+  const ROWS3 = [
+    [5, 1, ["6230", "支払手数料", "", "", "", "", 440], ["1111", "現金", "01", "運営会計", "", "", 440], "", "見本銀行", "振込手数料"],
+    [6, 2, ["6230", "支払手数料", "", "", "", "", 220], ["1111", "現金", "01", "運営会計", "", "", 220], "", "見本銀行", "振込手数料"],
+    [7, 3, ["6231", "その他の管理費", "01", "雑費", "", "", 110], ["1111", "現金", "01", "運営会計", "", "", 110], "", "見本市", "証明書　手数料"],
+    [8, 4, ["1111", "現金", "01", "運営会計", "", "", 5000], ["1113", "普通預金", "01", "見本銀行", "", "", 5000], "", "見本銀行", "預金引き出し"],
+    [9, 5, ["6116", "燃料費", "", "", "", "", 3000], ["1111", "現金", "01", "運営会計", "", "", 3000], "", "見本石油", "ガソリン代"],
+  ];
+  const src3 = path.join(dir, "past.xlsx"); await fixture(src3, ROWS3);
+  await p.click('nav [data-v="design"]');
+  assert.match(await p.textContent("#pmsg"), /まだありません/);
+  const xl = { mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" };
+  await p.setInputFiles("#pastFile", [{ name: "past.xlsx", ...xl, buffer: fs.readFileSync(src3) }, { name: "uk.xlsx", ...xl, buffer: fs.readFileSync(src2) }]);
+  await p.waitForFunction(() => /ファイルを読みました/.test(document.querySelector("#pmsg").textContent), null, { timeout: 15000 });
+  assert.match(await p.textContent("#pmsg"), /8行を足しました.*今の過去のデータ：8行（2026年6月）/);
+  const pl = JSON.parse(g.ctx.api("pastList", [])).data;
+  assert.strictEqual(pl.length, 8, "現金と預金のあいだ（預金引き出し）は入れない");
+  assert.deepStrictEqual(pl.find((a) => a[2] === "作品売上").slice(1, 4), ["収入", "作品売上", "4112 事業収益／01 生活介護事業収益"]);
+  await p.setInputFiles("#pastFile", [{ name: "past.xlsx", ...xl, buffer: fs.readFileSync(src3) }]);
+  await p.waitForFunction(() => /0行を足しました/.test(document.querySelector("#pmsg").textContent), null, { timeout: 15000 });
+  await settle();
+  assert.ok(JSON.parse(g.ctx.api("load", [])).data.schema.fields.find((f) => f.r === "acc").o.split("\n").includes("6230 支払手数料"), "過去のデータの科目が科目の選択肢に足される");
+  ok("過去のデータ（会計ソフトのExcel）を何ファイルもまとめて読み込む・同じ行は二度入らない");
+
+  await p.click('nav [data-v="form"]');
+  assert.ok(await p.isHidden("#pastBox"));
+  await p.fill(`#i_${U.item.id}`, "手数料");
+  await p.waitForSelector("#pastBox:not([hidden])");
+  const items = await p.$$eval("#pastBox li button", (bs) => bs.map((b) => [b.querySelector("b").textContent, b.querySelector("span").textContent]));
+  assert.deepStrictEqual(items, [["振込手数料", "6230 支払手数料"], ["証明書　手数料", "6231 その他の管理費／01 雑費"]], "よく使うものが先");
+  assert.match(await p.textContent("#pastBox li button small"), /見本銀行・最後 2026\/6\/6・220円・2回/);
+  assert.match(await p.textContent("#pastBox .past-acc"), /6230 支払手数料 2回/);
+  await p.click("#pastBox li:nth-child(2) button");
+  assert.strictEqual(await p.inputValue(`#i_${U.acc.id}`), "6231 その他の管理費／01 雑費");
+  assert.ok(await p.isHidden("#pastBox")); assert.strictEqual(await p.inputValue(`#i_${U.item.id}`), "手数料", "購入物はそのまま");
+  await p.fill(`#i_${U.item.id}`, "ｽﾉｰ");
+  await p.waitForSelector("#pastBox:not([hidden])");
+  assert.match(await p.textContent("#pastBox li button"), /スノーブロワー.*6114 備品消耗品費／02 備品費.*このアプリで入力/, "このアプリで入れたデータも候補（半角カナでも）");
+  await p.focus(`#i_${U.item.id}`); await p.keyboard.press("ArrowDown"); await p.keyboard.press("Enter");
+  assert.strictEqual(await p.inputValue(`#i_${U.acc.id}`), "6114 備品消耗品費／02 備品費", "キーボードでも選べる");
+  await p.fill(`#i_${U.item.id}`, "あいうえお"); await p.waitForSelector("#pastBox:not([hidden])");
+  assert.match(await p.textContent("#pastBox"), /合うものはありません/);
+  await p.fill(`#i_${U.item.id}`, "ガソリン");
+  if (process.env.KDB_SHOTS) await p.screenshot({ path: path.join(process.env.KDB_SHOTS, "past_pc.png"), fullPage: true });
+  await p.setViewportSize({ width: 390, height: 800 });
+  if (process.env.KDB_SHOTS) await p.screenshot({ path: path.join(process.env.KDB_SHOTS, "past_390.png"), fullPage: true });
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "候補が出てもスマホの幅ではみ出さない");
+  await p.click("#fclear");
+  ok("購入物に打つと過去の購入物と科目が下に出て、押すと科目に入る");
+
   await p.setViewportSize({ width: 390, height: 800 }); await p.click('nav [data-v="form"]');
   assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "スマホの幅で横にはみ出さない");
   if (process.env.KDB_SHOTS) await p.screenshot({ path: path.join(process.env.KDB_SHOTS, "ukagai_390.png"), fullPage: true });

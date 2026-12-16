@@ -8,7 +8,7 @@
    ・「一覧」シートは人が見る用（アプリの内容を自動で書き出す。ここを直してもアプリには戻らない） */
 
 var KDB = {
-  VERSION: '2026.12.14',
+  VERSION: '2026.12.16',
   REC: '_records', META: '_meta', LOG: '変更履歴', VIEW: '一覧',
   MAX_JSON: 45000,      // 1セルの上限(5万字)より少なめ
   KEEP_OPS: 40,         // 1件ごとに覚えておく操作IDの数
@@ -62,7 +62,11 @@ var API_ = {
   },
   apply: function (ops) { return withLock_(function () { return apply_(ops); }); },
   saveSchema: function (schema, baseRev, opId) { return withLock_(function () { return saveSchema_(schema, baseRev, opId); }); },
-  restore: function (data) { return withLock_(function () { return restore_(data); }); }
+  restore: function (data) { return withLock_(function () { return restore_(data); }); },
+  /* 過去のデータ（会計ソフトの仕訳）：購入物から科目を探す候補。入力したデータとは別のシート「_過去のデータ」 */
+  pastList: function () { return pastRead_().rows; },
+  pastAdd: function (rows, file) { return withLock_(function () { return pastAdd_(rows, file); }); },
+  pastClear: function () { return withLock_(function () { return pastClear_(); }); }
 };
 
 /* ---------- 保存 ---------- */
@@ -221,6 +225,44 @@ function restore_(data) {
 }
 
 /* ---------- シート ---------- */
+
+/* ---------- 過去のデータ（科目の候補） ----------
+   1行＝仕訳1行：A=キー（同じ行を二度入れない）、B=[日付,支出収入,購入物,科目,取引先,事業,適用,金額] の JSON */
+var PAST = '_過去のデータ', PAST_MAX = 100000;
+function pastSheet_() { return sheetOf_(PAST, ['キー', '中身(JSON)'], true); }
+function pastRead_() {
+  var s = pastSheet_(), n = s.getLastRow() - 1, rows = [], keys = {};
+  if (n > 0) s.getRange(2, 1, n, 2).getValues().forEach(function (r) {
+    var k = String(r[0] || ''); if (!k) return;
+    try { var a = JSON.parse(String(r[1] || '')); if (Array.isArray(a)) { rows.push(a); keys[k] = 1; } } catch (e) {}
+  });
+  return { s: s, rows: rows, keys: keys };
+}
+function pastAdd_(rows, file) {
+  if (!Array.isArray(rows)) throw new Error('rows');
+  var p = pastRead_(), add = [], skip = 0;
+  rows.forEach(function (a) {
+    if (!Array.isArray(a) || a.length < 8) { skip++; return; }
+    var v = [0, 1, 2, 3, 4, 5, 6].map(function (i) { return String(a[i] == null ? '' : a[i]).slice(0, 200); });
+    var amt = Number(a[7]); v.push(isFinite(amt) && a[7] !== '' && a[7] != null ? amt : null);
+    if (!v[2] || !v[3]) { skip++; return; }
+    var k = 'k' + [v[0], v[2], v[3], v[4], v[7], String(a[8] == null ? '' : a[8])].join('|').slice(0, 400);
+    if (p.keys[k]) { skip++; return; }
+    p.keys[k] = 1; add.push([k, JSON.stringify(v)]);
+  });
+  if (p.rows.length + add.length > PAST_MAX) throw new Error('過去のデータは' + PAST_MAX + '行までです（今' + p.rows.length + '行）');
+  if (add.length) {
+    p.s.getRange(p.s.getLastRow() + 1, 1, add.length, 2).setValues(add);
+    log_([[new Date(), user_(), '過去のデータ', '', txt_('読み込み ' + add.length + '行' + (skip ? '（同じ行・購入物か科目のない行 ' + skip + '行は入れず）' : '') + (file ? '：' + String(file).slice(0, 200) : ''))]]);
+  }
+  return { added: add.length, skipped: skip, total: p.rows.length + add.length };
+}
+function pastClear_() {
+  var s = pastSheet_(), n = s.getLastRow() - 1;
+  if (n > 0) s.getRange(2, 1, n, 2).setValues(Array.apply(null, Array(n)).map(function () { return ['', '']; }));
+  log_([[new Date(), user_(), '過去のデータ', '', txt_('すべて消しました（' + Math.max(0, n) + '行）')]]);
+  return { total: 0 };
+}
 
 function ss_() { return SpreadsheetApp.getActiveSpreadsheet(); }
 function sheetOf_(name, head, hide) {

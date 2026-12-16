@@ -110,5 +110,24 @@ t("「一覧」シートに見る用の表ができる（削除したものは�
   assert.ok(!v[3] || v[3].every((x) => x === "" || x === undefined), "消したものが残っていない");
 });
 
+t("過去のデータ：同じ行は二度入らない・数式に化けない・消せる", () => {
+  const g = srv();
+  const rows = [["2026-02-01", "支出", "振込手数料", "6230 支払手数料", "山陰合同銀行", "", "運営会計", 440, "1"],
+                ["2026-02-02", "支出", "-ボルト", "6114 備品消耗品費／02 備品費", "いない", "002 よめしま", "運営会計", 300, "2"],
+                ["2026-02-03", "支出", "", "6114 備品消耗品費", "", "", "", 1, "3"]];
+  const r1 = g.call("pastAdd", rows, "a.xlsx");
+  assert.strictEqual(r1.added, 2); assert.strictEqual(r1.skipped, 1);
+  const r2 = g.call("pastAdd", rows.slice(0, 2), "a.xlsx");
+  assert.strictEqual(r2.added, 0); assert.strictEqual(r2.total, 2);
+  const L = g.call("pastList");
+  assert.strictEqual(L.length, 2);
+  assert.strictEqual(L[1][2], "-ボルト"); assert.strictEqual(L[0][7], 440);
+  assert.strictEqual(g.stats.formulaErrors.length, 0);
+  assert.strictEqual(g.call("load").records.length, 0, "入力したデータには入らない");
+  g.call("pastClear");
+  assert.strictEqual(g.call("pastList").length, 0);
+  assert.strictEqual(g.call("pastAdd", rows, "a.xlsx").added, 2, "消したあとはまた入れられる");
+});
+
 console.log(fail ? `!! ${fail}件 失敗` : `すべて通りました（${n}件）`);
 if (fail) process.exit(1);
