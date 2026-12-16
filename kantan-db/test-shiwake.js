@@ -213,6 +213,10 @@ async function fixture(file, rows = ROWS) {
     [4, 9, ["6221", "会議費", "", "", "", "", 770], ["1111", "現金", "01", "運営会計", "", "", 770], "", "見本会館", "会議 手数料"],
   ];
   const src3 = path.join(dir, "past.xlsx"); await fixture(src3, ROWS3);
+  await p.click('nav [data-v="form"]');
+  await p.fill(`#i_${U.item.id}`, "手数料");
+  await p.waitForSelector("#pastBox [data-past-empty]");
+  await p.fill(`#i_${U.item.id}`, "");
   await p.click('nav [data-v="design"]');
   assert.match(await p.textContent("#pmsg"), /まだありません/);
   const xl = { mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" };

@@ -619,7 +619,8 @@ try{localStorage.removeItem('kdb:pc1')}catch(e){}
 var PAST=(function(x){return x&&Array.isArray(x.agg)?x:null})(lsGet(LS.pc)),PIDX=null;
 function pastKeep(x){PAST=x&&Array.isArray(x.agg)?x:{agg:[],months:{},total:0};PIDX=null;var j='';try{j=JSON.stringify(PAST)}catch(e){}
   try{if(j.length<800000)localStorage.setItem(LS.pc,j);else localStorage.removeItem(LS.pc)}catch(e){try{localStorage.removeItem(LS.pc)}catch(e2){}}}
-function pastLoad(){call('pastSummary',[]).then(function(x){pastKeep(x);pastStatus()},function(){})}
+var PAST_ERR='',PAST_ING=false;
+function pastLoad(){PAST_ING=true;call('pastSummary',[]).then(function(x){PAST_ING=false;PAST_ERR='';pastKeep(x);pastStatus();renderPast()},function(e){PAST_ING=false;PAST_ERR=String(e&&e.message||e||'通信');renderPast()})}
 function isCash(c){return /^111\d$/.test(String(c||''))}
 function pastRowsOf(rows){var out=[];rows.forEach(function(o){if(!o.memo)return;var d=o.dc&&!isCash(o.dc),c=o.cc&&!isCash(o.cc),side;
     if(d&&(!c||isCash(o.cc)||!o.cc))side='d';else if(c&&!d)side='c';else if(d)side='d';else return;
@@ -647,9 +648,13 @@ function pastFind(q){var ws=String(q||'').split(/[\s　]+/).map(nrm).filter(Bool
 var PAST_N=3; /* 出す候補の数（2026-12-16 依頼者「3つくらいで十分」） */
 function itemField(){var s=schemaNow();return s.kind==='ukagai'?roleF(s,'item'):null}
 function renderPast(){var box=document.getElementById('pastBox'),fi=itemField();if(!box||!fi)return;var el=document.getElementById('i_'+fi.id);
-  var r=pastFind(el&&el.value);if(!r||!pastIdx().length){box.hidden=true;box.innerHTML='';return}
+  var r=pastFind(el&&el.value);if(!r){box.hidden=true;box.innerHTML='';return}
   var html;
-  if(!r.hit.length)html='<p class="past-h">過去のデータに「'+esc(el.value.trim())+'」に合うものはありません。短い言葉（例：「手数料」）で探すと見つかることがあります。</p>';
+  /* 候補が出ないときは理由を出す（2026-12-16 依頼者「購入物打っても、下に候補がでていない」） */
+  if(!pastIdx().length||(!r.hit.length&&!pastTotal()))html=PAST_ING?'<p class="past-h">過去のデータを読み込んでいます…</p>':PAST_ERR?
+    '<p class="past-h" data-past-err>過去のデータを読み込めませんでした（'+esc(PAST_ERR)+'）。<button type="button" data-past-retry>もう一度読む</button></p>':
+    '<p class="past-h" data-past-empty>過去のデータがまだ入っていません。上の「項目設計」→「過去のデータを読み込む」で、会計ソフトから出したExcel（仕訳抽出）を読み込むと、ここに科目の候補が出ます。</p>';
+  else if(!r.hit.length)html='<p class="past-h">過去のデータに「'+esc(el.value.trim())+'」に合うものはありません。短い言葉（例：「手数料」）で探すと見つかることがあります。</p>';
   else html='<p class="past-h">過去のデータ（科目ごと・よく使う順）。押すとその科目が入ります。</p>'+
     '<ul>'+r.acc.slice(0,PAST_N).map(function(x){var top=x.items[0],nm=x.items.slice(0,3).map(function(e){return e.m}).join('・')+(x.items.length>3?' ほか':'');
       return '<li><button type="button" data-pacc="'+esc(x.a)+'"><b>'+esc(x.a)+'</b><span>'+x.n+'回</span><small>'+esc(nm)+'<br>'+
@@ -661,7 +666,7 @@ function setAcc(acc){var f=roleF(schemaNow(),'acc'),el=f&&document.getElementByI
   el.value=acc;el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));
   var box=document.getElementById('pastBox');if(box)box.hidden=true;toast('科目に「'+acc+'」を入れました')}
 document.getElementById('fields').addEventListener('input',function(e){var fi=itemField();if(fi&&e.target.id==='i_'+fi.id)renderPast()});
-document.getElementById('fields').addEventListener('click',function(e){var b=e.target.closest('[data-pacc]');if(b)setAcc(b.getAttribute('data-pacc'))});
+document.getElementById('fields').addEventListener('click',function(e){if(e.target.closest('[data-past-retry]')){pastLoad();renderPast();return}var b=e.target.closest('[data-pacc]');if(b)setAcc(b.getAttribute('data-pacc'))});
 document.getElementById('fields').addEventListener('keydown',function(e){var box=document.getElementById('pastBox');if(!box||box.hidden)return;var fi=itemField();
   if(e.key==='Escape'){box.hidden=true;return}
   var bs=Array.prototype.slice.call(box.querySelectorAll('li button'));if(!bs.length)return;var i=bs.indexOf(document.activeElement);
