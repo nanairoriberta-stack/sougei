@@ -145,7 +145,7 @@ t("過去のデータ：3年分（約1万8千行）を何回かに分けて入�
   const f = S.agg.find((a) => a[0] === "振込手数料");
   assert.strictEqual(f[1], "6228 支払手数料（管）"); assert.ok(f[2] > 3000); assert.strictEqual(f[3], "2026-12-28", "いちばん新しい日付");
   assert.ok(JSON.stringify(S).length < 20000, "画面に渡す大きさ：" + JSON.stringify(S).length);
-  assert.strictEqual(g.call("pastAdd", [["2024-01-01", "支出", "振込手数料", "6228 支払手数料（管）", "見本店", "", "運営会計", 100, "1"]]).added, 0, "前に入れた行は入らない");
+  assert.strictEqual(g.call("pastAdd", [["2024-01-01", "支出", "振込手数料0", "6228 支払手数料（管）", "見本店", "", "運営会計", 100, "1"]]).added, 0, "前に入れた行は入らない");
 });
 
 console.log(fail ? `!! ${fail}件 失敗` : `すべて通りました（${n}件）`);
