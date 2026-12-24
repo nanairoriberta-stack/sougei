@@ -1,0 +1,8 @@
+<header><div class="w"><div class="t"><h1>🅿 駐車場わりあて<span id="pend"></span></h1><button id="undo" disabled>元に戻す</button><span id="sghChipSlot"></span></div>
+<nav id="tabs" aria-label="画面"><button data-tab="lot">配置</button><button data-tab="off">休み</button><button data-tab="sum">週の表</button><button data-tab="set">登録</button></nav></div></header>
+<div id="ro" hidden><div class="w">見るだけの画面です（配置を変えられるのは管理者と送迎表の担当者）。</div></div>
+<div id="week" class="w"><button id="prev" aria-label="前の週">◀</button><b id="wk"></b><button id="next" aria-label="次の週">▶</button></div>
+<div id="sites" class="w" aria-label="部署で絞り込み"></div>
+<main id="view"><p class="w">読み込み中…</p></main>
+<div id="bar" hidden><div class="w"><p id="barT"></p><div class="row" id="barB"></div></div></div>
+<div id="toast" role="status" hidden></div>

@@ -81,6 +81,21 @@ shift_html = f'''<!DOCTYPE html>
 <script>{runjs('gas/shift_app.js')}</script>
 <script>{START}</script>
 </body></html>'''
+parking_html = f'''<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>駐車場</title>
+{GUARD}
+<style>{rd('gas/parking_css.txt')}</style>
+</head><body>
+{rd('gas/parking_body.txt')}
+<script>/*__BOOT__*/window.__SG_PAGE="parking";</script>
+<script>window.__SG_PAGE="parking";window.__sgRun=[];</script>
+<script>{runjs('calcore.js')}</script>
+<script>{runjs('gas/gashost.js')}</script>
+<script>{runjs('gas/parking_app.js')}</script>
+<script>{START}</script>
+</body></html>'''
+open(O+'parking.html','w',encoding='utf-8').write(parking_html)
 open(O+'shift.html','w',encoding='utf-8').write(shift_html)
 open(O+'calendar.html','w',encoding='utf-8').write(cal_html)
 open(O+'sougei.html','w',encoding='utf-8').write(sg_html)

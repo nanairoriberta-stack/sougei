@@ -1,0 +1,100 @@
+// 駐車場わりあて（?page=parking、2026-12-24）：送迎表の「車通勤」の職員・車両が出る・動かす・入れ替え・自動・休み・軽のみ・電波切れ・見るだけ
+const { chromium } = require("playwright");
+const assert = require("assert");
+const path = require("path"), fs = require("fs");
+const { makeGas } = require("../gas/fakegas.js");
+global.window = {}; global.SGKV = require("../kvsync.js");
+const engFor = (ed) => { global.window = { __SG_EDITION: ed }; delete require.cache[require.resolve("../eng.cjs")]; return require("../eng.cjs"); };
+const D = path.join(__dirname, "../gas/out");
+(async () => {
+  const g = makeGas(["Lib1_calcore.gs", "Lib2_merge.gs", "Lib3_calsync.gs", "Lib5_shift.gs", "Code.gs"].map((f) => path.join(D, f))); g.ctx.setup();
+  const api = (t, m, a) => JSON.parse(JSON.stringify(g.ctx.api(t, m, JSON.parse(JSON.stringify(a)))));
+  const rows = () => g.sheets.get("職員ID").data.slice(1).filter((r) => r[0] !== "" && r[0] !== undefined);
+  const pin0 = String(rows()[0][3]);
+  let t = api("", "auth.login", ["000", pin0, "node"]).data.token; api(t, "auth.changePin", [pin0, "5829"]);
+  const date = "2026-11-02";
+  for (const ed of ["v1", "v2"]) { const E = engFor(ed), ns = ed === "v1" ? "" : "v2:"; const m = E.mergeSeedMaster(null, E.seedMaster()); api(t, "kv.cas", [{ key: ns + "master", rev: 0, value: m }]); const p = E.resolveSeedPattern(m, E.SEED_PATTERNS.mon); api(t, "kv.cas", [{ key: ns + "sheet:" + date, rev: 0, value: Object.assign(E.emptySheet(), { runs: p.runs, blocks: p.blocks }) }]); }
+  { const m1 = api(t, "kv.get", ["master"]).data.value; api(t, "kv.cas", [{ key: "v3:master", rev: 0, value: { ...m1, users: [{ ...m1.users[0], id: "k_hoshino", name: "星野こども" }], staff: [...m1.staff.slice(0, 3), { ...m1.staff[0], id: "st_hd1", name: "放デイ太郎" }] } }]); }   // りんく・ぷれいす版（放課後デイ）の利用者・職員
+  { const s0 = api(t, "kv.get", ["sheet:" + date]).data.value, m0 = api(t, "kv.get", ["master"]).data.value;   // その他予定「黒田給食利用」（コマだけ消すの試し）
+    api(t, "kv.merge", [{ key: "sheet:" + date, base: s0, baseKnown: true, mine: { ...s0, blocks: [...s0.blocks, { id: "blkNote1", kind: "block", time: "12:00", staffId: m0.staff.find((x) => x.name === "八壁").id, label: "黒田給食利用", vehicleId: "" }] } }]); }
+  { const E2 = engFor("v2"), m2 = api(t, "kv.get", ["v2:master"]).data.value; api(t, "kv.cas", [{ key: "v2:pattern:1", rev: 0, value: E2.resolveSeedPattern(m2, E2.SEED_PATTERNS.mon) }]); }   // 月曜の週間パターン（いつもの時刻・2026-11-12）
+  const yo = rows().find((r) => r[1] === "余村慎");
+  const LOC = { "react.production.min.js": "node_modules/react/umd/react.production.min.js", "react-dom.production.min.js": "node_modules/react-dom/umd/react-dom.production.min.js", "three.min.js": "node_modules/three/build/three.min.js", "exceljs.min.js": "node_modules/exceljs/dist/exceljs.min.js", "mammoth.browser.min.js": "node_modules/mammoth/mammoth.browser.min.js" };
+  const b = await chromium.launch(); const CALLS = []; let DELAY = null;
+  async function open(file, vp, boot, outName, extraInit) {
+    const ctx = await b.newContext({ viewport: vp, colorScheme: "light" }); const pg = await ctx.newPage();
+    const errs = []; pg.on("pageerror", (e) => errs.push(String(e))); pg.on("console", (m) => { if (m.type() === "error" || m.type() === "warning") errs.push(m.text().slice(0, 200)); });
+    await pg.exposeFunction("__gasApi", async (tk, m, a) => { CALLS.push([m, Date.now()]); if (DELAY) await DELAY(m, a); return api(tk, m, a); });
+    await pg.addInitScript(() => { window.google = { script: { run: (function mk(s, f) { return { withSuccessHandler: (x) => mk(x, f), withFailureHandler: (x) => mk(s, x), api: (tk, m, a) => { if (m === "names.list" && window.__failNames) { setTimeout(() => f && f(new Error("テストの失敗")), 30); return; } const h = m === "docs.query" && window.__HOLDQ; if (h) window.__QN = (window.__QN || 0) + 1; setTimeout(() => window.__gasApi(tk, m, a).then((r) => setTimeout(() => s && s(r), h || 0), (e) => f && f(e)), 30); } }; })() } }; });
+    if (extraInit) await pg.addInitScript(extraInit);
+    await pg.route("https://**/*", async (r) => { const u = r.request().url(); for (const k in LOC) if (u.endsWith(k)) return r.fulfill({ path: LOC[k], contentType: "application/javascript" }); return r.abort(); });
+    const html = fs.readFileSync(path.join(D, file), "utf8").replace("/*__BOOT__*/", boot);
+    const out = "g_" + (outName || file);   // 同じ画面を別の版で開くときは別の名前（開き直したときに混ざらない）
+    fs.writeFileSync(path.join(__dirname, out), html);
+    await pg.goto("file://" + path.join(__dirname, out)); return { pg, errs };
+  }
+
+  const kv = (k) => api(t, "kv.get", [k]).data.value, day = (d) => (api(t, "park.get", [{ mon: d }]).data.days[d] || {}).v;
+  const MON = "2026-12-14", TUE = "2026-12-15";
+  { const m = kv("v2:master"), base = JSON.parse(JSON.stringify(m)), S = (n) => m.staff.find((x) => x.name === n), dep = m.departments.find((d) => d.name === "津田").id;
+    for (const n of ["日野", "八壁", "白戸"]) Object.assign(S(n), { commute: true, deptId: dep, deptByDay: {}, offDays: [] }); S("日野").carType = "軽";
+    m.vehicles.forEach((v, i) => { v.deptId = i === 0 ? dep : m.departments.find((d) => d.name === "嫁島").id; });
+    api(t, "kv.merge", [{ key: "v2:master", base, mine: m, baseKnown: true }]); }
+  const boot = (d) => `window.__SG_EDITION="v1";window.__SG_BASE="https://script.google.com/macros/s/TEST/exec";window.__SG_DATE="${d}";`;
+  const login = async (pg, no, pin) => { await pg.waitForSelector("#sghNo"); await pg.fill("#sghNo", no); await pg.fill("#sghPin", pin); await pg.click("#sghGo"); await pg.waitForSelector("[data-park-wait]", { timeout: 15000 }); };
+  const P = await open("parking.html", { width: 390, height: 844 }, boot(TUE), "parking_t.html"), pg = P.pg;
+  await login(pg, "000", "5829"); await pg.click('[data-day="0"]');
+  const car = (n) => pg.locator(`#view [data-car="${n}"]`), spot = (n) => pg.locator(`#view .slot:has([data-car="${n}"])`).getAttribute("data-spot-id").catch(() => null);
+  const inSpot = async (n) => (await pg.locator(`#view .slot:has([data-car="${n}"])`).count()) ? spot(n) : null;
+  const settle = async () => { for (let i = 0; i < 40; i++) { await pg.waitForTimeout(100); if (!(await pg.textContent("#pend"))) return; } throw new Error("送信が終わらない " + await pg.textContent("#pend")); };
+  assert.strictEqual(await car("s:日野").locator(".kei").count(), 1, "軽の札"); assert.strictEqual(await car("s:白戸").locator(".kei").count(), 0);
+  // 登録：津田の4つめを軽のみに
+  await pg.click('[data-tab="set"]'); await pg.click('[data-open="a3"]'); await pg.click('[data-kei="a3s0"]'); await settle();
+  assert.ok(api(t, "park.get", [{ mon: MON }]).data.conf.spots.find((s) => s.id === "a3s0").kei, "軽のみを保存");
+  await pg.click('[data-tab="lot"]'); await pg.click('[data-site="d1"]');
+  // 自動：4台（公用車1・通勤3）が津田の4区画に。軽のみには軽
+  await pg.click('[data-act="auto"]'); await settle();
+  assert.strictEqual(await inSpot("s:日野"), "a3s0", "軽のみの区画には軽");
+  for (const n of ["s:八壁", "s:白戸"]) assert.match(await inSpot(n), /^a3s[123]$/, n + " は津田の普通の区画");
+  await pg.screenshot({ path: "g_parking.png" });
+  // タップで入れ替え
+  const a = await inSpot("s:八壁"), b1 = await inSpot("s:白戸"); await car("s:八壁").click(); await car("s:白戸").click(); await settle();
+  assert.deepStrictEqual([await inSpot("s:八壁"), await inSpot("s:白戸")], [b1, a], "入れ替え"); assert.strictEqual(day(MON).at["s:八壁"], b1, "サーバーにも");
+  // 元に戻す：そのあとほかの人が変えたところは消さない
+  { const v = day(MON); api(t, "park.save", [{ path: "park/day/" + MON, base: v, baseKnown: true, mine: { ...v, off: { ...v.off, "s:日野": true } } }]); }
+  await pg.click("#undo"); await settle(); assert.strictEqual(day(MON).at["s:八壁"], a, "元に戻る"); assert.strictEqual(day(MON).off["s:日野"], true, "ほかの人が入れた休みは残る");
+  // カレンダーの休み → 区画が空く。この日だけ「来る」に変えられ、もう一度押すと指定が消える
+  api(t, "cal.apply", [{ kind: "upsert", opId: "op_pkui0001", id: "ev_pkui0001", baseRev: null, ev: { title: "白戸 休み", date: TUE, endDate: TUE, allDay: true, start: "", end: "", label: "leave", place: "", memo: "", members: [], sg: { type: "staff_off", staff: ["白戸"], users: [], meet: "", send: "", noMeet: "", noSend: "", half: "" } } }]);
+  await pg.click("#next"); await pg.waitForSelector("[data-park-wait]"); await pg.click("#prev"); await pg.waitForSelector("[data-park-wait]");
+  await pg.click('[data-day="1"]'); assert.strictEqual(await pg.locator('[data-park-off] [data-car="s:白戸"]').count(), 1, "カレンダーの休み");
+  await pg.click('[data-tab="off"]'); const cell = pg.locator('[data-off="s:白戸"][data-d="1"]'); assert.strictEqual(await cell.textContent(), "休み");
+  await cell.click(); await settle(); assert.strictEqual(await cell.textContent(), "○"); assert.strictEqual(day(TUE).off["s:白戸"], false);
+  await cell.click(); await settle(); assert.strictEqual(await cell.textContent(), "休み"); assert.ok(!("s:白戸" in day(TUE).off), "送迎表どおりに戻る");
+  await pg.screenshot({ path: "g_parking_off.png" });
+  // 電波が切れても端末に残り、開き直すと送る
+  await pg.click('[data-tab="lot"]'); await pg.click('[data-day="2"]');
+  DELAY = async (m) => { if (m === "park.save") throw new Error("offline"); };
+  await car("s:日野").click(); await pg.click('[data-spot-id="a3s2"]'); await pg.waitForTimeout(400);
+  assert.strictEqual(await inSpot("s:日野"), "a3s2", "画面にはすぐ出る"); assert.match(await pg.textContent("#pend"), /未送信|保存中/); assert.ok(!(day("2026-12-16") || { at: {} }).at["s:日野"]);
+  DELAY = null; await pg.reload(); await pg.waitForSelector("[data-park-wait]", { timeout: 15000 }); await settle(); await pg.waitForTimeout(500);
+  assert.strictEqual(day("2026-12-16").at["s:日野"], "a3s2", "開き直すと送られる");
+  await pg.click('[data-tab="sum"]'); await pg.screenshot({ path: "g_parking_sum.png", fullPage: true }); await pg.click('[data-tab="set"]'); await pg.screenshot({ path: "g_parking_set.png" });
+  assert.ok(await pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "スマホで横にはみ出さない");
+  // パソコン：ドラッグ・メニューから開ける
+  const Q = await open("parking.html", { width: 1300, height: 900 }, boot(MON), "parking_pc.html"); await login(Q.pg, "000", "5829"); await Q.pg.click('[data-day="3"]'); await Q.pg.click('[data-site="d1"]');
+  await Q.pg.locator('#view [data-car="s:八壁"]').dragTo(Q.pg.locator('[data-spot-id="a3s3"]')); await Q.pg.waitForTimeout(900); assert.strictEqual(day("2026-12-17").at["s:八壁"], "a3s3", "ドラッグ"); await Q.pg.screenshot({ path: "g_parking_pc.png" });
+  await Q.pg.click("[data-menu-btn]"); assert.ok(await Q.pg.locator('.sgh-menu a[href*="page=calendar"]').count()); await Q.pg.screenshot({ path: "g_parking_menu.png" });
+  // 一般職員は見るだけ
+  const yk = rows().find((r) => r[1] === "八壁"), no = String(yk[0]).replace(/^'/, "").padStart(3, "0"), pin = String(yk[3]).replace(/^'/, "").padStart(4, "0");
+  { const tk = api("", "auth.login", [no, pin, "x"]).data.token; api(tk, "auth.changePin", [pin, "6281"]); }
+  const G = await open("parking.html", { width: 390, height: 844 }, boot(MON), "parking_ro.html"); await login(G.pg, no, "6281");
+  assert.ok(await G.pg.locator("#ro").isVisible()); assert.strictEqual(await G.pg.locator("[data-act]").count(), 0, "変えるボタンは出ない"); await G.pg.locator("#view .car").first().click(); assert.ok(!(await G.pg.locator("#bar").isVisible()));
+  // 送迎表の職員・車両のタブに車通勤と普通車／軽
+  const V = await open("sougei.html", { width: 1400, height: 900 }, boot(MON).replace('"v1"', '"v2"'), "sougei_park.html"); await V.pg.waitForSelector("#sghNo"); await V.pg.fill("#sghNo", "000"); await V.pg.fill("#sghPin", "5829"); await V.pg.click("#sghGo"); await V.pg.waitForTimeout(5000);
+  await V.pg.click('button:text-is("職員")'); const id = kv("v2:master").staff.find((x) => x.name === "井川").id;
+  await V.pg.check(`[data-commute="${id}"]`); await V.pg.selectOption(`[data-car-type="${id}"]`, "軽"); let st = {}; for (let i = 0; i < 30 && st.carType !== "軽"; i++) { await V.pg.waitForTimeout(300); st = kv("v2:master").staff.find((x) => x.name === "井川"); }
+  assert.ok(st.commute && st.carType === "軽", "職員のタブで保存"); await V.pg.screenshot({ path: "g_parking_staff.png" });
+  const vid = kv("v2:master").vehicles[0].id; await V.pg.click('button:text-is("車両")'); await V.pg.selectOption(`[data-veh-type="${vid}"]`, "軽"); await V.pg.waitForTimeout(2500); assert.strictEqual(kv("v2:master").vehicles[0].carType, "軽", "車両のタブで保存");
+  const real = (e) => e.filter((x) => !/net::ERR|Failed to load|offline|propList/.test(x)); for (const x of [P, Q, G, V]) assert.deepStrictEqual(real(x.errs), []);
+  console.log("駐車場 OK"); await b.close(); process.exit(0);
+})().catch((e) => { console.error(e); process.exit(1); });

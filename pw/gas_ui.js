@@ -284,6 +284,8 @@ const D = path.join(__dirname, "../gas/out");
   { // 職員・車両・利用者のタブは基本の部署の順（職員はパートが各部署の下）
     for (const tb of ["職員", "車両", "利用者"]) { await P.pg.click(`button:text-is("${tb}")`); await P.pg.waitForTimeout(400); }
     await P.pg.click('button:text-is("職員")'); await P.pg.waitForTimeout(300); await P.pg.screenshot({ path: "g_staff_tab.png" });
+    await P.pg.click('button:text-is("送迎表(日別)")'); await P.pg.waitForTimeout(500); assert.strictEqual(await P.pg.locator("[data-link-col]").count(), 0, "11/1からの日は、現体制版に「りんくからの依頼」の枠を出さない（つながるのは新体制版）"); await P.pg.click('button:text-is("職員")'); await P.pg.waitForTimeout(300);
+    assert.strictEqual(await P.pg.locator("[data-copy-v1]").count(), 0, "現体制版には引き継ぎのボタンを出さない");
     const rowsDept = await P.pg.$$eval("[data-dept-row]", (rs) => rs.map((r) => ({ d: r.dataset.deptRow, bg: r.style.background, bt: r.style.borderTop })));
     assert.ok(rowsDept.every((r) => r.bg), "部署ごとに背景の色");
     const changes = rowsDept.filter((r, i) => i > 0 && rowsDept[i - 1].d !== r.d); assert.ok(changes.length >= 2 && changes.every((r) => r.bt.includes("3px")), "部署が変わる行に区切り線");
@@ -494,6 +496,20 @@ const D = path.join(__dirname, "../gas/out");
     assert.strictEqual(await V.pg.locator('[data-link-cell] [data-item-id="lk_rqLK"]').count(), 0, "枠から消える");
     let st3 = null; for (let i = 0; i < 20; i++) { await V.pg.waitForTimeout(300); st3 = (api(t, "kv.get", ["v3:sheet:" + date]).data.value.reqStatus || {}).rqLK; if (st3 && st3.staff) break; }
     assert.strictEqual(st3.staff, "日野", "りんく側にも担当が出る");
+    { // 🔁 現体制版から引き継ぐ（2026-12-24 依頼者）：職員・利用者・車・部署・ルール・週間パターンを写す・控えから戻せる
+      const v2m0 = api(t, "kv.get", ["v2:master"]).data.value, v1m = api(t, "kv.get", ["master"]).data.value, v1p = api(t, "kv.get", ["pattern:1"]).data.value;
+      await V.pg.click('button:text-is("職員")'); await V.pg.waitForTimeout(400);
+      await V.pg.click("[data-copy-v1]"); await V.pg.waitForTimeout(800);
+      assert.ok(await V.pg.locator("[data-copy-dialog]").isVisible(), "確かめる画面");
+      assert.strictEqual(await V.pg.locator("[data-copy-undo]").count(), 0, "まだ控えはない");
+      await V.pg.click("[data-copy-go]"); await V.pg.locator("[data-copy-done]").waitFor({ timeout: 15000 });
+      const v2m = api(t, "kv.get", ["v2:master"]).data.value; for (const k of ["staff", "users", "vehicles", "departments"]) assert.deepStrictEqual(v2m[k].map((x) => x.name), v1m[k].map((x) => x.name), "新体制版の" + k + "が現体制版と同じ");
+      { const nm = (m, p) => ((p && p.runs) || []).map((x) => [x.time, (m.staff.find((y) => y.id === x.staffId) || {}).name, (x.userIds || []).map((i) => (m.users.find((y) => y.id === i) || {}).name)]); assert.deepStrictEqual(nm(v2m, api(t, "kv.get", ["v2:pattern:1"]).data.value), nm(v1m, v1p), "週間パターンも（名前で比べて同じ）"); }
+      { const sh = api(t, "kv.get", ["v2:sheet:" + date]).data.value; assert.ok(sh.runs.length && sh.runs.every((x) => !x.staffId || /^__/.test(x.staffId) || v2m.staff.some((y) => y.id === x.staffId)), "日ごとの送迎表の職員が消えない"); }
+      await V.pg.screenshot({ path: "g_copy_v1.png" });
+      await V.pg.click("[data-copy-undo]"); await V.pg.waitForTimeout(2500);
+      assert.deepStrictEqual(api(t, "kv.get", ["v2:master"]).data.value, v2m0, "元に戻す");
+      await V.pg.click("[data-copy-close]"); console.log("現体制版から引き継ぐ: OK"); }
     assert.deepStrictEqual(real(V.errs), []); await V.pg.context().close(); console.log("りんくからの依頼の枠: OK"); }
   { // 生活介護のその日の表がまだ保存されていない日でも、りんく・ぷれいす版からの依頼が「りんくからの依頼」の枠に出る（2026-10-31 実機：10/1で出なかった）
     const D5 = "2026-10-01", m3 = api(t, "kv.get", ["v3:master"]).data.value;

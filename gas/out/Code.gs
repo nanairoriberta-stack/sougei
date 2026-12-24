@@ -9,7 +9,7 @@
  */
 
 var APP = {
-  VERSION: '2026.12.16b',
+  VERSION: '2026.12.24a',
   SESSION_DAYS: 3650,   // ログアウトするまで出ない（2026-11-07 依頼者。以前は120日）。使っているあいだは期限をのばす（session_）
   PIN_FAIL_LIMIT: 5,
   PIN_LOCK_MIN: 15,
@@ -26,7 +26,7 @@ function doGet(e) {
   if (p.mcp) return ContentService.createTextOutput(JSON.stringify({ name: '送迎表', message: 'これはClaudeのカスタムコネクタ用の接続先です。Claudeの「設定 → コネクタ → カスタムコネクタを追加」にこのURLを貼ってください。' })).setMimeType(ContentService.MimeType.JSON);
   if (p.page === 'check') return checkPage_();
   if (p.page === 'export') return exportForShift_(p);   // シフト表作成システム（別のアプリ）が読む連携の窓口（読むだけ。2026-11-10 依頼）
-  var page = p.page === 'sougei' ? 'sougei' : p.page === 'shift' ? 'shift' : 'calendar';
+  var page = p.page === 'sougei' ? 'sougei' : p.page === 'shift' ? 'shift' : p.page === 'parking' ? 'parking' : 'calendar';
   var ed = APP.EDITIONS.hasOwnProperty(p.e) ? p.e : 'v1';
   var base = appUrl_();
   var d = /^\d{4}-\d{2}-\d{2}$/.test(String(p.d || '')) ? String(p.d) : '';
@@ -34,7 +34,7 @@ function doGet(e) {
   var html = HtmlService.createHtmlOutputFromFile(page).getContent()
     .replace('/*__BOOT__*/', 'window.__SG_EDITION=' + js(ed) + ';window.__SG_BASE=' + js(base) + ';window.__SG_DATE=' + js(d) + ';');
   // 題名は「なないろ…」（iPhoneのホーム画面に追加したときの名前。2026-11-16 依頼者のアイコン「なないろ Calendar」）
-  var title = page === 'sougei' ? 'なないろ送迎表（' + APP.EDITION_LABEL[ed] + '）' : page === 'shift' ? 'なないろシフト表' : 'なないろカレンダー';
+  var title = page === 'sougei' ? 'なないろ送迎表（' + APP.EDITION_LABEL[ed] + '）' : page === 'shift' ? 'なないろシフト表' : page === 'parking' ? 'なないろ駐車場' : 'なないろカレンダー';
   var out = HtmlService.createHtmlOutput(html)
     .setTitle(title)
     .addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover');
@@ -48,6 +48,94 @@ function doGet(e) {
     .setXFrameOptionsMode((page === 'calendar' && p.embed === '1') || WRAP_RE.test(String(p.wrap || '')) ? HtmlService.XFrameOptionsMode.ALLOWALL : HtmlService.XFrameOptionsMode.DEFAULT);
 }
 
+/* ================= 駐車場わりあて（?page=parking。2026-12-24 依頼者が見本のアプリ「駐車場わりあて」を渡した「車の配置職員の送迎に必要」） =================
+   部署・駐車場・区画・定位置は park/conf、日ごとの変更（休み・外出の指定 off、区画の指定 at）は park/day/<日付>。
+   車は送迎表から作る：職員のタブで「車通勤」にした職員（s:名前）と車両のタブの車（v:名前）。生活介護（その日の版）とりんく・ぷれいす版の両方。
+   休みは送迎表・カレンダーの職員の休み（その日の送迎表にカレンダーを当てた内容。固定休も）。変えられるのは管理者と送迎表の担当者、見るのは全員 */
+var PARK_DEPTS_ = ['嫁島', '津田', '川津', 'あいのて', '放デイ'];
+var PARK_AREAS_ = [['嫁島 横', 0, 10], ['嫁島 前', 0, 7], ['嫁島 離れ', 0, 5], ['津田', 1, 4], ['川津', 2, 4], ['あいのて', 3, 8], ['放デイ', 4, 12]];
+function parkBaseConf_() {
+  var spots = [];
+  PARK_AREAS_.forEach(function (a, ai) { for (var i = 0; i < a[2]; i++) spots.push({ id: 'a' + ai + 's' + i, area: 'a' + ai, name: String(i + 1), pub: false, kei: false }); });
+  return { depts: PARK_DEPTS_.map(function (n, i) { return { id: 'd' + i, name: n }; }), areas: PARK_AREAS_.map(function (a, i) { return { id: 'a' + i, name: a[0], dept: 'd' + a[1] }; }), spots: spots, homes: {} };
+}
+function parkCanEdit_(me) { return me.role === '管理者' || me.role === '送迎表'; }
+function parkMonday_(d) {
+  var t = /^\d{4}-\d{2}-\d{2}$/.test(String(d || '')) ? new Date(d + 'T00:00:00Z') : new Date(today_() + 'T00:00:00Z');
+  var g = t.getUTCDay(); t = new Date(t.getTime() + (g === 6 ? 2 : g === 0 ? 1 : 1 - g) * 864e5);
+  return Utilities.formatDate(t, 'UTC', 'yyyy-MM-dd');
+}
+function parkAddDay_(d, n) { return Utilities.formatDate(new Date(new Date(d + 'T00:00:00Z').getTime() + n * 864e5), 'UTC', 'yyyy-MM-dd'); }
+// 送迎表の部署の名前 → 駐車場の部署（同じ名前・頭が同じ。りんく・ぷれいす版で合う名前が無ければ「放デイ」）
+function parkDeptOf_(conf, name, ns) {
+  name = String(name || '').trim(); var ds = conf.depts || [];
+  var hit = ds.filter(function (d) { return d.name === name; })[0] || ds.filter(function (d) { return name && d.name && (name.indexOf(d.name) === 0 || d.name.indexOf(name) === 0); })[0];
+  if (!hit && ns === 'v3:') hit = ds.filter(function (d) { return /放デイ|放課後|りんく|ぷれいす/.test(d.name); })[0];
+  return hit ? hit.id : null;
+}
+function parkCars_(conf, idx, mon) {
+  var out = [], seen = {}, nss = [linkTargetNs_(mon), 'v3:'];
+  nss.forEach(function (ns) {
+    var md = docGet_(kvPath_(ns + 'master'), idx); if (!md || !md.value || !md.value.v) return;
+    var m = SGCal.peopleAt(md.value.v, mon);
+    var dn = function (id) { var x = (m.departments || []).filter(function (y) { return y.id === id; })[0]; return x ? x.name : ''; };
+    (m.vehicles || []).forEach(function (v) {
+      var nm = String(v && v.name || '').trim(); if (!nm || seen['v:' + nm]) return; seen['v:' + nm] = 1;
+      out.push({ id: 'v:' + nm, name: nm, pub: true, kei: v.carType === '軽', dept: parkDeptOf_(conf, dn(v.deptId), ns) });
+    });
+    (m.staff || []).forEach(function (st) {
+      var nm = String(st && st.name || '').trim(); if (!nm || !st.commute || (st.retireDate && st.retireDate <= mon) || seen['s:' + nm]) return; seen['s:' + nm] = 1;
+      out.push({ id: 's:' + nm, name: nm, pub: false, kei: st.carType === '軽', dept: parkDeptOf_(conf, dn(st.deptId), ns) });
+    });
+  });
+  return out;
+}
+// その日の職員の休み（送迎表にカレンダーを当てた内容。2つの版にいる人は、どちらかで出勤なら出勤）
+function parkAbsent_(idx, dates) {
+  var evMap = TCCore.mergeDays(docsQuery_({ col: 'days', from: dates[0], to: dates[dates.length - 1] })), events = Object.keys(evMap).map(function (k) { return evMap[k]; });
+  var masters = {}, out = {};
+  var mOf = function (ns) { if (!(ns in masters)) { var md = docGet_(kvPath_(ns + 'master'), idx); masters[ns] = md && md.value ? md.value.v : null; } return masters[ns]; };
+  dates.forEach(function (date) {
+    var st = {};
+    [linkTargetNs_(date), 'v3:'].forEach(function (ns) {
+      var m0 = mOf(ns); if (!m0) return; var m = SGCal.peopleAt(m0, date);
+      var sd = docGet_(kvPath_(ns + 'sheet:' + date), idx);
+      var v = sd && sd.value && sd.value.v ? sd.value.v : { runs: [], blocks: [], staffOv: {}, userAbsent: {}, userExtra: {}, noRide: {}, userTime: {} };
+      try { v = SGCal.reconcile(m, v, events, date); } catch (e) {}
+      var wd = new Date(date + 'T00:00:00Z').getUTCDay(), ov = v.staffOv || {};
+      (m.staff || []).forEach(function (s) {
+        if (!s || !s.name || !s.commute) return;
+        var o = ov[s.id] || {}, k = 's:' + String(s.name).trim();
+        var off = (s.retireDate && s.retireDate <= date) ? '退職' : o.off ? '休み' : ((s.offDays || []).indexOf(wd) >= 0 && !o.workToday) ? '公休' : '';
+        if (!off) st[k] = ''; else if (!(k in st)) st[k] = off;
+      });
+    });
+    var o = {}; Object.keys(st).forEach(function (k) { if (st[k]) o[k] = st[k]; }); out[date] = o;
+  });
+  return out;
+}
+function parkGet_(me, a) {
+  var mon = parkMonday_(a.mon), dates = [0, 1, 2, 3, 4].map(function (i) { return parkAddDay_(mon, i); });
+  var idx = docIndex_(), cd = docGet_('park/conf', idx), conf = cd && cd.value ? cd.value : parkBaseConf_();
+  var days = {}; dates.forEach(function (d) { var x = docGet_('park/day/' + d, idx); days[d] = { rev: x ? x.rev : 0, v: x ? x.value : null }; });
+  return { mon: mon, dates: dates, conf: conf, confRev: cd ? cd.rev : 0, days: days, cars: parkCars_(conf, idx, mon), absent: parkAbsent_(idx, dates), canEdit: parkCanEdit_(me) };
+}
+function parkSave_(me, a) {
+  var path = String(a.path || '');
+  if (!/^park\/(conf|day\/\d{4}-\d{2}-\d{2})$/.test(path)) throw { code: 'invalid_argument', message: '保存する場所がちがいます' };
+  if (!parkCanEdit_(me)) throw { code: 'permission_denied', message: '駐車場の配置を変えられるのは、管理者と送迎表の担当者だけです' };
+  return withLock_(function () {
+    var idx = docIndex_(), cur = docGet_(path, idx), theirs = cur ? cur.value : (path === 'park/conf' ? parkBaseConf_() : null), rev = cur ? cur.rev : 0;
+    var merged = a.baseKnown && SGKV.eq(a.base, theirs) ? a.mine : SGKV.merge3(a.baseKnown ? a.base : null, a.mine, theirs).value;
+    if (!merged || typeof merged !== 'object') merged = theirs;
+    if (path === 'park/conf' && (!merged || !Array.isArray(merged.spots) || !Array.isArray(merged.areas) || !Array.isArray(merged.depts))) throw { code: 'invalid_argument', message: '駐車場の設定の形がちがいます' };
+    if (!SGKV.eq(merged, theirs) || !cur) {
+      rev = rev + 1; docSet_(path, merged, rev, { k: path }, idx);
+      log_(me, '駐車場', path === 'park/conf' ? '駐車場の設定（部署・区画・定位置）' : path.slice(9) + ' の配置', String(a.what || '変更').slice(0, 200));
+    }
+    return { rev: rev, value: merged };
+  });
+}
 /* ================= スマホの通知（Web Push。2026-11-16 依頼者「通知機能」→ 方法1・全員・予定が入った時と今日の予定） =================
    入口のページ（「設定」シート B7）が暗号化して Apple・Google などの通知のサービスへ送る（Googleの側では暗号の計算ができないため）。
    鍵（VAPID）はスクリプト プロパティ PUSH_VAPID（はじめて使うときに入口のページで作ってもらう）。登録した端末は隠しシート _push（A=職員番号 B=宛先 C=鍵 D=鍵 E=登録日時） */
@@ -359,7 +447,7 @@ function checkServer() {
     var ids = ss.getSheetByName(APP.SH.ids); out.staffRows = ids ? Math.max(0, ids.getLastRow() - 1) : 0;
     var docs = ss.getSheetByName(APP.SH.docs); out.docRows = docs ? Math.max(0, docs.getLastRow() - 1) : 0;
   } catch (e) { out.sheetError = String(e && e.message || e); }
-  ['calendar', 'sougei', 'shift'].forEach(function (f) {
+  ['calendar', 'sougei', 'shift', 'parking'].forEach(function (f) {
     try { var c = HtmlService.createHtmlOutputFromFile(f).getContent(); out.files[f] = { len: c.length, end: /<\/html>\s*$/.test(c), boot: c.indexOf('/*__BOOT__*/') >= 0 }; }
     catch (e) { out.files[f] = { error: String(e && e.message || e) }; }
   });
@@ -396,7 +484,7 @@ function checkScript_() {
         if (!r) return [false, '返事が空でした'];
         var miss = Object.keys(r.sheets || {}).filter(function (k) { return !r.sheets[k]; });
         var f = r.files || {}, bad = [];
-        ['calendar', 'sougei', 'shift'].forEach(function (n) { var x = f[n] || {}; if (x.error) bad.push(n + '：ファイルが見つかりません（名前は「' + n + '」）'); else if (!x.end) bad.push(n + '：最後まで貼れていません（' + x.len + '文字で切れています。全部消して貼り直してください）'); else if (!x.boot) bad.push(n + '：中身が違います（貼り直してください）'); });
+        ['calendar', 'sougei', 'shift', 'parking'].forEach(function (n) { var x = f[n] || {}; if (x.error) bad.push(n + '：ファイルが見つかりません（名前は「' + n + '」）'); else if (!x.end) bad.push(n + '：最後まで貼れていません（' + x.len + '文字で切れています。全部消して貼り直してください）'); else if (!x.boot) bad.push(n + '：中身が違います（貼り直してください）'); });
         var note = '版 ' + r.version + '・職員ID ' + r.staffRows + '行・データ ' + r.docRows + '行・calendar ' + ((f.calendar || {}).len || 0) + '文字・sougei ' + ((f.sougei || {}).len || 0) + '文字';
         if (r.sheetError) return [false, 'スプレッドシートを読めません：' + r.sheetError];
         if (miss.length) return [false, 'シートがありません：' + miss.join('、') + '（エディタで setup を実行してください）。' + note];
@@ -507,12 +595,17 @@ var HANDLERS = {
   'kv.list': function (me, a) { return kvList_(String(a[0] || '')); },
   'kv.merge': function (me, a) { return kvMerge_(me, a[0]); },
   'kv.cas': function (me, a) { return kvCas_(me, a[0]); },
+  'kv.copyEdition': function (me, a) { return kvCopyEdition_(me, a[0] || {}); },
+  'kv.copyUndo': function (me, a) { return kvCopyUndo_(me, a[0] || {}); },
+  'kv.copyInfo': function (me, a) { return kvCopyInfo_(me); },
   'sync.poll': function (me, a) { return poll_(a[0] || {}); },
   'sg.exportAlerts': function (me, a) { return exportAlerts_(String((a[0] || {}).ns || '')); },
   'shift.get': function (me, a) { return shiftGet_(me, a[0] || {}); },
   'shift.save': function (me, a) { return shiftSave_(me, a[0] || {}); },
   'shift.syncCal': function (me, a) { return shiftSyncCalApi_(me, a[0] || {}); },
   'shift.calFix': function (me, a) { return shiftCalFix_(me, a[0] || {}); },
+  'park.get': function (me, a) { return parkGet_(me, a[0] || {}); },
+  'park.save': function (me, a) { return parkSave_(me, a[0] || {}); },
   'sg.attendance': function (me, a) { return attendance_(me, a[0] || {}); },
   'sg.linkReqs': function (me, a) { return linkReqsOf_(String(a[0] || '')); },   // 生活介護の画面に、りんく・ぷれいす版からの依頼を出す（表示だけ）
   'docs.query': function (me, a) { return docsQuery_(a[0] || {}); },
@@ -891,7 +984,7 @@ function utf8len_(s) { var n = 0; for (var i = 0; i < s.length; i++) { var c = s
 /* 変更通知用のカウンタ（端末は定期的にこれだけを確認する） */
 function bump_(path) {
   var c = CacheService.getScriptCache();
-  var k = path.indexOf('kv/') === 0 ? 'rev:' + path : path.indexOf('prop/') === 0 ? 'rev:props' : path.indexOf('shift/') === 0 ? 'rev:shift' : 'rev:cal';
+  var k = path.indexOf('kv/') === 0 ? 'rev:' + path : path.indexOf('prop/') === 0 ? 'rev:props' : path.indexOf('shift/') === 0 ? 'rev:shift' : path.indexOf('park/') === 0 ? 'rev:park' : path.indexOf('bk/') === 0 ? 'rev:bk' : 'rev:cal';
   try { c.put(k, String(Date.now()), 21600); } catch (e) {}
 }
 function docGetPublic_(path) {
@@ -982,6 +1075,86 @@ function kvImportMany_(me, items) {
     });
     log_(me, '送迎表', 'バックアップから復元', n + '件');
     syncStaffIds_(); try { CacheService.getScriptCache().remove('names9'); } catch (e) {}
+    return { written: n };
+  });
+}
+/* 現体制版（v1）の職員・利用者・車・部署・ルール（master）と週間パターン（pattern:0〜6）を新体制版（v2）へそのまま写す（管理者だけ。2026-12-24 依頼者）。
+   写す前の新体制版の中身は控え（bk/v2copy/<日時>、新しい5つまで）に残し、kv.copyUndo で元に戻せる */
+var COPY_KEYS_ = ['master', 'pattern:0', 'pattern:1', 'pattern:2', 'pattern:3', 'pattern:4', 'pattern:5', 'pattern:6'];
+function copyBackups_(idx, live) { return Object.keys(idx).filter(function (p) { return p.indexOf('bk/v2copy/') === 0 && (!live || idx[p].rev === 1); }).sort(); }
+// 同じ人・車・部署でも、2つの版では中の番号（ID）が違う。そのまま写すと、新体制版の日ごとの送迎表が指している人・車が見つからなくなる（名前が消える）ので、
+// 同じ名前なら新体制版の番号のまま写す（週間パターン・ルールなどの中の番号も置き換える）。新体制版だけで付けた車通勤・車の大きさは残す
+var COPY_LISTS_ = ['departments', 'staff', 'users', 'vehicles'];
+function copyIdMap_(m1, m2) {
+  var map = {};
+  COPY_LISTS_.forEach(function (k) {
+    var by = {}; ((m2 || {})[k] || []).forEach(function (x) { if (x && x.name) (by['n:' + x.name] = by['n:' + x.name] || []).push(x.id); });
+    ((m1 || {})[k] || []).forEach(function (x) { var l = x && by['n:' + x.name]; if (l && l.length) { var id = l.shift(); if (id !== x.id) map['i:' + x.id] = id; } });
+  });
+  return map;
+}
+function copyRemap_(v, map) {
+  var t = function (s) { return s.replace(/[A-Za-z0-9_]+/g, function (w) { return map['i:' + w] || w; }); };
+  var go = function (x) {
+    if (typeof x === 'string') return t(x);
+    if (Array.isArray(x)) return x.map(go);
+    if (x && typeof x === 'object') { var o = {}; Object.keys(x).forEach(function (k) { o[t(k)] = go(x[k]); }); return o; }
+    return x;
+  };
+  return go(v);
+}
+// 新体制版だけにいる人・車（引き継ぐと一覧から消える）
+function copyOnlyV2_(idx) {
+  var g = function (k) { var d = docGet_(kvPath_(k), idx); return (d && d.value && d.value.v) || {}; }, m1 = g('master'), m2 = g('v2:master'), out = {};
+  COPY_LISTS_.forEach(function (k) { var has = {}; (m1[k] || []).forEach(function (x) { if (x) has['n:' + x.name] = 1; }); out[k] = (m2[k] || []).filter(function (x) { return x && x.name && !has['n:' + x.name]; }).map(function (x) { return x.name; }); });
+  return out;
+}
+function kvCopyInfo_(me) {
+  if (me.role !== '管理者') return { last: '' }; var idx = docIndex_(), b = copyBackups_(idx, true); var last = b.length ? b[b.length - 1].slice(10) : ''; return { last: last, only: copyOnlyV2_(idx) };
+}
+function kvWriteKeys_(me, vals, idx) {
+  var n = 0;
+  COPY_KEYS_.forEach(function (k) {
+    if (!(k in vals)) return;
+    var key = 'v2:' + k, path = kvPath_(key), cur = docGet_(path, idx), v = vals[k];
+    if (v == null) { if (!cur || cur.value.v == null) return; }
+    else if (cur && SGKV.eq(cur.value.v, v)) return;
+    docSet_(path, { k: key, v: v, by: me.no }, (cur ? cur.rev : 0) + 1, { k: key }, idx); n++;
+  });
+  syncStaffIds_(); try { CacheService.getScriptCache().remove('names9'); } catch (e) {}
+  return n;
+}
+function kvCopyEdition_(me, a) {
+  if (me.role !== '管理者') throw { code: 'invalid_argument', message: '引き継ぎは管理者だけができます' };
+  return withLock_(function () {
+    var idx = docIndex_(), src = {}, old = {}, have = 0;
+    COPY_KEYS_.forEach(function (k) {
+      var s = docGet_(kvPath_(k), idx); src[k] = s ? s.value.v : null; if (src[k] != null) have++;
+      var o = docGet_(kvPath_('v2:' + k), idx); old[k] = o ? o.value.v : null;
+    });
+    if (!src.master) throw { code: 'invalid_argument', message: '現体制版の職員・利用者のデータが見つかりません' };
+    var stamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'Asia/Tokyo', 'yyyy-MM-dd HH:mm:ss');
+    docSet_('bk/v2copy/' + stamp, { old: old, by: me.no }, 1, { k: 'v2copy' }, idx);
+    var bk = copyBackups_(idx);
+    // 控えは新しい5つまで（古いものは中身を空にする）
+    bk.slice(0, Math.max(0, bk.length - 5)).forEach(function (p) { var d = docGet_(p, idx); if (d && d.value && (d.value.old || d.value.undone)) docSet_(p, { gone: true }, d.rev + 1, { k: 'v2copy' }, idx); });
+    var vals = {}; var map = copyIdMap_(src.master, old.master); COPY_KEYS_.forEach(function (k) { vals[k] = src[k] == null ? null : copyRemap_(src[k], map); });   // 現体制版に無い週間パターンは、新体制版でも無し（＝同じ初期の週間パターン）
+    if (old.master) ['staff', 'vehicles'].forEach(function (k) { var by = {}; (old.master[k] || []).forEach(function (x) { by[x.id] = x; }); (vals.master[k] || []).forEach(function (x) { var o = by[x.id]; if (o) ['commute', 'carType'].forEach(function (f) { if (x[f] === undefined && o[f] !== undefined) x[f] = o[f]; }); }); });
+    var n = kvWriteKeys_(me, vals, idx);
+    log_(me, '送迎表', '現体制版 → 新体制版の引き継ぎ', '職員・利用者・車・部署・ルールと週間パターン ' + n + '件を写した（前の新体制版の中身は控え ' + stamp + '）');
+    return { written: n, backup: stamp };
+  });
+}
+function kvCopyUndo_(me, a) {
+  if (me.role !== '管理者') throw { code: 'invalid_argument', message: '元に戻すのは管理者だけができます' };
+  return withLock_(function () {
+    var idx = docIndex_(), bk = copyBackups_(idx, true), p = a.backup ? 'bk/v2copy/' + String(a.backup) : bk[bk.length - 1];
+    var d = p && idx[p] ? docGet_(p, idx) : null;
+    if (!d || !d.value || !d.value.old) throw { code: 'invalid_argument', message: '戻せる控えがありません' };
+    var cur = {}; COPY_KEYS_.forEach(function (k) { var o = docGet_(kvPath_('v2:' + k), idx); cur[k] = o ? o.value.v : null; });   // 戻す前の中身も控えに残す
+    var n = kvWriteKeys_(me, d.value.old, idx);
+    docSet_(p, { gone: true, undone: cur }, d.rev + 1, { k: 'v2copy' }, idx);
+    log_(me, '送迎表', '新体制版を引き継ぎの前に戻した', '控え ' + p.slice(10) + '・' + n + '件');
     return { written: n };
   });
 }

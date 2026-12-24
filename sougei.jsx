@@ -1299,9 +1299,9 @@ function mergeSeedMaster(oldMaster, seed) {
     ...seed,
     departments,
     staff: repair(mergeSeedList(oldMaster.staff, seedStaff,
-      editedKeys(["name", "deptId", "position", "emp", "start", "end", "canDrive", "isMale", "hasOwnCar", "ownCarCap", "offDays", "memo", "shiftByDay", "deptByDay", "subDeptId", "noGrid", "hideInStaffList", "hideInPartList", "helpOnly", "sortLast", "retireDate", "libOnly"]), delStaff), seedStaff),
+      editedKeys(["name", "deptId", "position", "emp", "start", "end", "canDrive", "isMale", "hasOwnCar", "ownCarCap", "offDays", "memo", "shiftByDay", "deptByDay", "subDeptId", "noGrid", "hideInStaffList", "hideInPartList", "helpOnly", "sortLast", "retireDate", "libOnly", "helpOk", "commute", "carType"]), delStaff), seedStaff),
     vehicles: mergeSeedList(oldMaster.vehicles, (seed.vehicles || []).map(fixDept),
-      editedKeys(["name", "deptId", "cap", "wc", "memo"]), delVeh),
+      editedKeys(["name", "deptId", "cap", "wc", "memo", "carType"]), delVeh),
     users: repair(mergeSeedList(oldMaster.users, seedUsers,
       editedKeys(["name", "deptId", "days", "daysFrom", "meet", "send", "note", "memo", "wc", "isMale", "deptByDay"]), delUser), seedUsers),
     seedVersion: seed.seedVersion,
@@ -3310,11 +3310,11 @@ function buildMasterWorkbook(ExcelJS, master, patterns) {
   const ws1 = wb.addWorksheet(MS_STAFF);
   head(ws1, [["名前", 12], ["部署", 12], ["役職", 14], ["雇用", 8], ["出勤", 8], ["退勤", 8], ["運転", 6], ["男性", 6],
     ["固定休", 10], ["曜日別の勤務", 46], ["曜日別の部署", 16], ["兼務先", 12], ["自車", 6], ["自車定員", 8],
-    ["右端に並べる", 10], ["パート欄に出さない", 12], ["表に出さない", 10], ["職員欄に出さない", 12], ["ヘルプ専任", 8], ["退職日", 12], ["備考", 24]]);
+    ["右端に並べる", 10], ["パート欄に出さない", 12], ["表に出さない", 10], ["職員欄に出さない", 12], ["ヘルプ専任", 8], ["退職日", 12], ["備考", 24], ["車通勤", 10]]);
   master.staff.forEach((s) => ws1.addRow([s.name, dn(s.deptId), s.position || "", s.emp || "常勤", s.start || "", s.end || "",
     xYes(s.canDrive), xYes(s.isMale), daysToStr(s.offDays), shiftToStr(s.shiftByDay), deptDayToStr(s.deptByDay, master),
     dn(s.subDeptId), xYes(s.hasOwnCar), s.ownCarCap == null ? "" : s.ownCarCap, xYes(s.sortLast), xYes(s.hideInPartList),
-    xYes(s.noGrid), xYes(s.hideInStaffList), xYes(s.helpOnly), s.retireDate || "", s.memo || ""]));
+    xYes(s.noGrid), xYes(s.hideInStaffList), xYes(s.helpOnly), s.retireDate || "", s.memo || "", s.commute ? (s.carType === "軽" ? "軽" : "普通車") : ""]));
 
   // ---- 利用者 ----
   const ws2 = wb.addWorksheet(MS_USER);
@@ -3532,6 +3532,7 @@ function parseMasterWorkbook(XLSX, wb, master0) {
         noGrid: xIsYes(row[c["表に出さない"]]), hideInStaffList: xIsYes(row[c["職員欄に出さない"]]),
         helpOnly: xIsYes(row[c["ヘルプ専任"]]), retireDate: xStr(row[c["退職日"]]), memo: xStr(row[c["備考"]]),
       };
+      if (c["車通勤"] != null) { const cm = xStr(row[c["車通勤"]]); base.commute = !!cm && !/^(なし|無|×|✕|-)$/.test(cm); base.carType = /軽/.test(cm) ? "軽" : "普通"; }   // 車通勤（普通車／軽、2026-12-24）
       const cur = master.staff.find((s) => s.name === name || (s._seed && s._seed.name === name));
       if (cur) { Object.assign(cur, base); upd++; } else { master.staff.push({ id: uid(), ...base }); add++; }
     });
@@ -7132,7 +7133,7 @@ function StaffOvModal({ master, staff, ov, itemCount, fixedOffToday, onSave, onH
 /* ============================================================
    タイムグリッド(時間 × 職員 + 保留列)
    ============================================================ */
-function TimeGrid({ master, data, deptFilter, weekday, sheetMode, gridHeight, searchQ, activeSearchId, searchSeq, onCell, onItem, onStaff, onToggleOff, onMoveItem, onDeleteItem, onSetOrder, onRemoveRider, onDropUserOnRun, onDropUserOnCell, onDropVehicleOnRun, onDropVehicleOnCell, onHoverTime, onLeavePos, clip, onCopy, onPaste, onClipCancel }) {
+function TimeGrid({ master, data, deptFilter, weekday, sheetMode, linkHere, gridHeight, searchQ, activeSearchId, searchSeq, onCell, onItem, onStaff, onToggleOff, onMoveItem, onDeleteItem, onSetOrder, onRemoveRider, onDropUserOnRun, onDropUserOnCell, onDropVehicleOnRun, onDropVehicleOnCell, onHoverTime, onLeavePos, clip, onCopy, onPaste, onClipCancel }) {
   const gridScrollRef = useRef(null);
   const topScrollRef = useRef(null);
   const [gridScrollW, setGridScrollW] = useState(2000);
@@ -7273,7 +7274,7 @@ function TimeGrid({ master, data, deptFilter, weekday, sheetMode, gridHeight, se
   // りんく・ぷれいす版は保留の右に「🤝 生活介護へ依頼」の枠（ここに置いた迎え・送りが生活介護の送迎表へ。2026-10-30）
   const showReq = EDITION === "v3";
   // 生活介護の版は保留の右に「🤝 りんくからの依頼」の枠（担当がまだ決まっていない【りんく依頼】はここに出る。職員の欄へ動かすと担当が決まる）
-  const LINK_COL = "__linkcol__", showLink = EDITION !== "v3" && sheetMode;
+  const LINK_COL = "__linkcol__", showLink = !!linkHere && sheetMode;   // りんく・ぷれいす版とつながる版だけ（11/1からは新体制版だけ。2026-12-24 依頼者「連携するのは新体制版」）
   const colKey = (sid) => (sid === LINK_COL ? LINK_COL : showReq && sid === REQ_ID ? REQ_ID : sid === HOLD_ID || !known.has(sid) || !workingSet.has(sid) ? HOLD_ID : sid);
   const cellMap = {};
   const put = (staffId, time, obj) => {
@@ -9077,7 +9078,7 @@ function StaffTab({ master, update }) {
         <thead>
           <tr className="text-xs text-stone-500 text-left bg-stone-200">
             <th className="p-1 w-4"></th><th className="p-1">氏名</th><th className="p-1">基本部署</th><th className="p-1">兼務先</th><th className="p-1">曜日別部署</th><th className="p-1">固定休</th><th className="p-1">形態</th><th className="p-1">職位</th>
-            <th className="p-1">勤務時間</th><th className="p-1"></th><th className="p-1"></th><th className="p-1"></th><th className="p-1"></th><th className="p-1"></th>
+            <th className="p-1">勤務時間</th><th className="p-1"></th><th className="p-1"></th><th className="p-1"></th><th className="p-1"></th><th className="p-1"></th><th className="p-1"></th>
           </tr>
         </thead>
         <tbody>
@@ -9159,6 +9160,16 @@ function StaffTab({ master, update }) {
                 <div className="text-[10px] text-stone-400 leading-none mb-0.5">ﾘﾍﾞﾙﾀのみ</div>
                 <input type="checkbox" data-lib-only={s.id} checked={!!s.libOnly} onChange={(e) => upd(s.id, { libOnly: e.target.checked })} />
               </td>
+              <td className="p-1 w-px whitespace-nowrap text-center px-2">
+                {/* 車で通勤する人と車の大きさ（2026-12-24 依頼者「職員の欄に車通勤かどうかのチェック欄。普通車・軽も選べるように」）。駐車場の画面（?page=parking）の車になる */}
+                <div className="text-[10px] text-stone-400 leading-none mb-0.5">車通勤</div>
+                <input type="checkbox" data-commute={s.id} checked={!!s.commute} onChange={(e) => upd(s.id, { commute: e.target.checked })} />
+                {s.commute && (
+                  <select className="block mx-auto mt-0.5 text-[11px] border rounded px-0.5" data-car-type={s.id} value={s.carType === "軽" ? "軽" : "普通"} onChange={(e) => upd(s.id, { carType: e.target.value })}>
+                    <option value="普通">普通車</option><option value="軽">軽</option>
+                  </select>
+                )}
+              </td>
               <td className="p-1 text-center"><button className="text-rose-500 text-xs hover:underline" onClick={() => del(s.id)}>削除</button></td>
             </tr>
           ))}
@@ -9217,7 +9228,7 @@ function VehicleTab({ master, update }) {
           <tr className="text-xs text-stone-500 text-left">
             <th className="p-1 w-4"></th><th className="p-1">車両名</th><th className="p-1">配置部署</th>
             <th className="p-1">定員(車いすなし)</th><th className="p-1 text-center">車いす対応</th>
-            <th className="p-1">定員(車いすあり)</th><th className="p-1">メモ</th><th className="p-1"></th>
+            <th className="p-1">定員(車いすあり)</th><th className="p-1" title="駐車場の「軽のみ」の区画に入れるか">大きさ</th><th className="p-1">メモ</th><th className="p-1"></th>
           </tr>
         </thead>
         <tbody>
@@ -9238,6 +9249,7 @@ function VehicleTab({ master, update }) {
               <td className="p-1 w-24"><input type="number" min="0" className={inputCls} value={v.capNormal} onChange={(e) => upd(v.id, { capNormal: Number(e.target.value) || 0 })} /></td>
               <td className="p-1 text-center"><input type="checkbox" checked={v.wheelchairOK} onChange={(e) => upd(v.id, { wheelchairOK: e.target.checked })} /></td>
               <td className="p-1 w-24"><input type="number" min="0" className={inputCls} value={v.capWc} disabled={!v.wheelchairOK} onChange={(e) => upd(v.id, { capWc: Number(e.target.value) || 0 })} /></td>
+              <td className="p-1 w-20"><select className={inputCls} data-veh-type={v.id} value={v.carType === "軽" ? "軽" : "普通"} onChange={(e) => upd(v.id, { carType: e.target.value })}><option value="普通">普通車</option><option value="軽">軽</option></select></td>
               <td className="p-1"><input className={inputCls} value={v.memo} onChange={(e) => upd(v.id, { memo: e.target.value })} /></td>
               <td className="p-1"><button className="text-rose-500 text-xs hover:underline" onClick={() => del(v.id)}>削除</button></td>
             </tr>
@@ -10177,6 +10189,17 @@ function EditionSwitcher() {
 
 function AppInner() {
   const [tab, setTab] = useState("sheet");
+  const [copyOpen, setCopyOpen] = useState(null);   // 現体制版 → 新体制版の引き継ぎ（2026-12-24 依頼者）。null=閉じている／{last, busy, done}
+  const copyCall = async (m) => {
+    setCopyOpen((c) => ({ ...(c || {}), busy: true }));
+    try {
+      const r = await window.SGHost.call(m, {});
+      try { window.SGHost.pollOnce && window.SGHost.pollOnce(); } catch (e) {}
+      const info = await window.SGHost.call("kv.copyInfo").catch(() => ({ last: "" }));
+      setCopyOpen({ last: info.last, done: m === "kv.copyEdition" ? "引き継ぎました。職員・利用者・車・部署・ルール・週間パターンが現体制版と同じになりました" : "引き継ぐ前の新体制版の中身に戻しました" });
+      notify(m === "kv.copyEdition" ? "現体制版の中身を新体制版に引き継ぎました" : "引き継ぐ前の中身に戻しました", "success");
+    } catch (e) { setCopyOpen((c) => ({ ...(c || {}), busy: false, err: (e && e.message) || "できませんでした（通信を確かめてもう一度）" })); }
+  };
   const [printOpen, setPrintOpen] = useState(false);   // 紙で確かめる一覧（職員・車・ヘルプ表・利用者・ルール）
   const [printKinds, setPrintKinds] = useState(() => PRINT_KINDS.map((k) => k[0]));
   // 送迎表の右側にカレンダーを出す（パソコン向け）。開いているか・幅はこの端末に覚える
@@ -11600,6 +11623,7 @@ function AppInner() {
                   deptFilter={deptFilter}
                   weekday={weekdayOf(date)}
                   sheetMode={true}
+                  linkHere={linkHere}
                   {...clipProps}
                   gridHeight={panelsOpen ? "52vh" : "calc(100vh - 220px)"}
                   onCell={(staffId, time) => setModal({ type: "item", initial: { staffId, time } })}
@@ -12164,7 +12188,34 @@ function AppInner() {
               <input type="file" accept=".xlsx,.xls" className="hidden" onChange={(e) => { const f = e.target.files && e.target.files[0]; e.target.value = ""; if (f) importMasterExcel(f); }} />
             </label>
             <button className={`${btnSec} text-xs py-1`} onClick={() => setPrintOpen(true)} data-print-btn title="職員・車・ヘルプ表・利用者・ルールを、罫線つきの表でA4に印刷します">🖨 一覧を印刷</button>
+            {EDITION === "v2" && typeof window !== "undefined" && window.SGHost && window.SGHost.me && window.SGHost.me.admin && (
+              <button className={`${btnSec} text-xs py-1`} data-copy-v1 title="現体制版の職員・利用者・車・部署・ルール・週間パターンを、この新体制版にそのまま写します"
+                onClick={async () => { setCopyOpen({ busy: true }); const info = await window.SGHost.call("kv.copyInfo").catch(() => ({ last: "" })); setCopyOpen({ last: info.last, only: info.only }); }}>🔁 現体制版から引き継ぐ</button>
+            )}
             <span className="text-[11px] text-stone-500">部署・職員・利用者・車両・週間パターン・ヘルプ表・ルールを1つのExcelでやりとりできます。新しい版への引っ越しにも使えます</span>
+          </div>
+        )}
+        {copyOpen && (
+          <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={(e) => { if (e.target === e.currentTarget && !copyOpen.busy) setCopyOpen(null); }}>
+            <div className="bg-white rounded-xl shadow-xl w-full max-w-md p-4 space-y-3 text-sm" data-copy-dialog>
+              <div className="font-bold">🔁 現体制版から新体制版へ引き継ぐ</div>
+              {copyOpen.done ? <div className="text-emerald-700" data-copy-done>{copyOpen.done}</div> : (
+                <>
+                  <div>現体制版の <b>職員・利用者・車・部署・ルール・週間パターン</b> を、この新体制版にそのまま写します。</div>
+                  <div className="text-red-700">新体制版に今入っている職員・利用者・車・部署・ルール・週間パターンは置き換わります。日ごとの送迎表はそのままです。</div>
+                  {[["staff", "職員"], ["users", "利用者"], ["vehicles", "車"], ["departments", "部署"]].map(([k, l]) => ((copyOpen.only || {})[k] || []).length > 0 && (
+                    <div key={k} className="text-red-700 text-xs" data-copy-only={k}>⚠ 新体制版だけにいる{l}は消えます：{copyOpen.only[k].join("・")}（この人・車が入っている日の送迎表では名前が出なくなります。残すなら、先に現体制版にも足してください）</div>
+                  ))}
+                  <div className="text-stone-500 text-xs">置き換える前の新体制版の中身は控えに残すので、あとで「引き継ぐ前に戻す」で戻せます（戻すと、引き継いだあとに直した分も引き継ぐ前になります）。</div>
+                </>
+              )}
+              {copyOpen.err && <div className="text-red-700" data-copy-err>{copyOpen.err}</div>}
+              <div className="flex flex-wrap gap-2 justify-end">
+                {copyOpen.last && <button className={`${btnSec} text-xs`} disabled={copyOpen.busy} data-copy-undo onClick={() => copyCall("kv.copyUndo")}>↩ 引き継ぐ前に戻す（{copyOpen.last}）</button>}
+                <button className={`${btnSec} text-xs`} disabled={copyOpen.busy} onClick={() => setCopyOpen(null)} data-copy-close>{copyOpen.done ? "閉じる" : "やめる"}</button>
+                {!copyOpen.done && <button className="px-3 py-1.5 rounded-lg bg-red-600 text-white text-xs font-bold disabled:opacity-50" disabled={copyOpen.busy} data-copy-go onClick={() => copyCall("kv.copyEdition")}>{copyOpen.busy ? "…" : "引き継ぐ（上書きする）"}</button>}
+              </div>
+            </div>
           </div>
         )}
         {printOpen && (

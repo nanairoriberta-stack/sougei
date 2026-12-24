@@ -6,6 +6,7 @@
 //   カレンダー      https://<名前>.workers.dev/
 //   送迎表          https://<名前>.workers.dev/?page=sougei&e=v2   （e=v1 現体制版・v2 新体制版・v3 りんく・ぷれいす版）
 //   シフト表        https://<名前>.workers.dev/?page=shift
+//   駐車場          https://<名前>.workers.dev/?page=parking
 //   ログインしたまま（自分専用）  https://<名前>.workers.dev/?page=calendar&k=…   （アプリのメニュー「📱 ログインしたままにする」で作れます。人に教えない）
 //
 // 下の APP_URL が、Googleのウェブアプリのアドレス（…/exec で終わるもの）です。デプロイのアドレスが変わったときだけ直してください。
@@ -15,7 +16,7 @@ const APP_URL = "__APP_URL__";
 const ICON180 = "__ICON180__";   // なないろのアイコン（180×180、iPhone用）
 const ICON192 = "__ICON192__";   // なないろのアイコン（192×192、Android用）
 
-const TITLES = { calendar: "なないろカレンダー", sougei: "なないろ送迎表", shift: "なないろシフト表" };
+const TITLES = { calendar: "なないろカレンダー", sougei: "なないろ送迎表", shift: "なないろシフト表", parking: "なないろ駐車場" };
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const b64bytes = (b) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0));
 const EXEC_RE = /^https:\/\/script\.google\.com\/(a\/[^/]+\/)?macros\/s\/[A-Za-z0-9_-]+\/exec$/;
@@ -165,7 +166,7 @@ h+='<div class="ev g-'+esc(e.g)+'"><div class="tm">'+esc(tm)+'</div><div><div cl
 L.innerHTML=h;var f=document.getElementById("d"+(first||days[days.length-1]));if(f)setTimeout(function(){f.scrollIntoView({block:"start"});window.scrollBy(0,-90)},30)})();`;
 
 // アプリに渡してよい値だけを通す（ほかの値は捨てる）
-const PASS = { page: /^(calendar|sougei|shift)$/, e: /^v[123]$/, d: /^\d{4}-\d{2}-\d{2}$/, k: /^[0-9a-f]{40,80}$/, embed: /^1$/ };   // embed=1＝送迎表の右に出すカレンダー
+const PASS = { page: /^(calendar|sougei|shift|parking)$/, e: /^v[123]$/, d: /^\d{4}-\d{2}-\d{2}$/, k: /^[0-9a-f]{40,80}$/, embed: /^1$/ };   // embed=1＝送迎表の右に出すカレンダー
 // ホーム画面に追加したアイコンから開くアドレス（manifest の start_url）。画面・版・ログインしたままの鍵（k）を残す（日付・embed は残さない）。
 // 2026-11-21 依頼者「ログイン維持する画面がやはり毎回ログインを求められる」：以前は start_url が "/" で、ホーム画面のアイコンから開くと鍵が落ちていた
 function startQuery(u) {
