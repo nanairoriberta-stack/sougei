@@ -107,11 +107,18 @@ const D = path.join(__dirname, "../gas/out");
   const G = await open("parking.html", { width: 390, height: 844 }, boot(MON), "parking_ro.html"); await login(G.pg, no, "6281");
   assert.ok(await G.pg.locator("#ro").isVisible()); assert.strictEqual(await G.pg.locator("[data-act]").count(), 0, "変えるボタンは出ない"); await G.pg.locator("#view .car").first().click(); assert.ok(!(await G.pg.locator("#bar").isVisible()));
   // 送迎表の職員・車両のタブに車通勤と普通車／軽
-  const V = await open("sougei.html", { width: 1400, height: 900 }, boot(MON).replace('"v1"', '"v2"'), "sougei_park.html"); await V.pg.waitForSelector("#sghNo"); await V.pg.fill("#sghNo", "000"); await V.pg.fill("#sghPin", "5829"); await V.pg.click("#sghGo"); await V.pg.waitForTimeout(5000);
+  const V = await open("sougei.html", { width: 1400, height: 900 }, boot(MON).replace('"v1"', '"v2"'), "sougei_park.html"); await V.pg.waitForSelector("#sghNo"); await V.pg.fill("#sghNo", "000"); await V.pg.fill("#sghPin", "5829"); await V.pg.click("#sghGo"); await V.pg.waitForTimeout(5000); await V.pg.screenshot({ path: "g_parking_v.png" });
   await V.pg.click('button:text-is("職員")'); const id = kv("v2:master").staff.find((x) => x.name === "井川").id;
   await V.pg.check(`[data-commute="${id}"]`); await V.pg.selectOption(`[data-car-type="${id}"]`, "軽"); let st = {}; for (let i = 0; i < 30 && st.carType !== "軽"; i++) { await V.pg.waitForTimeout(300); st = kv("v2:master").staff.find((x) => x.name === "井川"); }
   assert.ok(st.commute && st.carType === "軽", "職員のタブで保存"); await V.pg.screenshot({ path: "g_parking_staff.png" });
   const vid = kv("v2:master").vehicles[0].id; await V.pg.click('button:text-is("車両")'); await V.pg.selectOption(`[data-veh-type="${vid}"]`, "軽"); await V.pg.waitForTimeout(2500); assert.strictEqual(kv("v2:master").vehicles[0].carType, "軽", "車両のタブで保存");
+  { // ログインの画面で番号を入れている途中・ログインした直後に、裏の読み込みの「ログインが要る」返事が届いても、入れた番号は消えない・ログインの画面に戻らない
+    const L = await open("parking.html", { width: 390, height: 844 }, boot(MON), "parking_login.html"), lp = L.pg; await lp.waitForSelector("#sghNo");
+    await lp.fill("#sghNo", "000"); await lp.fill("#sghPin", "5829"); const code = await lp.evaluate(() => SGHost.call("push.prefs").then(() => "ok", (e) => e.code)); assert.strictEqual(code, "auth");
+    assert.deepStrictEqual([await lp.inputValue("#sghNo"), await lp.inputValue("#sghPin")], ["000", "5829"], "入れた番号が残る");
+    DELAY = async (m) => { if (m === "push.prefs") await new Promise((r) => setTimeout(r, 2500)); };
+    await lp.evaluate(() => { window.__late = SGHost.call("push.prefs").then(() => "ok", (e) => e.code); }); await lp.click("#sghGo"); await lp.waitForSelector("[data-park-wait]", { timeout: 15000 });
+    assert.strictEqual(await lp.evaluate(() => window.__late), "auth"); await lp.waitForTimeout(200); DELAY = null; assert.strictEqual(await lp.locator("#sghLogin").count(), 0, "ログインしたまま"); }
   const real = (e) => e.filter((x) => !/net::ERR|Failed to load|offline|propList/.test(x)); for (const x of [P, Q, G, V]) assert.deepStrictEqual(real(x.errs), []);
   console.log("駐車場 OK"); await b.close(); process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

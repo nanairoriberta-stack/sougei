@@ -38,11 +38,12 @@ function netTrouble(m) {
 }
 const listeners = new Set();
 async function call(method, ...args) {
+  const tk0 = token;   // 頼んだときのログイン。返事が来たときにもう別のログインになっていたら、「期限が切れました」は出さない（ログインし直したあとに前の返事が遅れて届くことがある）
   try {
     const limit = method === "ai.messages" ? 180000 : 45000;   // AIは返事に時間がかかる
     return await Promise.race([rawCall(method, args), new Promise((_, rej) => setTimeout(() => rej({ code: "timeout", message: method === "ai.messages" ? "AIの返事が時間内に届きませんでした。もう一度送ってください" : "" }), limit))]);
   } catch (e) {
-    if (e && e.code === "auth" && method !== "auth.login") { needLogin("ログインの有効期限が切れました。もう一度ログインしてください"); }
+    if (e && e.code === "auth" && method !== "auth.login" && tk0 === token) { needLogin("ログインの有効期限が切れました。もう一度ログインしてください"); }
     throw e;
   }
 }
@@ -90,6 +91,8 @@ function setErr(m) { const e = document.getElementById("sghErr"); if (e) e.textC
 function hideOverlay() { if (ov) ov.remove(); ov = null; }
 function needLogin(msg) {
   try { if (WRAP) G.top.postMessage({ sg: "app-ready" }, WRAP); } catch (e) {}   // ログインの画面を出す＝入口の「前に見た予定」は消す（2026-12-15）
+  // もうログインの画面が出ているなら作り直さない（番号を入れている途中に、裏の読み込みの返事が届いて入れた番号が消えていた。2026-12-24）
+  if (ov && !ov.hidden && document.getElementById("sghLogin")) { const p = document.querySelector("#sghLogin p"); if (p && msg) p.textContent = msg; return; }
   showOverlay(`<form class="sgh-card" id="sghLogin" autocomplete="off">
     <h1>ログイン</h1><p>${esc(msg || "職員番号と暗証番号を入力してください。番号が分からない場合は管理者に確認してください。")}</p>
     <label>職員番号<input id="sghNo" inputmode="numeric" maxlength="3" placeholder="001" autocomplete="username"></label>
