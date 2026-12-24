@@ -12093,6 +12093,10 @@ function AppInner() {
                   exportExcel(patternMaster || master, { ...emptySheet(), ...pattern, staffOv: pattern.staffOv || {}, patUserTime: pattern.userTime || {} }, d0, { dayLabel: `${DAYS[weekday]}曜日の週間パターン`, fileLabel: `週間パターン_${DAYS[weekday]}曜日` });
                 }}>🖨 この曜日を印刷(Excel)</button>
               <PaperPick />
+              {weekday >= 1 && weekday <= 5 && typeof window !== "undefined" && window.SGHost && window.SGHost.url && window.SGHost.url("?page=parking") ? (
+                <a className={btnSec} data-pattern-park href={window.SGHost.url(`?page=parking&d=${nextDateOfWeekday(weekday)}`)} target="_top"
+                  title="この曜日の駐車場の配置を開きます">🅿 {DAYS[weekday]}曜の駐車場</a>
+              ) : null}
             </div>
             <div className="bg-amber-50 border border-amber-200 text-amber-900 text-sm rounded-lg p-2 mb-3">
               ここで組んだ{DAYS[weekday]}曜日の固定パターンは、日別の送迎表で「パターンから読込」を押すと取り込まれます。退職などで職員がいなくなった予定は自動的に「保留」列に表示され、クリックして別の職員へ割り当て直せます。

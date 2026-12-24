@@ -9,7 +9,7 @@
  */
 
 var APP = {
-  VERSION: '2026.12.24b',
+  VERSION: '2026.12.24c',
   SESSION_DAYS: 3650,   // ログアウトするまで出ない（2026-11-07 依頼者。以前は120日）。使っているあいだは期限をのばす（session_）
   PIN_FAIL_LIMIT: 5,
   PIN_LOCK_MIN: 15,
@@ -49,9 +49,10 @@ function doGet(e) {
 }
 
 /* ================= 駐車場わりあて（?page=parking。2026-12-24 依頼者が見本のアプリ「駐車場わりあて」を渡した「車の配置職員の送迎に必要」） =================
-   部署・駐車場・区画・定位置は park/conf、日ごとの変更（休み・外出の指定 off、区画の指定 at）は park/day/<日付>。
+   部署・駐車場・区画・定位置は park/conf、曜日ごとの配置（来ない指定 off、区画の指定 at）は park/pat/<1〜5>（1=月。2026-12-24 依頼者「日別ではなく曜日パターンに」）。
+   以前の日ごとの配置 park/day/<日付> は消さずに残し、まだ保存していない曜日は、その曜日のいちばん新しい日の配置から始める。
    車は送迎表から作る：職員のタブで「車通勤」にした職員（s:名前）と車両のタブの車（v:名前）。生活介護（その日の版）とりんく・ぷれいす版の両方。
-   休みは送迎表・カレンダーの職員の休み（その日の送迎表にカレンダーを当てた内容。固定休も）。変えられるのは管理者と送迎表の担当者、見るのは全員 */
+   職員の休みは入れない（全員が来る形がいつもの曜日パターン）。毎週の固定休の曜日だけ「公休」。曜日別の部署もその曜日に効く。変えられるのは管理者と送迎表の担当者、見るのは全員 */
 var PARK_DEPTS_ = ['嫁島', '津田', '川津', 'あいのて', '放デイ'];
 var PARK_AREAS_ = [['嫁島 横', 0, 10], ['嫁島 前', 0, 7], ['嫁島 離れ', 0, 5], ['津田', 1, 4], ['川津', 2, 4], ['あいのて', 3, 8], ['放デイ', 4, 12]];
 function parkBaseConf_() {
@@ -65,7 +66,6 @@ function parkMonday_(d) {
   var g = t.getUTCDay(); t = new Date(t.getTime() + (g === 6 ? 2 : g === 0 ? 1 : 1 - g) * 864e5);
   return Utilities.formatDate(t, 'UTC', 'yyyy-MM-dd');
 }
-function parkAddDay_(d, n) { return Utilities.formatDate(new Date(new Date(d + 'T00:00:00Z').getTime() + n * 864e5), 'UTC', 'yyyy-MM-dd'); }
 // 送迎表の部署の名前 → 駐車場の部署（同じ名前・頭が同じ。りんく・ぷれいす版で合う名前が無ければ「放デイ」）
 function parkDeptOf_(conf, name, ns) {
   name = String(name || '').trim(); var ds = conf.depts || [];
@@ -90,53 +90,51 @@ function parkCars_(conf, idx, mon) {
     });
     (m.staff || []).forEach(function (st) {
       var nm = String(st && st.name || '').trim(); if (!nm || !st.commute || (st.retireDate && st.retireDate <= mon) || seen['s:' + nm]) return; seen['s:' + nm] = 1;
-      out.push({ id: 's:' + nm, name: nm, pub: false, kei: st.carType === '軽', dept: parkDeptOf_(conf, dn(st.deptId), ns) });
+      var c = { id: 's:' + nm, name: nm, pub: false, kei: st.carType === '軽', dept: parkDeptOf_(conf, dn(st.deptId), ns) }, by = {};
+      for (var w = 1; w <= 5; w++) { var x = (st.deptByDay || {})[w], id = x && dn(x) ? parkDeptOf_(conf, dn(x), ns) : null; if (id && id !== c.dept) by[w] = id; }   // 曜日別の部署
+      if (Object.keys(by).length) c.deptBy = by;
+      out.push(c);
     });
   });
   return out;
 }
-// その日の職員の休み（送迎表にカレンダーを当てた内容。2つの版にいる人は、どちらかで出勤なら出勤）
-function parkAbsent_(idx, dates) {
-  var evMap = TCCore.mergeDays(docsQuery_({ col: 'days', from: dates[0], to: dates[dates.length - 1] })), events = Object.keys(evMap).map(function (k) { return evMap[k]; });
-  var masters = {}, out = {};
-  var mOf = function (ns) { if (!(ns in masters)) { var md = docGet_(kvPath_(ns + 'master'), idx); masters[ns] = md && md.value ? md.value.v : null; } return masters[ns]; };
-  dates.forEach(function (date) {
-    var st = {};
-    parkNss_(idx, date).forEach(function (ns) {
-      var m0 = mOf(ns); if (!m0) return; var m = SGCal.peopleAt(m0, date);
-      var sd = docGet_(kvPath_(ns + 'sheet:' + date), idx);
-      var v = sd && sd.value && sd.value.v ? sd.value.v : { runs: [], blocks: [], staffOv: {}, userAbsent: {}, userExtra: {}, noRide: {}, userTime: {} };
-      try { v = SGCal.reconcile(m, v, events, date); } catch (e) {}
-      var wd = new Date(date + 'T00:00:00Z').getUTCDay(), ov = v.staffOv || {};
-      (m.staff || []).forEach(function (s) {
-        if (!s || !s.name || !s.commute) return;
-        var o = ov[s.id] || {}, k = 's:' + String(s.name).trim();
-        var off = (s.retireDate && s.retireDate <= date) ? '退職' : o.off ? '休み' : ((s.offDays || []).indexOf(wd) >= 0 && !o.workToday) ? '公休' : '';
-        if (!off) st[k] = ''; else if (!(k in st)) st[k] = off;
-      });
+// 曜日ごとの公休（職員のタブの固定休）。2つの版にいる人は、どちらかで出勤なら出勤。その日だけの休み（カレンダー・送迎表）は入れない
+function parkAbsent_(idx, mon) {
+  var out = {}, st = {};
+  parkNss_(idx, mon).forEach(function (ns) {
+    var md = docGet_(kvPath_(ns + 'master'), idx); if (!md || !md.value || !md.value.v) return;
+    (SGCal.peopleAt(md.value.v, mon).staff || []).forEach(function (s) {
+      if (!s || !s.name || !s.commute || (s.retireDate && s.retireDate <= mon)) return;
+      var k = 's:' + String(s.name).trim(), o = st[k] = st[k] || {};
+      for (var w = 1; w <= 5; w++) { var off = (s.offDays || []).indexOf(w) >= 0; o[w] = w in o ? o[w] && off : off; }
     });
-    var o = {}; Object.keys(st).forEach(function (k) { if (st[k]) o[k] = st[k]; }); out[date] = o;
   });
+  for (var w = 1; w <= 5; w++) { out[w] = {}; Object.keys(st).forEach(function (k) { if (st[k][w]) out[w][k] = '公休'; }); }
   return out;
 }
-function parkGet_(me, a) {
-  var mon = parkMonday_(a.mon), dates = [0, 1, 2, 3, 4].map(function (i) { return parkAddDay_(mon, i); });
-  var idx = docIndex_(), cd = docGet_('park/conf', idx), conf = cd && cd.value ? cd.value : parkBaseConf_();
-  var days = {}; dates.forEach(function (d) { var x = docGet_('park/day/' + d, idx); days[d] = { rev: x ? x.rev : 0, v: x ? x.value : null }; });
-  return { mon: mon, dates: dates, conf: conf, confRev: cd ? cd.rev : 0, days: days, cars: parkCars_(conf, idx, mon), absent: parkAbsent_(idx, dates), from: parkNss_(idx, mon)[0] === 'v2:' ? '新体制版' : '現体制版', canEdit: parkCanEdit_(me) };
+// まだ保存していない曜日のはじめの中身：以前の日ごとの配置（park/day/…）の、その曜日のいちばん新しい日の場所（休みの指定は持ってこない）
+function parkPatSeed_(idx, w) {
+  var hit = Object.keys(idx).filter(function (p) { var m = /^park\/day\/(\d{4}-\d{2}-\d{2})$/.exec(p); return m && new Date(m[1] + 'T00:00:00Z').getUTCDay() === w; }).sort().reverse();
+  for (var i = 0; i < hit.length; i++) { var x = docGet_(hit[i], idx), at = x && x.value && x.value.at; if (at && Object.keys(at).length) return { off: {}, at: at }; }
+  return null;
+}
+function parkGet_(me) {
+  var mon = parkMonday_(), idx = docIndex_(), cd = docGet_('park/conf', idx), conf = cd && cd.value ? cd.value : parkBaseConf_(), pat = {};
+  [1, 2, 3, 4, 5].forEach(function (w) { var x = docGet_('park/pat/' + w, idx); pat[w] = { rev: x ? x.rev : 0, v: x ? x.value : parkPatSeed_(idx, w) }; });
+  return { conf: conf, confRev: cd ? cd.rev : 0, pat: pat, cars: parkCars_(conf, idx, mon), absent: parkAbsent_(idx, mon), from: parkNss_(idx, mon)[0] === 'v2:' ? '新体制版' : '現体制版', canEdit: parkCanEdit_(me) };
 }
 function parkSave_(me, a) {
   var path = String(a.path || '');
-  if (!/^park\/(conf|day\/\d{4}-\d{2}-\d{2})$/.test(path)) throw { code: 'invalid_argument', message: '保存する場所がちがいます' };
+  if (!/^park\/(conf|pat\/[1-5]|day\/\d{4}-\d{2}-\d{2})$/.test(path)) throw { code: 'invalid_argument', message: '保存する場所がちがいます' };
   if (!parkCanEdit_(me)) throw { code: 'permission_denied', message: '駐車場の配置を変えられるのは、管理者と送迎表の担当者だけです' };
   return withLock_(function () {
-    var idx = docIndex_(), cur = docGet_(path, idx), theirs = cur ? cur.value : (path === 'park/conf' ? parkBaseConf_() : null), rev = cur ? cur.rev : 0;
+    var idx = docIndex_(), cur = docGet_(path, idx), theirs = cur ? cur.value : (path === 'park/conf' ? parkBaseConf_() : /^park\/pat/.test(path) ? parkPatSeed_(idx, Number(path.slice(9))) : null), rev = cur ? cur.rev : 0;
     var merged = a.baseKnown && SGKV.eq(a.base, theirs) ? a.mine : SGKV.merge3(a.baseKnown ? a.base : null, a.mine, theirs).value;
     if (!merged || typeof merged !== 'object') merged = theirs;
     if (path === 'park/conf' && (!merged || !Array.isArray(merged.spots) || !Array.isArray(merged.areas) || !Array.isArray(merged.depts))) throw { code: 'invalid_argument', message: '駐車場の設定の形がちがいます' };
     if (!SGKV.eq(merged, theirs) || !cur) {
       rev = rev + 1; docSet_(path, merged, rev, { k: path }, idx);
-      log_(me, '駐車場', path === 'park/conf' ? '駐車場の設定（部署・区画・定位置）' : path.slice(9) + ' の配置', String(a.what || '変更').slice(0, 200));
+      log_(me, '駐車場', path === 'park/conf' ? '駐車場の設定（部署・区画・定位置）' : (/^park\/pat/.test(path) ? '日月火水木金土'[path.slice(9)] + '曜' : path.slice(9)) + ' の配置', String(a.what || '変更').slice(0, 200));
     }
     return { rev: rev, value: merged };
   });
@@ -609,7 +607,7 @@ var HANDLERS = {
   'shift.save': function (me, a) { return shiftSave_(me, a[0] || {}); },
   'shift.syncCal': function (me, a) { return shiftSyncCalApi_(me, a[0] || {}); },
   'shift.calFix': function (me, a) { return shiftCalFix_(me, a[0] || {}); },
-  'park.get': function (me, a) { return parkGet_(me, a[0] || {}); },
+  'park.get': function (me) { return parkGet_(me); },
   'park.save': function (me, a) { return parkSave_(me, a[0] || {}); },
   'sg.attendance': function (me, a) { return attendance_(me, a[0] || {}); },
   'sg.linkReqs': function (me, a) { return linkReqsOf_(String(a[0] || '')); },   // 生活介護の画面に、りんく・ぷれいす版からの依頼を出す（表示だけ）

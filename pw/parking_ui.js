@@ -34,7 +34,7 @@ const D = path.join(__dirname, "../gas/out");
     await pg.goto("file://" + path.join(__dirname, out)); return { pg, errs };
   }
 
-  const kv = (k) => api(t, "kv.get", [k]).data.value, day = (d) => (api(t, "park.get", [{ mon: d }]).data.days[d] || {}).v;
+  const kv = (k) => api(t, "kv.get", [k]).data.value, day = (d) => (api(t, "park.get", []).data.pat[d] || {}).v;
   const MON = "2026-12-14", TUE = "2026-12-15";
   { const m = kv("v2:master"), base = JSON.parse(JSON.stringify(m)), S = (n) => m.staff.find((x) => x.name === n), dep = m.departments.find((d) => d.name === "津田").id;
     for (const n of ["日野", "八壁", "白戸"]) Object.assign(S(n), { commute: true, deptId: dep, deptByDay: {}, offDays: [] }); S("日野").carType = "軽";
@@ -55,7 +55,7 @@ const D = path.join(__dirname, "../gas/out");
   await pg.click('[data-act="reread"]'); await pg.waitForSelector('[data-car-row="v:新しい車"]');
   // 登録：津田の4つめを軽のみに
  await pg.click('[data-open="a3"]'); await pg.click('[data-kei="a3s0"]'); await settle();
-  assert.ok(api(t, "park.get", [{ mon: MON }]).data.conf.spots.find((s) => s.id === "a3s0").kei, "軽のみを保存");
+  assert.ok(api(t, "park.get", []).data.conf.spots.find((s) => s.id === "a3s0").kei, "軽のみを保存");
   await pg.click('[data-tab="lot"]'); await pg.click('[data-site="d1"]');
   assert.match(await pg.textContent("[data-park-issues]"), /場所がまだ決まっていない車が4台/, "まだ決めていないとエラー");
   // 自動：4台（公用車1・通勤3）が津田の4区画に。軽のみには軽
@@ -66,40 +66,47 @@ const D = path.join(__dirname, "../gas/out");
   { // うまくいかないとき：軽のみに普通車 → エラー。区画が足りない → エラー → 画面の「＋ 増やす」・部署に駐車場を追加で直る
     await car("s:日野").click(); await car("s:八壁").click(); await settle(); assert.match(await pg.textContent("[data-park-issues]"), /軽のみの区画ですが、普通車の八壁/); await pg.click("#undo"); await settle(); assert.strictEqual(await pg.locator("[data-park-issues]").count(), 0);
     const m = kv("v2:master"), base = JSON.parse(JSON.stringify(m)); Object.assign(m.staff.find((x) => x.name === "井川"), { commute: true, deptId: m.departments.find((d) => d.name === "津田").id, deptByDay: {}, offDays: [] }); api(t, "kv.merge", [{ key: "v2:master", base, mine: m, baseKnown: true }]);
-    await pg.click("#next"); await pg.waitForSelector("[data-park-wait]"); await pg.click("#prev"); await pg.waitForSelector("[data-park-wait]");
+    await pg.click('[data-tab="set"]'); await pg.click('[data-act="reread"]'); await pg.waitForSelector('[data-car-row="s:井川"]'); await pg.click('[data-tab="lot"]');
     assert.match(await pg.textContent("[data-park-issues]"), /津田：1台分の区画が足りません：井川/); await pg.screenshot({ path: "g_parking_err.png" });
     await pg.click('[data-plus][data-a="a3"]'); await settle(); assert.match(await pg.textContent("[data-park-issues]"), /決まっていない車が1台/); await pg.click('[data-act="auto"]'); await settle(); assert.strictEqual(await pg.locator("[data-park-issues]").count(), 0, "増やして入れると消える");
-    await pg.click('[data-tab="set"]'); await pg.click('[data-act="addArea"][data-dept="d2"]'); await settle(); const c = api(t, "park.get", [{ mon: MON }]).data.conf, na = c.areas[c.areas.length - 1];
+    await pg.click('[data-tab="set"]'); await pg.click('[data-act="addArea"][data-dept="d2"]'); await settle(); const c = api(t, "park.get", []).data.conf, na = c.areas[c.areas.length - 1];
     assert.ok(na.dept === "d2" && na.name === "川津 追加1" && c.spots.filter((s) => s.area === na.id).length === 1, "川津に駐車場を追加 " + JSON.stringify(na));
-    await pg.click(`[data-cnt="1"][data-a="${na.id}"]`); await settle(); assert.strictEqual(api(t, "park.get", [{ mon: MON }]).data.conf.spots.filter((s) => s.area === na.id).length, 2);
+    await pg.click(`[data-cnt="1"][data-a="${na.id}"]`); await settle(); assert.strictEqual(api(t, "park.get", []).data.conf.spots.filter((s) => s.area === na.id).length, 2);
     { const m = kv("v2:master"), base = JSON.parse(JSON.stringify(m)); m.staff.find((x) => x.name === "井川").commute = false; api(t, "kv.merge", [{ key: "v2:master", base, mine: m, baseKnown: true }]); }
     await pg.reload(); await pg.waitForSelector("[data-park-wait]"); await pg.click('[data-day="0"]'); await pg.click('[data-site="d1"]'); }
   // タップで入れ替え
   const a = await inSpot("s:八壁"), b1 = await inSpot("s:白戸"); await car("s:八壁").click(); await car("s:白戸").click(); await settle();
-  assert.deepStrictEqual([await inSpot("s:八壁"), await inSpot("s:白戸")], [b1, a], "入れ替え"); assert.strictEqual(day(MON).at["s:八壁"], b1, "サーバーにも");
+  assert.deepStrictEqual([await inSpot("s:八壁"), await inSpot("s:白戸")], [b1, a], "入れ替え"); assert.strictEqual(day(1).at["s:八壁"], b1, "サーバーにも");
   // 元に戻す：そのあとほかの人が変えたところは消さない
-  { const v = day(MON); api(t, "park.save", [{ path: "park/day/" + MON, base: v, baseKnown: true, mine: { ...v, off: { ...v.off, "s:日野": true } } }]); }
-  await pg.click("#undo"); await settle(); assert.strictEqual(day(MON).at["s:八壁"], a, "元に戻る"); assert.strictEqual(day(MON).off["s:日野"], true, "ほかの人が入れた休みは残る");
-  // カレンダーの休み → 区画が空く。この日だけ「来る」に変えられ、もう一度押すと指定が消える
+  { const v = day(1); api(t, "park.save", [{ path: "park/pat/1", base: v, baseKnown: true, mine: { ...v, off: { ...v.off, "s:日野": true } } }]); }
+  await pg.click("#undo"); await settle(); assert.strictEqual(day(1).at["s:八壁"], a, "元に戻る"); assert.strictEqual(day(1).off["s:日野"], true, "ほかの人が入れた休みは残る");
+  // カレンダーの1日だけの休みでは、曜日の配置は変わらない（職員休みなしの状態がいつものパターン）。固定休の曜日は公休・曜日別の部署はその曜日だけ
   api(t, "cal.apply", [{ kind: "upsert", opId: "op_pkui0001", id: "ev_pkui0001", baseRev: null, ev: { title: "白戸 休み", date: TUE, endDate: TUE, allDay: true, start: "", end: "", label: "leave", place: "", memo: "", members: [], sg: { type: "staff_off", staff: ["白戸"], users: [], meet: "", send: "", noMeet: "", noSend: "", half: "" } } }]);
-  await pg.click("#next"); await pg.waitForSelector("[data-park-wait]"); await pg.click("#prev"); await pg.waitForSelector("[data-park-wait]");
-  await pg.click('[data-day="1"]'); assert.strictEqual(await pg.locator('[data-park-off] [data-car="s:白戸"]').count(), 1, "カレンダーの休み");
-  await pg.click('[data-tab="off"]'); const cell = pg.locator('[data-off="s:白戸"][data-d="1"]'); assert.strictEqual(await cell.textContent(), "休み");
-  await cell.click(); await settle(); assert.strictEqual(await cell.textContent(), "○"); assert.strictEqual(day(TUE).off["s:白戸"], false);
-  await cell.click(); await settle(); assert.strictEqual(await cell.textContent(), "休み"); assert.ok(!("s:白戸" in day(TUE).off), "送迎表どおりに戻る");
+  { const m = kv("v2:master"), base = JSON.parse(JSON.stringify(m)), y = m.staff.find((x) => x.name === "白戸"); y.offDays = [4]; y.deptByDay = { 5: m.departments.find((d) => d.name === "あいのて").id }; api(t, "kv.merge", [{ key: "v2:master", base, mine: m, baseKnown: true }]); }
+  await pg.reload(); await pg.waitForSelector("[data-park-wait]"); assert.strictEqual(await pg.locator('[data-day="1"]').getAttribute("aria-pressed"), "true", "開いた日付（火曜）の曜日"); await pg.click('[data-site="d1"]');
+  assert.strictEqual(await pg.locator('[data-park-off] [data-car="s:白戸"]').count(), 0, "1日だけの休みは入らない"); assert.ok(!/\d+\/\d+/.test(await pg.textContent(".days")), "日付は出さない");
+  await pg.click('[data-day="3"]'); assert.strictEqual(await pg.locator('[data-park-off] [data-car="s:白戸"]').count(), 1, "固定休の木曜は公休");
+  await pg.click('[data-day="4"]'); assert.strictEqual(await car("s:白戸").count(), 0, "金曜は津田に出ない"); await pg.click('[data-site="d3"]'); assert.strictEqual(await car("s:白戸").count(), 1, "金曜はあいのて"); await pg.click('[data-site="d1"]');
+  await pg.click('[data-tab="off"]'); const cell = pg.locator('[data-off="s:白戸"][data-d="3"]'); assert.strictEqual(await cell.textContent(), "公休");
+  await cell.click(); await settle(); assert.strictEqual(await cell.textContent(), "○"); assert.strictEqual(day(4).off["s:白戸"], false);
+  await cell.click(); await settle(); assert.strictEqual(await cell.textContent(), "公休"); assert.ok(!("s:白戸" in day(4).off), "固定休どおりに戻る");
+  // 月曜の配置を月〜金に写す → 元に戻す
+  { await pg.click('[data-tab="lot"]'); await pg.click('[data-day="0"]'); const h = day(1).at["s:八壁"], b4 = JSON.stringify([2, 3, 4, 5].map((w) => ((day(w) || {}).at) || {})); await pg.click('[data-act="toAll"]'); await settle();
+    for (const w of [2, 3, 4, 5]) assert.strictEqual(day(w).at["s:八壁"], h, w + "に写る"); assert.ok(!day(5).at["s:白戸"], "別の部署の曜日には写さない"); await pg.screenshot({ path: "g_parking_wk.png" });
+    await pg.click("#undo"); await settle(); assert.strictEqual(JSON.stringify([2, 3, 4, 5].map((w) => ((day(w) || {}).at) || {})), b4, "元に戻る"); await pg.click('[data-tab="off"]'); }
   await pg.screenshot({ path: "g_parking_off.png" });
   // 電波が切れても端末に残り、開き直すと送る
   await pg.click('[data-tab="lot"]'); await pg.click('[data-day="2"]');
   DELAY = async (m) => { if (m === "park.save") throw new Error("offline"); };
   await car("s:日野").click(); await pg.click('[data-spot-id="a3s2"]'); await pg.waitForTimeout(400); assert.match(await pg.textContent("[data-park-issues]"), /保存がまだ届いていません/);
-  assert.strictEqual(await inSpot("s:日野"), "a3s2", "画面にはすぐ出る"); assert.match(await pg.textContent("#pend"), /未送信|保存中/); assert.ok(!(day("2026-12-16") || { at: {} }).at["s:日野"]);
+  assert.strictEqual(await inSpot("s:日野"), "a3s2", "画面にはすぐ出る"); assert.match(await pg.textContent("#pend"), /未送信|保存中/); assert.ok(!(day(3) || { at: {} }).at["s:日野"]);
   DELAY = null; await pg.reload(); await pg.waitForSelector("[data-park-wait]", { timeout: 15000 }); await settle(); await pg.waitForTimeout(500);
-  assert.strictEqual(day("2026-12-16").at["s:日野"], "a3s2", "開き直すと送られる");
+  assert.strictEqual(day(3).at["s:日野"], "a3s2", "開き直すと送られる");
   await pg.click('[data-tab="sum"]'); await pg.screenshot({ path: "g_parking_sum.png", fullPage: true }); await pg.click('[data-tab="set"]'); await pg.screenshot({ path: "g_parking_set.png" });
   assert.ok(await pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "スマホで横にはみ出さない");
   // パソコン：ドラッグ・メニューから開ける
   const Q = await open("parking.html", { width: 1300, height: 900 }, boot(MON), "parking_pc.html"); await login(Q.pg, "000", "5829"); await Q.pg.click('[data-day="3"]'); await Q.pg.click('[data-site="d1"]');
-  await Q.pg.locator('#view [data-car="s:八壁"]').dragTo(Q.pg.locator('[data-spot-id="a3s3"]')); await Q.pg.waitForTimeout(900); assert.strictEqual(day("2026-12-17").at["s:八壁"], "a3s3", "ドラッグ"); await Q.pg.screenshot({ path: "g_parking_pc.png" });
+  await Q.pg.locator('#view [data-car="s:八壁"]').dragTo(Q.pg.locator('[data-spot-id="a3s3"]')); await Q.pg.waitForTimeout(900); assert.strictEqual(day(4).at["s:八壁"], "a3s3", "ドラッグ"); await Q.pg.screenshot({ path: "g_parking_pc.png" });
   await Q.pg.click("[data-menu-btn]"); assert.ok(await Q.pg.locator('.sgh-menu a[href*="page=calendar"]').count()); await Q.pg.screenshot({ path: "g_parking_menu.png" });
   // 一般職員は見るだけ
   const yk = rows().find((r) => r[1] === "八壁"), no = String(yk[0]).replace(/^'/, "").padStart(3, "0"), pin = String(yk[3]).replace(/^'/, "").padStart(4, "0");
@@ -111,6 +118,7 @@ const D = path.join(__dirname, "../gas/out");
   await V.pg.click('button:text-is("職員")'); const id = kv("v2:master").staff.find((x) => x.name === "井川").id;
   await V.pg.check(`[data-commute="${id}"]`); await V.pg.selectOption(`[data-car-type="${id}"]`, "軽"); let st = {}; for (let i = 0; i < 30 && st.carType !== "軽"; i++) { await V.pg.waitForTimeout(300); st = kv("v2:master").staff.find((x) => x.name === "井川"); }
   assert.ok(st.commute && st.carType === "軽", "職員のタブで保存"); await V.pg.screenshot({ path: "g_parking_staff.png" });
+  { await V.pg.click('button:text-is("週間パターン")'); const l = V.pg.locator("[data-pattern-park]"); await l.waitFor(); assert.match(await l.getAttribute("href"), /page=parking&d=\d{4}-\d\d-\d\d/, "週間パターンから駐車場へ"); }
   const vid = kv("v2:master").vehicles[0].id; await V.pg.click('button:text-is("車両")'); await V.pg.selectOption(`[data-veh-type="${vid}"]`, "軽"); await V.pg.waitForTimeout(2500); assert.strictEqual(kv("v2:master").vehicles[0].carType, "軽", "車両のタブで保存");
   { // ログインの画面で番号を入れている途中・ログインした直後に、裏の読み込みの「ログインが要る」返事が届いても、入れた番号は消えない・ログインの画面に戻らない
     const L = await open("parking.html", { width: 390, height: 844 }, boot(MON), "parking_login.html"), lp = L.pg; await lp.waitForSelector("#sghNo");

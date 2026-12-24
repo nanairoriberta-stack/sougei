@@ -1128,28 +1128,34 @@ async function bootstrap() {
     const r = await admin.call("park.get", { mon: "2026-12-14" }); assert.strictEqual(r.from, "現体制版");
     for (const n of v) assert.ok(r.cars.some((c) => c.id === "v:" + n && c.pub), n + " が出る");
   });
-  await test("駐車場：車は送迎表の「車通勤」の職員と車両・休みはカレンダーから・同時に変えても両方残る・一般職員は見るだけ", async () => {
+  await test("駐車場：車は送迎表の「車通勤」の職員と車両・曜日ごと（1日だけの休みは入れない）・同時に変えても両方残る・一般職員は見るだけ", async () => {
     const { g, admin } = await bootstrap(); const mon = "2026-12-14", tue = "2026-12-15";
     const m = (await admin.call("kv.get", "v2:master")).value, base = JSON.parse(JSON.stringify(m)), S = (n) => m.staff.find((x) => x.name === n);
-    Object.assign(S("日野"), { commute: true, carType: "軽", offDays: [] }); Object.assign(S("八壁"), { commute: true, offDays: [] }); m.vehicles[0].carType = "軽";
+    Object.assign(S("日野"), { commute: true, carType: "軽", offDays: [3], deptByDay: {} }); Object.assign(S("八壁"), { commute: true, offDays: [], deptByDay: { 5: m.departments.find((d) => d.name === "あいのて").id } }); m.vehicles[0].carType = "軽";
     await admin.call("kv.merge", { key: "v2:master", base, mine: m, baseKnown: true });
-    const g0 = await admin.call("park.get", { mon: "2026-12-16" });   // 週の途中の日でも月曜から
-    assert.strictEqual(g0.mon, mon); assert.strictEqual(g0.dates.length, 5); assert.strictEqual(g0.conf.spots.length, 50, "はじめの区画は50台分"); assert.strictEqual(g0.canEdit, true);
+    const g0 = await admin.call("park.get");
+    assert.deepStrictEqual(Object.keys(g0.pat), ["1", "2", "3", "4", "5"], "月〜金の曜日ごと"); assert.strictEqual(g0.conf.spots.length, 50, "はじめの区画は50台分"); assert.strictEqual(g0.canEdit, true);
     const car = (r, id) => r.cars.find((c) => c.id === id);
     assert.ok(car(g0, "s:日野").kei && !car(g0, "s:日野").pub && !car(g0, "s:八壁").kei && !car(g0, "s:白戸"), "車通勤の人だけ・軽");
     assert.ok(car(g0, "v:" + m.vehicles[0].name).pub && car(g0, "v:" + m.vehicles[0].name).kei, "公用車");
     assert.strictEqual(g0.conf.depts.find((d) => d.id === car(g0, "s:日野").dept).name, m.departments.find((d) => d.id === S("日野").deptId).name, "部署は送迎表と同じ");
     await admin.call("cal.apply", { kind: "upsert", opId: "op_park00001", id: "ev_park00001", baseRev: null, ev: evOff(tue, "日野") });
-    const g1 = await admin.call("park.get", { mon }); assert.strictEqual(g1.absent[tue]["s:日野"], "休み", "カレンダーの休み"); assert.ok(!g1.absent[mon]["s:日野"]);
-    // 同じ日を2人が同時に変える（どちらも、まだ何も無いときの画面から）
-    const p = "park/day/" + tue, a0 = { off: {}, at: { "s:八壁": "a0s1" } }, b0 = { off: { "s:日野": false }, at: { "s:日野": null } };
-    await admin.call("park.save", { path: p, base: null, baseKnown: true, mine: a0 }); const r2 = await admin.call("park.save", { path: p, base: null, baseKnown: true, mine: b0 });
+    const g1 = await admin.call("park.get"); assert.ok(!g1.absent[2]["s:日野"], "カレンダーの1日だけの休みは曜日パターンに入れない"); assert.strictEqual(g1.absent[3]["s:日野"], "公休", "固定休の曜日");
+    { const c = car(g1, "s:八壁"), nm = (id) => g1.conf.depts.find((d) => d.id === id).name; assert.deepStrictEqual(Object.keys(c.deptBy), ["5"]); assert.strictEqual(nm(c.deptBy[5]), "あいのて", "曜日別の部署"); }
+    // 以前の日ごとの配置は、その曜日のはじめの中身になる（いちばん新しい日の場所。休みの指定は持ってこない）
+    await admin.call("park.save", { path: "park/day/2026-12-08", base: null, baseKnown: true, mine: { off: {}, at: { "s:八壁": "a0s5" } } }); await admin.call("park.save", { path: "park/day/" + tue, base: null, baseKnown: true, mine: { off: { "s:八壁": true }, at: { "s:日野": "a0s4" } } });
+    const seed = JSON.parse(JSON.stringify((await admin.call("park.get")).pat[2])); assert.deepStrictEqual(seed, { rev: 0, v: { off: {}, at: { "s:日野": "a0s4" } } }); assert.strictEqual((await admin.call("park.get")).pat[1].v, null);
+    // 同じ曜日を2人が同時に変える（どちらも、まだ保存していないときの画面から）
+    const p = "park/pat/2", a0 = { off: {}, at: { "s:日野": "a0s4", "s:八壁": "a0s1" } }, b0 = { off: { "s:日野": false }, at: { "s:日野": null } };
+    await admin.call("park.save", { path: p, base: seed.v, baseKnown: true, mine: a0 }); const r2 = await admin.call("park.save", { path: p, base: seed.v, baseKnown: true, mine: b0 });
     assert.deepStrictEqual(JSON.parse(JSON.stringify(r2.value)), { off: { "s:日野": false }, at: { "s:八壁": "a0s1", "s:日野": null } }, "両方残る " + JSON.stringify(r2.value));
     // 設定：定位置と区画の名前を別々に変えても両方残る
     const c0 = g1.conf, c1 = JSON.parse(JSON.stringify(c0)), c2 = JSON.parse(JSON.stringify(c0)); c1.homes["s:日野"] = "a1s0"; c2.spots[3].kei = true;
     await admin.call("park.save", { path: "park/conf", base: c0, baseKnown: true, mine: c1 }); await admin.call("park.save", { path: "park/conf", base: c0, baseKnown: true, mine: c2 });
-    const g2 = await admin.call("park.get", { mon }); assert.ok(g2.conf.homes["s:日野"] === "a1s0" && g2.conf.spots[3].kei && g2.conf.spots.length === 50, "定位置と軽のみ");
-    const d = device(g); await d.login(noOf(g, "八壁"), pinOf(g, "八壁")); assert.strictEqual((await d.call("park.get", { mon })).canEdit, false);
+    const g2 = await admin.call("park.get"); assert.ok(g2.conf.homes["s:日野"] === "a1s0" && g2.conf.spots[3].kei && g2.conf.spots.length === 50, "定位置と軽のみ");
+    assert.ok((await admin.call("park.get")).pat[2].rev >= 1 && (await admin.call("park.get")).pat[2].v.at["s:八壁"] === "a0s1"); assert.ok(g.ctx.docGet_("park/day/" + tue), "以前の日ごとの配置は消さない");
+    await admin.call("park.save", { path: "park/pat/6", base: null, baseKnown: true, mine: {} }).then(() => assert.fail("土曜"), (e) => assert.strictEqual(e.code, "invalid_argument"));
+    const d = device(g); await d.login(noOf(g, "八壁"), pinOf(g, "八壁")); assert.strictEqual((await d.call("park.get")).canEdit, false);
     await d.call("park.save", { path: p, base: null, baseKnown: true, mine: {} }).then(() => assert.fail("一般職員"), (e) => assert.strictEqual(e.code, "permission_denied"));
     await admin.call("park.save", { path: "kv/master", base: null, baseKnown: true, mine: {} }).then(() => assert.fail("ほかの場所"), (e) => assert.strictEqual(e.code, "invalid_argument"));
     assert.strictEqual(g.ctx.doGet({ parameter: { page: "parking" } }).title, "なないろ駐車場");
