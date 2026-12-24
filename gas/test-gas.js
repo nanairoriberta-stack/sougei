@@ -1128,19 +1128,19 @@ async function bootstrap() {
     const r = await admin.call("park.get", { mon: "2026-12-14" }); assert.strictEqual(r.from, "現体制版");
     for (const n of v) assert.ok(r.cars.some((c) => c.id === "v:" + n && c.pub), n + " が出る");
   });
-  await test("駐車場：嫁島1〜23番・津田1〜4番は建物のまわりの図の並び（依頼者の図）・以前の3か所の配置と定位置・足した区画は消えない", async () => {
+  await test("駐車場：嫁島1〜23番・津田1〜4番・川津1〜7番は建物のまわりの図の並び（依頼者の図）・以前の3か所の配置と定位置・足した区画は消えない", async () => {
     const { g, admin } = await bootstrap(), J = (x) => JSON.parse(JSON.stringify(x));
-    const old = { depts: [{ id: "d0", name: "嫁島" }, { id: "d1", name: "津田" }], areas: [["a0", "嫁島 横", "d0"], ["a1", "嫁島 前", "d0"], ["a2", "嫁島 離れ", "d0"], ["a3", "津田", "d1"]].map(([id, name, dept]) => ({ id, name, dept })), spots: [], homes: { "s:日野": "a1s2" } };
-    [["a0", 11], ["a1", 7], ["a2", 5], ["a3", 4]].forEach(([a, n]) => { for (let i = 0; i < n; i++) old.spots.push({ id: a + "s" + i, area: a, name: String(i + 1), pub: a === "a1" && i === 0, kei: false }); });
+    const old = { depts: [{ id: "d0", name: "嫁島" }, { id: "d1", name: "津田" }], areas: [["a0", "嫁島 横", "d0"], ["a1", "嫁島 前", "d0"], ["a2", "嫁島 離れ", "d0"], ["a3", "津田", "d1"], ["a4", "川津", "d1"]].map(([id, name, dept]) => ({ id, name, dept })), spots: [], homes: { "s:日野": "a1s2" } };
+    [["a0", 11], ["a1", 7], ["a2", 5], ["a3", 4], ["a4", 4]].forEach(([a, n]) => { for (let i = 0; i < n; i++) old.spots.push({ id: a + "s" + i, area: a, name: String(i + 1), pub: a === "a1" && i === 0, kei: false }); });
     const idx = g.ctx.docIndex_(); g.ctx.docSet_("park/conf", old, 1, { k: "park/conf" }, idx); g.ctx.docSet_("park/pat/1", { off: {}, at: { "s:八壁": "a2s4" } }, 1, { k: "park/pat/1" }, idx);
     const c = J((await admin.call("park.get")).conf), sp = (id) => c.spots.find((s) => s.id === id);
-    assert.deepStrictEqual(c.areas.map((a) => a.id + a.name), ["a0嫁島", "a3津田"]); const ym = c.spots.filter((s) => s.area === "a0"); assert.deepStrictEqual(ym.map((s) => s.name), Array.from({ length: 24 }, (_, i) => String(i + 1)));
-    assert.strictEqual(sp("a1s2").name, "13", "定位置の区画"); assert.strictEqual(sp("a2s4").name, "22", "入れてある配置の区画"); assert.ok(sp("a1s0").pub && sp("a0s10").name === "24" && !sp("a0s10").p, "足した区画は図の下"); assert.strictEqual(old.spots.length + 1, c.spots.length);
+    assert.deepStrictEqual(c.areas.map((a) => a.id + a.name), ["a0嫁島", "a3津田", "a4川津"]); const ym = c.spots.filter((s) => s.area === "a0"); assert.deepStrictEqual(ym.map((s) => s.name), Array.from({ length: 24 }, (_, i) => String(i + 1)));
+    assert.strictEqual(sp("a1s2").name, "13", "定位置の区画"); assert.strictEqual(sp("a2s4").name, "22", "入れてある配置の区画"); assert.ok(sp("a1s0").pub && sp("a0s10").name === "24" && !sp("a0s10").p, "足した区画は図の下"); assert.strictEqual(old.spots.length + 1 + 3, c.spots.length);
     assert.deepStrictEqual([sp("a0s0").p, sp("a1s0").p, sp("a2s3").p, sp("a2s4").p], [[1, 10], [6, 5], [11, 11], [6, 1]]); assert.strictEqual(new Set(ym.filter((s) => s.p).map((s) => s.p.join())).size, 23);
-    { const td = c.spots.filter((s) => s.area === "a3"); assert.deepStrictEqual(td.map((s) => [s.id, s.name, s.p]), [["a3s0", "1", [2, 1]], ["a3s1", "2", [2, 2]], ["a3s2", "3", [2, 3]], ["a3s3", "4", [4, 4]]], "津田"); assert.strictEqual(c.areas[1].dept, "d1"); }
+    { const td = c.spots.filter((s) => s.area === "a3"); assert.deepStrictEqual(td.map((s) => [s.id, s.name, s.p]), [["a3s0", "1", [2, 1]], ["a3s1", "2", [2, 2]], ["a3s2", "3", [2, 3]], ["a3s3", "4", [4, 4]]], "津田"); const kw = c.spots.filter((s) => s.area === "a4"); assert.deepStrictEqual(kw.map((s) => s.name + ":" + s.p), ["1:2,1", "2:3,1", "3:4,2", "4:4,3", "5:4,4", "6:6,3", "7:6,4"], "川津"); assert.strictEqual(kw[3].id, "a4s3"); assert.strictEqual(c.areas[1].dept, "d1"); }
     // 以前の画面を開いたままの人の変更も入る・もう一度直されない
     const mine = J(old); mine.homes["s:八壁"] = "a3s1"; const r = J(await admin.call("park.save", { path: "park/conf", base: old, baseKnown: true, mine })).value;
-    assert.ok(r.homes["s:八壁"] === "a3s1" && r.homes["s:日野"] === "a1s2" && r.areas.length === 2 && r.spots.length === c.spots.length, JSON.stringify(r.areas)); assert.deepStrictEqual(J((await admin.call("park.get")).conf), r);
+    assert.ok(r.homes["s:八壁"] === "a3s1" && r.homes["s:日野"] === "a1s2" && r.areas.length === 3 && r.spots.length === c.spots.length, JSON.stringify(r.areas)); assert.deepStrictEqual(J((await admin.call("park.get")).conf), r);
     return "23台";
   });
   await test("駐車場：車は送迎表の「車通勤」の職員と車両・曜日ごと（1日だけの休みは入れない）・同時に変えても両方残る・一般職員は見るだけ", async () => {
@@ -1149,7 +1149,7 @@ async function bootstrap() {
     Object.assign(S("日野"), { commute: true, carType: "軽", offDays: [3], deptByDay: {} }); Object.assign(S("八壁"), { commute: true, offDays: [], deptByDay: { 5: m.departments.find((d) => d.name === "あいのて").id } }); m.vehicles[0].carType = "軽";
     await admin.call("kv.merge", { key: "v2:master", base, mine: m, baseKnown: true });
     const g0 = await admin.call("park.get");
-    assert.deepStrictEqual(Object.keys(g0.pat), ["1", "2", "3", "4", "5"], "月〜金の曜日ごと"); assert.strictEqual(g0.conf.spots.length, 51, "はじめの区画は51台分（嫁島は23台）"); assert.strictEqual(g0.canEdit, true);
+    assert.deepStrictEqual(Object.keys(g0.pat), ["1", "2", "3", "4", "5"], "月〜金の曜日ごと"); assert.strictEqual(g0.conf.spots.length, 54, "はじめの区画は54台分（嫁島は23台・川津は7台）"); assert.strictEqual(g0.canEdit, true);
     const car = (r, id) => r.cars.find((c) => c.id === id);
     assert.ok(car(g0, "s:日野").kei && !car(g0, "s:日野").pub && !car(g0, "s:八壁").kei && !car(g0, "s:白戸"), "車通勤の人だけ・軽");
     assert.ok(car(g0, "v:" + m.vehicles[0].name).pub && car(g0, "v:" + m.vehicles[0].name).kei, "公用車");
@@ -1167,7 +1167,7 @@ async function bootstrap() {
     // 設定：定位置と区画の名前を別々に変えても両方残る
     const c0 = g1.conf, c1 = JSON.parse(JSON.stringify(c0)), c2 = JSON.parse(JSON.stringify(c0)); c1.homes["s:日野"] = "a1s0"; c2.spots[3].kei = true;
     await admin.call("park.save", { path: "park/conf", base: c0, baseKnown: true, mine: c1 }); await admin.call("park.save", { path: "park/conf", base: c0, baseKnown: true, mine: c2 });
-    const g2 = await admin.call("park.get"); assert.ok(g2.conf.homes["s:日野"] === "a1s0" && g2.conf.spots[3].kei && g2.conf.spots.length === 51, "定位置と軽のみ");
+    const g2 = await admin.call("park.get"); assert.ok(g2.conf.homes["s:日野"] === "a1s0" && g2.conf.spots[3].kei && g2.conf.spots.length === 54, "定位置と軽のみ");
     assert.ok((await admin.call("park.get")).pat[2].rev >= 1 && (await admin.call("park.get")).pat[2].v.at["s:八壁"] === "a0s1"); assert.ok(g.ctx.docGet_("park/day/" + tue), "以前の日ごとの配置は消さない");
     await admin.call("park.save", { path: "park/pat/6", base: null, baseKnown: true, mine: {} }).then(() => assert.fail("土曜"), (e) => assert.strictEqual(e.code, "invalid_argument"));
     const d = device(g); await d.login(noOf(g, "八壁"), pinOf(g, "八壁")); assert.strictEqual((await d.call("park.get")).canEdit, false);
