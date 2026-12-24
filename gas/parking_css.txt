@@ -110,3 +110,10 @@ tr.g td{background:var(--soft);font-weight:700}
 .errbox{border:2px solid #c4201d;background:#fff1f0;color:#8f1512;border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:15px}
 .errbox ul{margin:4px 0 0;padding-left:20px}
 .plus{min-height:32px;padding:2px 10px;margin-left:8px;font-size:13px;background:transparent;color:#fff;border-color:#ffffff80}
+.mapw{overflow-x:auto;margin-top:10px;padding-bottom:6px}
+.map{display:grid;min-width:max-content;padding:2px}
+.maph{display:none;font-size:13px;color:#ffffffd0;margin-top:6px}@media(max-width:760px){.maph{display:block}}
+.map .slot{height:auto;margin:0;border-width:2px;margin:-1px;padding:4px 4px 20px}
+.map .slot>i{inset:14px 0 auto}
+.map .car{border-radius:10px;padding:4px 2px;font-size:13px}.map .car::before,.map .car::after{display:none}
+.bld{min-height:78px;display:grid;place-items:center;background:#f4f2ec;color:#16181c;font-size:18px;font-weight:700;border:2px solid #16181c}

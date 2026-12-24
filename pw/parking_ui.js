@@ -74,6 +74,14 @@ const D = path.join(__dirname, "../gas/out");
     await pg.click(`[data-cnt="1"][data-a="${na.id}"]`); await settle(); assert.strictEqual(api(t, "park.get", []).data.conf.spots.filter((s) => s.area === na.id).length, 2);
     { const m = kv("v2:master"), base = JSON.parse(JSON.stringify(m)); m.staff.find((x) => x.name === "井川").commute = false; api(t, "kv.merge", [{ key: "v2:master", base, mine: m, baseKnown: true }]); }
     await pg.reload(); await pg.waitForSelector("[data-park-wait]"); await pg.click('[data-day="0"]'); await pg.click('[data-site="d1"]'); }
+  // 嫁島は建物のまわりに1〜23番（依頼者の図の並び）
+  { await pg.click('[data-site="d0"]'); const bx = async (n) => pg.locator("[data-park-map] .slot").filter({ has: pg.locator(`small:text-is("${n}")`) }).boundingBox(), B = {}; for (let n = 1; n <= 23; n++) B[n] = await bx(n);
+    const row = (...l) => l.forEach((n, i) => { if (i) assert.ok(Math.abs(B[n].y - B[l[0]].y) < 3 && B[n].x > B[l[i - 1]].x, "横の並び " + n); }), colm = (...l) => l.forEach((n, i) => { if (i) assert.ok(Math.abs(B[n].x - B[l[0]].x) < 3 && B[n].y > B[l[i - 1]].y, "縦の並び " + n); });
+    row(22, 23, 11, 12, 13, 14, 15); row(1, 2); row(9, 10); row(18, 19, 20); colm(1, 3, 5, 7, 9, 19); colm(2, 4, 6, 8, 10, 20, 21); colm(16, 17); colm(15, 18);
+    const T = await pg.locator(".bld").boundingBox(); assert.ok(T.y + T.height <= B[11].y + 3 && T.x + T.width <= B[1].x + 3, "たてもの");
+    assert.ok(await pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "図の中だけ横に動く"); await pg.locator(".area").first().screenshot({ path: "g_parking_ym.png" });
+    await pg.click('[data-act="auto"]'); await settle(); await pg.click('[data-spot-id="a2s3"]'); await pg.locator("[data-park-map] .car").first().click(); await pg.click('[data-spot-id="a2s3"]'); await settle(); assert.ok(Object.values(day(1).at).includes("a2s3"), "図の21番へ"); await pg.click('[data-site="d1"]');
+    const Y = {}; for (const i of [0, 1, 2, 3]) Y[i] = await pg.locator(`[data-park-map="a3"] [data-spot-id="a3s${i}"]`).boundingBox(); assert.ok(Y[0].x < Y[1].x && Y[1].x < Y[2].x && Y[2].x < Y[3].x && Math.abs(Y[0].y - Y[2].y) < 3 && Y[3].y > Y[2].y + Y[2].height, "津田の4番は右下"); await pg.locator(".area").first().screenshot({ path: "g_parking_td.png" }); }
   // タップで入れ替え
   const a = await inSpot("s:八壁"), b1 = await inSpot("s:白戸"); await car("s:八壁").click(); await car("s:白戸").click(); await settle();
   assert.deepStrictEqual([await inSpot("s:八壁"), await inSpot("s:白戸")], [b1, a], "入れ替え"); assert.strictEqual(day(1).at["s:八壁"], b1, "サーバーにも");
@@ -107,6 +115,7 @@ const D = path.join(__dirname, "../gas/out");
   // パソコン：ドラッグ・メニューから開ける
   const Q = await open("parking.html", { width: 1300, height: 900 }, boot(MON), "parking_pc.html"); await login(Q.pg, "000", "5829"); await Q.pg.click('[data-day="3"]'); await Q.pg.click('[data-site="d1"]');
   await Q.pg.locator('#view [data-car="s:八壁"]').dragTo(Q.pg.locator('[data-spot-id="a3s3"]')); await Q.pg.waitForTimeout(900); assert.strictEqual(day(4).at["s:八壁"], "a3s3", "ドラッグ"); await Q.pg.screenshot({ path: "g_parking_pc.png" });
+  await Q.pg.click('[data-site="d0"]'); await Q.pg.screenshot({ path: "g_parking_ympc.png", fullPage: true });
   await Q.pg.click("[data-menu-btn]"); assert.ok(await Q.pg.locator('.sgh-menu a[href*="page=calendar"]').count()); await Q.pg.screenshot({ path: "g_parking_menu.png" });
   // 一般職員は見るだけ
   const yk = rows().find((r) => r[1] === "八壁"), no = String(yk[0]).replace(/^'/, "").padStart(3, "0"), pin = String(yk[3]).replace(/^'/, "").padStart(4, "0");

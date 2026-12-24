@@ -58,7 +58,39 @@ var PARK_AREAS_ = [['嫁島 横', 0, 10], ['嫁島 前', 0, 7], ['嫁島 離れ'
 function parkBaseConf_() {
   var spots = [];
   PARK_AREAS_.forEach(function (a, ai) { for (var i = 0; i < a[2]; i++) spots.push({ id: 'a' + ai + 's' + i, area: 'a' + ai, name: String(i + 1), pub: false, kei: false }); });
-  return { depts: PARK_DEPTS_.map(function (n, i) { return { id: 'd' + i, name: n }; }), areas: PARK_AREAS_.map(function (a, i) { return { id: 'a' + i, name: a[0], dept: 'd' + a[1] }; }), spots: spots, homes: {} };
+  return parkConfUp_({ depts: PARK_DEPTS_.map(function (n, i) { return { id: 'd' + i, name: n }; }), areas: PARK_AREAS_.map(function (a, i) { return { id: 'a' + i, name: a[0], dept: 'd' + a[1] }; }), spots: spots, homes: {} });
+}
+/* 駐車場の図（2026-12-24 依頼者の図「嫁島の車配置はこうです」「これ津田」）：建物のまわりの並びのまま番号順に出す。at＝1番から順の [行, 列]、box＝建物（上から・左から・縦・横）、gap＝空きの行、thin＝細い列。
+   from＝まとめる以前の駐車場と、その1番目が何番か（嫁島は「横・前・離れ」の3か所を1つに）。区画のIDはそのまま＝入れてある配置・定位置は消えない。
+   足りない区画は足し、多い区画は図の下に続きの番号で。駐車場ごとに1回だけ（conf.maps）。ほかの部署の図がきたらここに足す */
+var PARK_MAPS_ = {
+  a0: { name: '嫁島', dept: 'd0', from: [['a0', 0], ['a1', 10], ['a2', 17]], map: { cols: 11, thin: 3, gap: 9, box: [1, 4, 5, 6] },
+    at: [[1, 10], [1, 11], [2, 10], [2, 11], [3, 10], [3, 11], [4, 10], [4, 11], [5, 10], [5, 11], [6, 5], [6, 6], [6, 7], [6, 8], [6, 9], [7, 4], [8, 4], [10, 9], [10, 10], [10, 11], [11, 11], [6, 1], [6, 2]] },
+  a3: { from: [['a3', 0]], map: { cols: 4, thin: 0, gap: 3, box: [1, 1, 1, 4] }, at: [[2, 1], [2, 2], [2, 3], [4, 4]] }
+};
+function parkConfUp_(conf) {
+  if (!conf || !Array.isArray(conf.areas) || !Array.isArray(conf.spots)) return conf;
+  var todo = Object.keys(PARK_MAPS_).filter(function (k) { return !(conf.maps || {})[k]; }); if (!todo.length) return conf;
+  var c = JSON.parse(JSON.stringify(conf)); c.maps = c.maps || {};
+  todo.forEach(function (id) {
+    var M = PARK_MAPS_[id], ids = M.from.map(function (f) { return f[0]; }), isOld = function (a) { return ids.indexOf(a.id) >= 0; }, mine = [], more = [];
+    c.maps[id] = 1; if (!c.areas.some(isOld)) return;   // その駐車場をもう消している
+    M.from.forEach(function (f, n) {
+      var l = c.spots.filter(function (s) { return s.area === f[0]; }), end = n + 1 < M.from.length ? M.from[n + 1][1] : M.at.length;
+      for (var i = f[1]; i < end; i++) {
+        var s = l.shift() || { id: id + 'm' + (i + 1), pub: false, kei: false };
+        s.area = id; if (!s.name || /^\d+$/.test(s.name)) s.name = String(i + 1); s.p = M.at[i]; mine.push(s);
+      }
+      more = more.concat(l);
+    });
+    more.forEach(function (s, i) { s.area = id; if (/^\d+$/.test(s.name || '')) s.name = String(M.at.length + 1 + i); mine.push(s); });
+    var k = c.spots.findIndex(function (s) { return mine.indexOf(s) >= 0; }), rest = c.spots.filter(function (s) { return mine.indexOf(s) < 0; }), at = k < 0 ? rest.length : k;
+    c.spots = rest.slice(0, at).concat(mine, rest.slice(at));
+    var ai = c.areas.findIndex(isOld), a = c.areas.filter(function (x) { return x.id === id; })[0] || { id: id, dept: M.dept || null };
+    if (M.name) a.name = M.name; a.map = M.map;
+    c.areas.splice(ai, 0, a); c.areas = c.areas.filter(function (x, i) { return i === ai || !isOld(x); });
+  });
+  return c;
 }
 function parkCanEdit_(me) { return me.role === '管理者' || me.role === '送迎表'; }
 function parkMonday_(d) {
@@ -119,7 +151,7 @@ function parkPatSeed_(idx, w) {
   return null;
 }
 function parkGet_(me) {
-  var mon = parkMonday_(), idx = docIndex_(), cd = docGet_('park/conf', idx), conf = cd && cd.value ? cd.value : parkBaseConf_(), pat = {};
+  var mon = parkMonday_(), idx = docIndex_(), cd = docGet_('park/conf', idx), conf = cd && cd.value ? parkConfUp_(cd.value) : parkBaseConf_(), pat = {};
   [1, 2, 3, 4, 5].forEach(function (w) { var x = docGet_('park/pat/' + w, idx); pat[w] = { rev: x ? x.rev : 0, v: x ? x.value : parkPatSeed_(idx, w) }; });
   return { conf: conf, confRev: cd ? cd.rev : 0, pat: pat, cars: parkCars_(conf, idx, mon), absent: parkAbsent_(idx, mon), from: parkNss_(idx, mon)[0] === 'v2:' ? '新体制版' : '現体制版', canEdit: parkCanEdit_(me) };
 }
@@ -128,9 +160,10 @@ function parkSave_(me, a) {
   if (!/^park\/(conf|pat\/[1-5]|day\/\d{4}-\d{2}-\d{2})$/.test(path)) throw { code: 'invalid_argument', message: '保存する場所がちがいます' };
   if (!parkCanEdit_(me)) throw { code: 'permission_denied', message: '駐車場の配置を変えられるのは、管理者と送迎表の担当者だけです' };
   return withLock_(function () {
-    var idx = docIndex_(), cur = docGet_(path, idx), theirs = cur ? cur.value : (path === 'park/conf' ? parkBaseConf_() : /^park\/pat/.test(path) ? parkPatSeed_(idx, Number(path.slice(9))) : null), rev = cur ? cur.rev : 0;
+    var idx = docIndex_(), cur = docGet_(path, idx), theirs = cur ? (path === 'park/conf' ? parkConfUp_(cur.value) : cur.value) : (path === 'park/conf' ? parkBaseConf_() : /^park\/pat/.test(path) ? parkPatSeed_(idx, Number(path.slice(9))) : null), rev = cur ? cur.rev : 0;
     var merged = a.baseKnown && SGKV.eq(a.base, theirs) ? a.mine : SGKV.merge3(a.baseKnown ? a.base : null, a.mine, theirs).value;
     if (!merged || typeof merged !== 'object') merged = theirs;
+    if (path === 'park/conf') merged = parkConfUp_(merged);
     if (path === 'park/conf' && (!merged || !Array.isArray(merged.spots) || !Array.isArray(merged.areas) || !Array.isArray(merged.depts))) throw { code: 'invalid_argument', message: '駐車場の設定の形がちがいます' };
     if (!SGKV.eq(merged, theirs) || !cur) {
       rev = rev + 1; docSet_(path, merged, rev, { k: path }, idx);
