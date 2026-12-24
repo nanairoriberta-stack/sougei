@@ -1933,7 +1933,7 @@ const D = path.join(__dirname, "../gas/out");
     await N.pg.waitForTimeout(500); await N.pg.fill("#sghNo", "000"); await N.pg.fill("#sghPin", "5829"); await N.pg.click("#sghGo"); await N.pg.waitForTimeout(2500);
     await N.pg.click(".sgh-chip"); await N.pg.waitForTimeout(300);
     const hrefs = await N.pg.$$eval(".sgh-menu a", (a) => a.map((x) => x.getAttribute("href")));
-    assert.ok(hrefs.filter((h) => h.startsWith("https://script.google.com/macros/s/TEST/exec?page=sougei")).length >= 3 && hrefs.every((h) => /^https:\/\/script\.google\.com\/macros\/s\/TEST\/exec\?page=(sougei|shift)/.test(h)), "メニューのリンクが公開URL（送迎表3つ＋シフト表）: " + hrefs.join(" "));
+    assert.ok(hrefs.filter((h) => h.startsWith("https://script.google.com/macros/s/TEST/exec?page=sougei")).length >= 3 && hrefs.every((h) => /^https:\/\/script\.google\.com\/macros\/s\/TEST\/exec\?page=(sougei|shift|parking)(&|$)/.test(h)) && ["shift", "parking"].every((p) => hrefs.some((h) => h.endsWith("?page=" + p))), "メニューのリンクが公開URL（送迎表3つ＋シフト表＋駐車場）: " + hrefs.join(" "));
     console.log("公開URLが届かないとき → ログイン後のリンク:", hrefs[0]);
   }
   // 動作の確認画面（?page=check）：全部 ✓ になる。普段の画面でエラーが出たら、画面の下に理由が出る
