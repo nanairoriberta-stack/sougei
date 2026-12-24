@@ -9,7 +9,7 @@
  */
 
 var APP = {
-  VERSION: '2026.12.24c',
+  VERSION: '2026.12.24d',
   SESSION_DAYS: 3650,   // ログアウトするまで出ない（2026-11-07 依頼者。以前は120日）。使っているあいだは期限をのばす（session_）
   PIN_FAIL_LIMIT: 5,
   PIN_LOCK_MIN: 15,
@@ -60,14 +60,15 @@ function parkBaseConf_() {
   PARK_AREAS_.forEach(function (a, ai) { for (var i = 0; i < a[2]; i++) spots.push({ id: 'a' + ai + 's' + i, area: 'a' + ai, name: String(i + 1), pub: false, kei: false }); });
   return parkConfUp_({ depts: PARK_DEPTS_.map(function (n, i) { return { id: 'd' + i, name: n }; }), areas: PARK_AREAS_.map(function (a, i) { return { id: 'a' + i, name: a[0], dept: 'd' + a[1] }; }), spots: spots, homes: {} });
 }
-/* 駐車場の図（2026-12-24 依頼者の図「嫁島の車配置はこうです」「これ津田」「川津」）：建物のまわりの並びのまま番号順に出す。at＝1番から順の [行, 列]、box＝建物（上から・左から・縦・横）、gap＝空きの行、thin＝細い列。
+/* 駐車場の図（2026-12-24 依頼者の図「嫁島の車配置はこうです」「これ津田」「川津」「あいのて」）：建物のまわりの並びのまま番号順に出す。at＝1番から順の [行, 列]、box＝建物（上から・左から・縦・横）、gap＝空きの行、thin＝細い列。
    from＝まとめる以前の駐車場と、その1番目が何番か（嫁島は「横・前・離れ」の3か所を1つに）。区画のIDはそのまま＝入れてある配置・定位置は消えない。
    足りない区画は足し、多い区画は図の下に続きの番号で。駐車場ごとに1回だけ（conf.maps）。ほかの部署の図がきたらここに足す */
 var PARK_MAPS_ = {
   a0: { name: '嫁島', dept: 'd0', from: [['a0', 0], ['a1', 10], ['a2', 17]], map: { cols: 11, thin: 3, gap: 9, box: [1, 4, 5, 6] },
     at: [[1, 10], [1, 11], [2, 10], [2, 11], [3, 10], [3, 11], [4, 10], [4, 11], [5, 10], [5, 11], [6, 5], [6, 6], [6, 7], [6, 8], [6, 9], [7, 4], [8, 4], [10, 9], [10, 10], [10, 11], [11, 11], [6, 1], [6, 2]] },
   a3: { from: [['a3', 0]], map: { cols: 4, thin: 0, gap: 3, box: [1, 1, 1, 4] }, at: [[2, 1], [2, 2], [2, 3], [4, 4]] },
-  a4: { from: [['a4', 0]], map: { cols: 4, thin: 0, gap: 5, box: [1, 2, 3, 3] }, at: [[2, 1], [3, 1], [4, 2], [4, 3], [4, 4], [6, 3], [6, 4]] }
+  a4: { from: [['a4', 0]], map: { cols: 4, thin: 0, gap: 5, box: [1, 2, 3, 3] }, at: [[2, 1], [3, 1], [4, 2], [4, 3], [4, 4], [6, 3], [6, 4]] },
+  a5: { from: [['a5', 0]], map: { cols: 7, thin: 6, gap: 2, box: [3, 3, 4, 3] }, at: [[1, 2], [1, 3], [1, 4], [1, 5], [4, 1], [5, 1], [4, 7]], drop: 'a5s7' }   // はじめの8台目は図に無いので外す（手を加えた区画・定位置のある区画は残す）
 };
 function parkConfUp_(conf) {
   if (!conf || !Array.isArray(conf.areas) || !Array.isArray(conf.spots)) return conf;
@@ -84,6 +85,7 @@ function parkConfUp_(conf) {
       }
       more = more.concat(l);
     });
+    more = more.filter(function (s) { var used = Object.keys(c.homes || {}).some(function (k) { return c.homes[k] === s.id; }), cut = s.id === M.drop && s.name === '8' && !s.pub && !s.kei && !used; if (cut) c.spots.splice(c.spots.indexOf(s), 1); return !cut; });
     more.forEach(function (s, i) { s.area = id; if (/^\d+$/.test(s.name || '')) s.name = String(M.at.length + 1 + i); mine.push(s); });
     var k = c.spots.findIndex(function (s) { return mine.indexOf(s) >= 0; }), rest = c.spots.filter(function (s) { return mine.indexOf(s) < 0; }), at = k < 0 ? rest.length : k;
     c.spots = rest.slice(0, at).concat(mine, rest.slice(at));
