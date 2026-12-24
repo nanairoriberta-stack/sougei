@@ -1121,6 +1121,13 @@ async function bootstrap() {
     return "引き継ぎ " + r.written + "件";
   });
 
+  await test("駐車場：新体制版をまだ一度も開いていなければ、車両・職員は現体制版の一覧から", async () => {
+    const { g, admin } = await bootstrap(); const v = (await admin.call("kv.get", "v2:master")).value.vehicles.map((x) => x.name);
+    assert.strictEqual((await admin.call("park.get", { mon: "2026-12-14" })).from, "新体制版");
+    const D = g.sheets.get("_docs").data, i = D.findIndex((r) => /v2/.test(String(r[0])) && /master$/.test(String(r[0]))); assert.ok(i >= 0); D.splice(i, 1);   // 新体制版の中身が無い状態
+    const r = await admin.call("park.get", { mon: "2026-12-14" }); assert.strictEqual(r.from, "現体制版");
+    for (const n of v) assert.ok(r.cars.some((c) => c.id === "v:" + n && c.pub), n + " が出る");
+  });
   await test("駐車場：車は送迎表の「車通勤」の職員と車両・休みはカレンダーから・同時に変えても両方残る・一般職員は見るだけ", async () => {
     const { g, admin } = await bootstrap(); const mon = "2026-12-14", tue = "2026-12-15";
     const m = (await admin.call("kv.get", "v2:master")).value, base = JSON.parse(JSON.stringify(m)), S = (n) => m.staff.find((x) => x.name === n);

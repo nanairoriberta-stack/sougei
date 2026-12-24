@@ -48,8 +48,13 @@ const D = path.join(__dirname, "../gas/out");
   const inSpot = async (n) => (await pg.locator(`#view .slot:has([data-car="${n}"])`).count()) ? spot(n) : null;
   const settle = async () => { for (let i = 0; i < 40; i++) { await pg.waitForTimeout(100); if (!(await pg.textContent("#pend"))) return; } throw new Error("送信が終わらない " + await pg.textContent("#pend")); };
   assert.strictEqual(await car("s:日野").locator(".kei").count(), 1, "軽の札"); assert.strictEqual(await car("s:白戸").locator(".kei").count(), 0);
+  // 登録：車は送迎表の一覧から。車両のタブで足した車が、読み直すと出る
+  await pg.click('[data-tab="set"]'); assert.match(await pg.textContent("[data-park-from]"), /新体制版/);
+  for (const v of kv("v2:master").vehicles) assert.strictEqual(await pg.locator(`[data-car-row="v:${v.name}"]`).count(), 1, v.name + " が一覧に");
+  { const m = kv("v2:master"), base = JSON.parse(JSON.stringify(m)); m.vehicles.push({ ...m.vehicles[1], id: "vh_park9", name: "新しい車" }); api(t, "kv.merge", [{ key: "v2:master", base, mine: m, baseKnown: true }]); }
+  await pg.click('[data-act="reread"]'); await pg.waitForSelector('[data-car-row="v:新しい車"]');
   // 登録：津田の4つめを軽のみに
-  await pg.click('[data-tab="set"]'); await pg.click('[data-open="a3"]'); await pg.click('[data-kei="a3s0"]'); await settle();
+ await pg.click('[data-open="a3"]'); await pg.click('[data-kei="a3s0"]'); await settle();
   assert.ok(api(t, "park.get", [{ mon: MON }]).data.conf.spots.find((s) => s.id === "a3s0").kei, "軽のみを保存");
   await pg.click('[data-tab="lot"]'); await pg.click('[data-site="d1"]');
   assert.match(await pg.textContent("[data-park-issues]"), /場所がまだ決まっていない車が4台/, "まだ決めていないとエラー");

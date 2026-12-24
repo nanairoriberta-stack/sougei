@@ -172,7 +172,7 @@
 
   function vLot() {
     const RR = W.map((_, d) => resolve(d)), r = RR[ui.day], A = shown(), fr = (r, a) => spotsIn(a).filter((s) => !r.by[s.id]).length, free = (r) => A.reduce((n, a) => n + fr(r, a), 0), wt = (r) => r.wait.filter(mine), w0 = wt(r), o0 = r.off.filter(mine);
-    if (!cars().length) return `<div class="w"><p class="lead">まだ車がありません。送迎表の職員のタブで「車通勤」にチェックを入れた人と、車両のタブの車がここに出ます。</p></div>`;
+    if (!cars().length) return `<div class="w"><p class="lead">まだ車がありません。送迎表（${esc(R.from || "新体制版")}・りんく・ぷれいす版）の職員のタブで「車通勤」にチェックを入れた人と、車両のタブの車がここに出ます。</p><p style="margin-top:10px"><button data-act="reread">🔄 送迎表の一覧を読み直す</button></p></div>`;
     const er = issues(ui.day), net = failed && Object.keys(pend).length ? [`保存がまだ届いていません（自動で送り直します）：${failed}`] : [];
     return `<div class="w days">${W.map((w, d) => `<button data-day="${d}" aria-pressed="${d === ui.day}"><b>${w} <small>${md(dateOf(d))}</small></b><span class="${wt(RR[d]).length ? "bad" : ""}">${wt(RR[d]).length ? "未定" + wt(RR[d]).length : "空き" + free(RR[d])}</span></button>`).join("")}</div>
  ${er.length + net.length ? `<div class="w"><div class="errbox" role="alert" data-park-issues><b>⚠ ${md(dateOf(ui.day))}（${W[ui.day]}）の駐車場にエラーがあります</b><ul>${[...net, ...er].map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div></div>` : ""}
@@ -199,7 +199,7 @@
   }
   function vSet() {
     const C = conf(), all = cars(), dis = can() ? "" : "disabled";
-    return `<div class="w"><section class="s"><h2>車 ${all.length}台</h2><p class="note" style="margin:6px 0 10px">名前・部署・軽／普通車は送迎表で変えます（職員のタブの「車通勤」、車両のタブ）。ここでは定位置（いつもの区画）を決めます。</p>
+    return `<div class="w"><section class="s"><h2>車 ${all.length}台</h2><p class="note" style="margin:6px 0 10px"><b data-park-from>送迎表（${esc(R.from || "新体制版")}）とりんく・ぷれいす版の一覧から出しています。</b>公用車＝車両のタブの車（全部）、通勤車＝職員のタブで「車通勤」にチェックした人です。名前・部署・軽／普通車も送迎表で変えます。ここでは定位置（いつもの区画）を決めます。</p><p style="margin-bottom:10px"><button data-act="reread">🔄 送迎表の一覧を読み直す</button></p>
  <table class="carlist"><tbody>${all.map((c) => `<tr data-car-row="${esc(c.id)}"><td><span class="dot" style="--c:${col(c.dept)}"></span>${esc(c.name)}</td><td class="note">${esc(dn(c.dept))}・${c.pub ? "公用車" : "通勤車"}・${c.kei ? "軽" : "普通車"}</td><td><select data-home="${esc(c.id)}" aria-label="${esc(c.name)}の定位置" ${dis}><option value="">定位置なし（空いた所）</option>${C.spots.map((s) => { const o = all.find((x) => x.home === s.id && x.id !== c.id); return `<option value="${esc(s.id)}" ${s.id === c.home ? "selected" : ""}>${esc(sl(s))}${s.kei ? "（軽のみ）" : ""}${o ? "（" + esc(o.name) + "）" : ""}</option>`; }).join("")}</select></td></tr>`).join("") || '<tr><td class="note">まだ車がありません</td></tr>'}</tbody></table>
  ${can() ? '<p style="margin-top:10px"><button data-act="homesAuto">定位置のない車に、部署の空いた区画を定位置にする</button></p>' : ""}</section>
  <section class="s"><h2>部署</h2><div class="list">${C.depts.map((d) => `<div class="it"><span class="dot" style="--c:${col(d.id)}"></span><input data-dept="${esc(d.id)}" value="${esc(d.name)}" aria-label="部署名" ${dis}>${can() ? `<button data-deldept="${esc(d.id)}">削除</button>` : ""}</div>`).join("")}</div>${can() ? '<p style="margin-top:10px"><button data-act="addDept">部署を追加</button></p>' : ""}<p class="note" style="margin-top:6px">部署は送迎表の部署と同じ名前にすると、車がその部署に入ります（りんく・ぷれいす版の人は「放デイ」）。</p></section>
@@ -250,6 +250,7 @@
     copyD() { const r = resolve(ui.day); copy(`${md(dateOf(ui.day))}（${W[ui.day]}）の駐車場\n` + shown().map((a) => `【${a.name}】\n` + spotsIn(a).map((s) => `${s.name}：${(r.by[s.id] || {}).name || "空き"}`).join("\n")).join("\n") + `\n未定：${nm(r.wait.filter(mine))}\n休み・外出：${nm(r.off.filter(mine))}`); },
     addDept() { setConf((c) => { c.depts.push({ id: uid(), name: "新しい部署" }); }, "部署を追加"); },
     // その部署の駐車場を足す（はじめは1台分。名前・台数はあとから直せる。2026-12-24 依頼者「後から各部署増やせるように」）
+    async reread() { toast("送迎表の一覧を読み直しています…"); await load(R.mon, true); toast("送迎表の一覧を読み直しました（" + cars().length + "台）"); },
     addArea(b) { const dp2 = (b && b.dataset.dept) || site() || null, id = uid(), nm2 = dp2 ? dn(dp2) + " 追加" + (conf().areas.filter((a) => a.dept === dp2 && a.name.indexOf(dn(dp2) + " 追加") === 0).length + 1) : "新しい駐車場"; setConf((c) => { c.areas.push({ id, name: nm2, dept: dp2 }); c.spots.push({ id: uid(), area: id, name: "1", pub: false, kei: false }); }, "駐車場を追加"); ui.tab = "set"; render(); const el = document.querySelector(`[data-area="${id}"]`); if (el) { el.scrollIntoView({ block: "center" }); el.focus(); el.select(); } toast("駐車場を追加しました。名前と台数（＋−）を直してください"); },
     homesAuto() { let n = 0; setConf((c) => { const used = new Set(Object.values(c.homes)); const list = cars().filter((x) => !x.home); [...list.filter((x) => x.pub), ...list.filter((x) => !x.pub)].forEach((x) => { const s = c.spots.find((s) => !used.has(s.id) && keiOk(x, s) && (x.pub || !s.pub) && (c.areas.find((a) => a.id === s.area) || {}).dept === x.dept); if (s) { used.add(s.id); c.homes[x.id] = s.id; n++; } }); if (!n) return false; }, "定位置をまとめて決める"); toast(n ? `${n}台の定位置を決めました` : "定位置を決められる車はありません"); },
   };

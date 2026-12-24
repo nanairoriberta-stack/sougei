@@ -9,7 +9,7 @@
  */
 
 var APP = {
-  VERSION: '2026.12.24a',
+  VERSION: '2026.12.24b',
   SESSION_DAYS: 3650,   // ログアウトするまで出ない（2026-11-07 依頼者。以前は120日）。使っているあいだは期限をのばす（session_）
   PIN_FAIL_LIMIT: 5,
   PIN_LOCK_MIN: 15,
@@ -73,8 +73,13 @@ function parkDeptOf_(conf, name, ns) {
   if (!hit && ns === 'v3:') hit = ds.filter(function (d) { return /放デイ|放課後|りんく|ぷれいす/.test(d.name); })[0];
   return hit ? hit.id : null;
 }
+// 車・職員を取る送迎表の版（11/1〜は新体制版とりんく・ぷれいす版）。新体制版をまだ一度も開いていない（中身が無い）ときは現体制版から取る
+function parkNss_(idx, date) {
+  var ns = linkTargetNs_(date), md = docGet_(kvPath_(ns + 'master'), idx);
+  return [md && md.value && md.value.v ? ns : '', 'v3:'];
+}
 function parkCars_(conf, idx, mon) {
-  var out = [], seen = {}, nss = [linkTargetNs_(mon), 'v3:'];
+  var out = [], seen = {}, nss = parkNss_(idx, mon);
   nss.forEach(function (ns) {
     var md = docGet_(kvPath_(ns + 'master'), idx); if (!md || !md.value || !md.value.v) return;
     var m = SGCal.peopleAt(md.value.v, mon);
@@ -97,7 +102,7 @@ function parkAbsent_(idx, dates) {
   var mOf = function (ns) { if (!(ns in masters)) { var md = docGet_(kvPath_(ns + 'master'), idx); masters[ns] = md && md.value ? md.value.v : null; } return masters[ns]; };
   dates.forEach(function (date) {
     var st = {};
-    [linkTargetNs_(date), 'v3:'].forEach(function (ns) {
+    parkNss_(idx, date).forEach(function (ns) {
       var m0 = mOf(ns); if (!m0) return; var m = SGCal.peopleAt(m0, date);
       var sd = docGet_(kvPath_(ns + 'sheet:' + date), idx);
       var v = sd && sd.value && sd.value.v ? sd.value.v : { runs: [], blocks: [], staffOv: {}, userAbsent: {}, userExtra: {}, noRide: {}, userTime: {} };
@@ -118,7 +123,7 @@ function parkGet_(me, a) {
   var mon = parkMonday_(a.mon), dates = [0, 1, 2, 3, 4].map(function (i) { return parkAddDay_(mon, i); });
   var idx = docIndex_(), cd = docGet_('park/conf', idx), conf = cd && cd.value ? cd.value : parkBaseConf_();
   var days = {}; dates.forEach(function (d) { var x = docGet_('park/day/' + d, idx); days[d] = { rev: x ? x.rev : 0, v: x ? x.value : null }; });
-  return { mon: mon, dates: dates, conf: conf, confRev: cd ? cd.rev : 0, days: days, cars: parkCars_(conf, idx, mon), absent: parkAbsent_(idx, dates), canEdit: parkCanEdit_(me) };
+  return { mon: mon, dates: dates, conf: conf, confRev: cd ? cd.rev : 0, days: days, cars: parkCars_(conf, idx, mon), absent: parkAbsent_(idx, dates), from: parkNss_(idx, mon)[0] === 'v2:' ? '新体制版' : '現体制版', canEdit: parkCanEdit_(me) };
 }
 function parkSave_(me, a) {
   var path = String(a.path || '');
