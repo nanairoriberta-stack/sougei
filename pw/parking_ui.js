@@ -52,11 +52,23 @@ const D = path.join(__dirname, "../gas/out");
   await pg.click('[data-tab="set"]'); await pg.click('[data-open="a3"]'); await pg.click('[data-kei="a3s0"]'); await settle();
   assert.ok(api(t, "park.get", [{ mon: MON }]).data.conf.spots.find((s) => s.id === "a3s0").kei, "軽のみを保存");
   await pg.click('[data-tab="lot"]'); await pg.click('[data-site="d1"]');
+  assert.match(await pg.textContent("[data-park-issues]"), /場所がまだ決まっていない車が4台/, "まだ決めていないとエラー");
   // 自動：4台（公用車1・通勤3）が津田の4区画に。軽のみには軽
   await pg.click('[data-act="auto"]'); await settle();
   assert.strictEqual(await inSpot("s:日野"), "a3s0", "軽のみの区画には軽");
   for (const n of ["s:八壁", "s:白戸"]) assert.match(await inSpot(n), /^a3s[123]$/, n + " は津田の普通の区画");
-  await pg.screenshot({ path: "g_parking.png" });
+  assert.strictEqual(await pg.locator("[data-park-issues]").count(), 0, "全部入ればエラーは消える"); await pg.screenshot({ path: "g_parking.png" });
+  { // うまくいかないとき：軽のみに普通車 → エラー。区画が足りない → エラー → 画面の「＋ 増やす」・部署に駐車場を追加で直る
+    await car("s:日野").click(); await car("s:八壁").click(); await settle(); assert.match(await pg.textContent("[data-park-issues]"), /軽のみの区画ですが、普通車の八壁/); await pg.click("#undo"); await settle(); assert.strictEqual(await pg.locator("[data-park-issues]").count(), 0);
+    const m = kv("v2:master"), base = JSON.parse(JSON.stringify(m)); Object.assign(m.staff.find((x) => x.name === "井川"), { commute: true, deptId: m.departments.find((d) => d.name === "津田").id, deptByDay: {}, offDays: [] }); api(t, "kv.merge", [{ key: "v2:master", base, mine: m, baseKnown: true }]);
+    await pg.click("#next"); await pg.waitForSelector("[data-park-wait]"); await pg.click("#prev"); await pg.waitForSelector("[data-park-wait]");
+    assert.match(await pg.textContent("[data-park-issues]"), /津田：1台分の区画が足りません：井川/); await pg.screenshot({ path: "g_parking_err.png" });
+    await pg.click('[data-plus][data-a="a3"]'); await settle(); assert.match(await pg.textContent("[data-park-issues]"), /決まっていない車が1台/); await pg.click('[data-act="auto"]'); await settle(); assert.strictEqual(await pg.locator("[data-park-issues]").count(), 0, "増やして入れると消える");
+    await pg.click('[data-tab="set"]'); await pg.click('[data-act="addArea"][data-dept="d2"]'); await settle(); const c = api(t, "park.get", [{ mon: MON }]).data.conf, na = c.areas[c.areas.length - 1];
+    assert.ok(na.dept === "d2" && na.name === "川津 追加1" && c.spots.filter((s) => s.area === na.id).length === 1, "川津に駐車場を追加 " + JSON.stringify(na));
+    await pg.click(`[data-cnt="1"][data-a="${na.id}"]`); await settle(); assert.strictEqual(api(t, "park.get", [{ mon: MON }]).data.conf.spots.filter((s) => s.area === na.id).length, 2);
+    { const m = kv("v2:master"), base = JSON.parse(JSON.stringify(m)); m.staff.find((x) => x.name === "井川").commute = false; api(t, "kv.merge", [{ key: "v2:master", base, mine: m, baseKnown: true }]); }
+    await pg.reload(); await pg.waitForSelector("[data-park-wait]"); await pg.click('[data-day="0"]'); await pg.click('[data-site="d1"]'); }
   // タップで入れ替え
   const a = await inSpot("s:八壁"), b1 = await inSpot("s:白戸"); await car("s:八壁").click(); await car("s:白戸").click(); await settle();
   assert.deepStrictEqual([await inSpot("s:八壁"), await inSpot("s:白戸")], [b1, a], "入れ替え"); assert.strictEqual(day(MON).at["s:八壁"], b1, "サーバーにも");
@@ -74,7 +86,7 @@ const D = path.join(__dirname, "../gas/out");
   // 電波が切れても端末に残り、開き直すと送る
   await pg.click('[data-tab="lot"]'); await pg.click('[data-day="2"]');
   DELAY = async (m) => { if (m === "park.save") throw new Error("offline"); };
-  await car("s:日野").click(); await pg.click('[data-spot-id="a3s2"]'); await pg.waitForTimeout(400);
+  await car("s:日野").click(); await pg.click('[data-spot-id="a3s2"]'); await pg.waitForTimeout(400); assert.match(await pg.textContent("[data-park-issues]"), /保存がまだ届いていません/);
   assert.strictEqual(await inSpot("s:日野"), "a3s2", "画面にはすぐ出る"); assert.match(await pg.textContent("#pend"), /未送信|保存中/); assert.ok(!(day("2026-12-16") || { at: {} }).at["s:日野"]);
   DELAY = null; await pg.reload(); await pg.waitForSelector("[data-park-wait]", { timeout: 15000 }); await settle(); await pg.waitForTimeout(500);
   assert.strictEqual(day("2026-12-16").at["s:日野"], "a3s2", "開き直すと送られる");
