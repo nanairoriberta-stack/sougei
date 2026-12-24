@@ -95,18 +95,20 @@
   /* ---------- 枠・希望の変更 ---------- */
   const dayObj = (date) => { S.month = S.month || {}; S.month.days = S.month.days || {}; return (S.month.days[date] = Object.assign({ e: {}, l: {}, d: [] }, S.month.days[date] || {})); };
   function setSlot(date, k, i, name, t) {
-    const d = dayObj(date); d[k] = Object.assign({}, d[k]);
+    const d = dayObj(date); d[k] = Object.assign({}, d[k]); const same = X.slotName(d[k][i]) === name;
     // 同じ日の同じ番（例：遅番）のほかの枠にいる人を選んだら入れ替える（2026-11-07 依頼者「遅番①と③の人を入れ替えたい」）。時間の補足はそれぞれの人に付いていく
     const other = name ? Object.keys(d[k]).find((j) => Number(j) !== Number(i) && X.slotName(d[k][j]) === name) : null;
     if (other) { const mine = d[k][i], theirs = d[k][other]; d[k][i] = theirs; if (X.slotName(mine)) d[k][other] = mine; else delete d[k][other]; changed("month"); toast(`${X.KIND[k]}${X.MARK[i] || i}と${X.KIND[k]}${X.MARK[other] || other}を入れ替えました`); return; }
     if (name) d[k][i] = t ? { n: name, t } : { n: name }; else delete d[k][i];
-    const moved = name ? X.moveToSlot(d, k, name, t) : [];   // 早番・遅番に入れた人はその日の日勤から外す（2026-11-23 依頼者）
+    const moved = name ? X.moveToSlot(d, k, name, t) : []; if (name && !t && !same) X.putWishT(S.month, date, { k, n: name });   // 時刻つきの希望なら、その時刻も付ける
+      // 早番・遅番に入れた人はその日の日勤から外す（2026-11-23 依頼者）
     changed("month");
     if (moved.length) toast(`${name}さんを日勤から${X.KIND[k]}${X.MARK[i] || i}へ移しました`);
   }
   // 勤務の入れ替え（2026-11-25 依頼者）：name を k の i 番の枠へ、そこにいた人を name のもとの勤務へ
   function doSwap(date, k, i, name) {
     const d = dayObj(date), r = X.swapDuty(d, cfg(), date, name, k, i);
+    if (r) X.putWishT(S.month, date, { k, n: name });
     if (!r) { toast("時間を添えた枠の人は入れ替えられません。枠を押して入れ直してください"); return; }
     changed("month");
     toast(r.other ? (r.from ? `${name}さん（${r.from}）と${r.other}さん（${X.KIND[k]}${X.MARK[i] || i}）の勤務を入れ替えました` : `${name}さんを${X.KIND[k]}${X.MARK[i] || i}へ入れました（${r.other}さんは日勤へ）`) : `${name}さんを${X.KIND[k]}${X.MARK[i] || i}へ入れました`);
@@ -117,17 +119,35 @@
     const d = dayObj(date), was = new Set((d.d || []).map((x) => X.splitName(x).n));
     d.d = names;
     const moved = X.moveToDay(d, names.filter((x) => !was.has(X.splitName(x).n)));   // 新しく日勤に入れた人は早番・遅番の枠から外す（2026-11-23 依頼者）。枠は空きになる
+    for (const x of d.d.slice()) if (!was.has(X.splitName(x).n)) X.putWishT(S.month, date, { k: "d", n: X.splitName(x).n });
     changed("month");
     if (moved.length) toast(`日勤に移したので、早番・遅番の枠を空けました：${moved.join("、")}`);
   }
   // 希望はボタンで選んでから日付を押す（2026-11-07 依頼者「休みや勤務をボタン式に。早番・遅番・マンション早のみなど＋その他で任意の時間」）。
   // 同じ希望の日をもう一度押すと消える。「消す」を選んで押しても消える。その他は「9:00~15:00」のように時刻で持つ
-  const WISH_BTNS = [["休", "休み"], ["AM休", "AM休"], ["PM休", "PM休"], ["早", "早番"], ["遅", "遅番"], ["日", "日勤"], ["早ﾏﾝのみ", "早ﾏﾝｼｮﾝのみ"], ["遅ﾏﾝのみ", "遅ﾏﾝｼｮﾝのみ"], ["time", "その他(時刻)"], ["", "消す"]];
-  S.pen = "休"; S.penFrom = ""; S.penTo = "";
-  const penValue = () => S.pen === "time" ? (S.penFrom && S.penTo ? `${S.penFrom.replace(/^0/, "")}~${S.penTo.replace(/^0/, "")}` : S.penFrom ? `${S.penFrom.replace(/^0/, "")}~` : "") : S.pen;
+  const WISH_BTNS = [["休", "休み"], ["AM休", "AM休"], ["PM休", "PM休"], ["早", "早番"], ["遅", "遅番"], ["日", "日勤"], ["早ﾏﾝのみ", "早ﾏﾝｼｮﾝのみ"], ["遅ﾏﾝのみ", "遅ﾏﾝｼｮﾝのみ"], ["早遅(6:00~9:00・17:00~22:00)", "早番と遅番"], ["早遅ﾏﾝのみ(6:00~9:00・17:00~22:00)", "早遅ﾏﾝｼｮﾝのみ"], ["time", "その他(時刻)"], ["", "消す"]];
+  // 時刻を決めて入れる（2026-12-24 依頼者「マンションのみ17:00～など時間指定できるように　早遅とかも」）：S.pick.pt={k:種類（空＝時刻だけ）, a,b＝何時から何時まで, c,d＝早遅の遅の方}
+  const PT_KINDS = [["", "時刻だけ"], ["早", "早番"], ["遅", "遅番"], ["日", "日勤"], ["早ﾏﾝのみ", "早ﾏﾝｼｮﾝのみ"], ["遅ﾏﾝのみ", "遅ﾏﾝｼｮﾝのみ"], ["早遅", "早番と遅番"], ["早遅ﾏﾝのみ", "早遅ﾏﾝｼｮﾝのみ"]];
+  const ptIs2 = (k) => /^早遅/.test(k);
+  const ptDef = (k) => { if (!k) return { k, a: "", b: "" }; if (ptIs2(k)) return { k, a: "06:00", b: "09:00", c: "17:00", d: "22:00" }; const [a, b] = X.dutyTimes(S.wishWho, X.wishInfo(k).k, ""); return { k, a, b }; };
+  function ptOf(cur) {   // 今の希望から（時刻つきならその時刻）
+    const m = /^([^\d(]*)\(?([\d:~・]*)\)?$/.exec(cur || ""); if (!m || !m[2]) return ptDef("");
+    const ps = m[2].split("・").map((x) => x.split("~").map((y) => (y ? y.padStart(5, "0") : ""))); return Object.assign({ k: m[1], a: ps[0][0], b: ps[0][1] || "" }, ps[1] ? { c: ps[1][0], d: ps[1][1] || "" } : {});
+  }
+  function ptValue(p) {   // → 希望の文字。だめなら {err}
+    const s = (x) => String(x || "").replace(/^0/, ""), bad = (a, b) => a && b && a >= b;
+    if (!p.k && !p.a) return { err: "何時からを入れてください" }; if (!p.a && !p.b) return { err: "時刻を入れてください" };
+    if (ptIs2(p.k) && (!p.b || !p.c)) return { err: "早番が何時までか、遅番が何時からかを入れてください" };
+    if (bad(p.a, p.b) || (ptIs2(p.k) && (bad(p.c, p.d) || p.b > p.c))) return { err: "時刻の順番を確かめてください（終わりが始まりより前になっています）" };
+    const r = `${s(p.a)}~${s(p.b)}`; if (!p.k) return { v: r }; if (ptIs2(p.k)) return { v: `${p.k}(${r}・${s(p.c)}~${s(p.d)})` };
+    const f = ptDef(p.k); return { v: f.a === p.a && f.b === p.b ? p.k : `${p.k}(${r})` };   // いつもの時刻のままなら時刻は付けない
+  }
+  S.pen = "休";
+  const penValue = () => S.pen;
+  const readPt = () => { const v = (id) => ($(id) || {}).value || ""; return { k: v("shPenKind"), a: v("shPenFrom"), b: v("shPenTo"), c: v("shPenFrom2"), d: v("shPenTo2") }; };
   function cycleWish(date, noToggle) {
     const who = S.wishWho; if (!who || !date) return;
-    const v = penValue(); if (S.pen === "time" && !v) { alert("その他は、時刻（何時から）を入れてから入れてください"); return; }
+    const v = penValue();
     S.month = S.month || {}; S.month.wish = Object.assign({}, S.month.wish); const w = Object.assign({}, S.month.wish[who]);
     if (!v || (!noToggle && w[date] === v)) delete w[date]; else w[date] = v;
     S.month.wish[who] = w;
@@ -136,8 +156,8 @@
   }
   // かんたん入力：職員・日にち・希望を選んで「入れる」（2026-11-07 依頼者「職員、何日、どの休みか出勤形態かをシンプルに選択だけで」）
   // 希望の文字の色（2026-11-23 依頼者「早番・遅番・日勤も希望に入ったら文字の色を変えて分かりやすく」）：休み＝赤（以前から）、早番＝赤橙、遅番＝青、日勤＝緑
-  const wcls = (w) => /休/.test(w || "") ? "woff" : /^早/.test(w || "") ? "wE" : /^遅/.test(w || "") ? "wL" : w === "日" ? "wD" : "";
-  const wishText = (v) => ({ "休": "休み", "早": "早番", "遅": "遅番", "日": "日勤", "早ﾏﾝのみ": "早ﾏﾝｼｮﾝのみ", "遅ﾏﾝのみ": "遅ﾏﾝｼｮﾝのみ" })[v] || v;
+  const wcls = (w) => /休/.test(w || "") ? "woff" : /^早/.test(w || "") ? "wE" : /^遅/.test(w || "") ? "wL" : /^日/.test(w || "") ? "wD" : "";
+  const wishText = (v) => (({ "休": "休み", "早": "早番", "遅": "遅番", "日": "日勤", "早ﾏﾝのみ": "早ﾏﾝｼｮﾝのみ", "遅ﾏﾝのみ": "遅ﾏﾝｼｮﾝのみ", "早遅": "早番と遅番", "早遅ﾏﾝのみ": "早遅ﾏﾝｼｮﾝのみ" })[String(v).replace(/\(.*$/, "")] || String(v).replace(/\(.*$/, "")) + (/\(.*$/.exec(v) || [""])[0];
 
   /* ---------- 描く ---------- */
   function render() {
@@ -211,7 +231,7 @@
         // 早番・遅番の希望なのに枠に入っていない人は、枠のすぐ下に「超過」で出す（2026-11-23 依頼者。すでに入っている人の勤務を変えるため）
         if (!hidden) { const ov = X.overflow(S.month, date); for (const k of ["e", "l"]) if (ov[k].length) grid += `<div class="over ${k}" data-over="${date}|${k}"><b>${X.KIND[k]}超過</b>${ov[k].map((n) => `<span>${esc(n)}</span>`).join("、")}<small>（${X.KIND[k]}番の希望・枠に入っていません）</small>${
           // 入れ替えのボタン（2026-11-25 依頼者「日勤の人Aが遅番希望なら、遅番①の人と入れ替える」）：その番の枠の人と勤務を入れ替える
-          S.canEdit && S.mode !== "wish" ? ov[k].map((n) => Object.keys(d[k] || {}).sort((a, b) => a - b).filter((j) => X.slotName(d[k][j]) && !(d[k][j] && d[k][j].t)).map((j) => `<button class="xsw" data-swapin="${date}|${k}|${j}|${esc(n)}">⇄ ${esc(n)}と${X.KIND[k]}${X.MARK[j] || j} ${esc(X.slotName(d[k][j]))}を入れ替え</button>`).join("")).join("") : ""}</div>`; }
+          S.canEdit && S.mode !== "wish" ? ov[k].filter((n) => X.wishKinds(X.wishOf(S.month, n, date)).length < 2).map((n) => Object.keys(d[k] || {}).sort((a, b) => a - b).filter((j) => X.slotName(d[k][j]) && !(d[k][j] && d[k][j].t)).map((j) => `<button class="xsw" data-swapin="${date}|${k}|${j}|${esc(n)}">⇄ ${esc(n)}と${X.KIND[k]}${X.MARK[j] || j} ${esc(X.slotName(d[k][j]))}を入れ替え</button>`).join("")).join("") : ""}</div>`; }
         const wishes = c.members.map((x) => [x.name, X.wishOf(S.month, x.name, date)]).filter((x) => x[1]);
         const off = X.offList(S.month, c, date);
         const wd = X.wdOf(date);
@@ -251,10 +271,10 @@
     const p = S.pick, el = $("shPick"); if (!el) return;
     if (!p) { el.innerHTML = ""; return; }
     if (p.wish) {   // 希望：日付を押すと出る（2026-11-07 依頼者「日付選んでポップアップで」）
-      const cur = X.wishOf(S.month, S.wishWho, p.date);
+      const cur = X.wishOf(S.month, S.wishWho, p.date), t = p.pt || (p.pt = ptOf(cur)), tm = (id, v, l) => `<input type="time" id="${id}" step="300" value="${esc(v || "")}" aria-label="${l}">`;
       el.innerHTML = `<div class="ov" data-close-pick><div class="pk" data-wish-pick><h3>${X.label(p.date)} ${esc(S.wishWho)}さんの希望</h3>
         <div class="opts">${WISH_BTNS.filter(([k]) => k && k !== "time").map(([k, n]) => `<button class="opt${cur === k ? " on" : ""}" data-wpick="${esc(k)}">${esc(n)}</button>`).join("")}</div>
-        <h4>その他（時刻）</h4><div class="wtime"><input type="time" id="shPenFrom" step="300" value="${esc(S.penFrom)}" aria-label="何時から">〜<input type="time" id="shPenTo" step="300" value="${esc(S.penTo)}" aria-label="何時まで"><button class="opt" data-wpick-time>この時刻で入れる</button></div>
+        <h4>時刻を決めて入れる</h4><div class="wpt" data-wpt><select id="shPenKind" aria-label="勤務の種類">${PT_KINDS.map(([k, n]) => `<option value="${esc(k)}"${k === t.k ? " selected" : ""}>${esc(n)}</option>`).join("")}</select><div class="wtime">${ptIs2(t.k) ? "<b>早</b>" : ""}${tm("shPenFrom", t.a, "何時から")}〜${tm("shPenTo", t.b, "何時まで")}</div>${ptIs2(t.k) ? `<div class="wtime"><b>遅</b>${tm("shPenFrom2", t.c, "遅番は何時から")}〜${tm("shPenTo2", t.d, "遅番は何時まで")}</div>` : ""}<button class="opt" data-wpick-time>この時刻で入れる</button><p class="note">「17:00から」だけのときは、右の時刻は空けてください</p></div>
         <div class="acts">${cur ? `<button data-wpick="">希望を消す（今：${esc(wishText(cur))}）</button>` : ""}<button data-close-pick>閉じる</button></div></div></div>`;
       return;
     }
@@ -324,7 +344,7 @@
     if (!S.loaded) return;
     if (at("[data-wish-del]")) { if (!S.canEdit && S.wishWho !== S.myName) return; const d = at("[data-wish-del]").dataset.wishDel, who = S.wishWho; S.month.wish = Object.assign({}, S.month.wish); const w = Object.assign({}, S.month.wish[who]); delete w[d]; S.month.wish[who] = w; S.month = X.fitPending(S.month, S.ym); changed("month"); return; }
     if (at("[data-wpick]") && S.pick && S.pick.wish) { S.pen = at("[data-wpick]").dataset.wpick; cycleWish(S.pick.date, true); S.pick = null; drawPick(); return; }
-    if (at("[data-wpick-time]") && S.pick && S.pick.wish) { S.penFrom = ($("shPenFrom") || {}).value || ""; S.penTo = ($("shPenTo") || {}).value || ""; if (!S.penFrom) { alert("何時からを入れてください"); return; } S.pen = "time"; cycleWish(S.pick.date, true); S.pick = null; drawPick(); return; }
+    if (at("[data-wpick-time]") && S.pick && S.pick.wish) { const r = ptValue(readPt()); if (r.err) { alert(r.err); return; } S.pen = r.v; cycleWish(S.pick.date, true); S.pick = null; drawPick(); return; }
     if (S.mode === "wish" && at("td.day") && !at(".ov")) { if (!S.canEdit && S.wishWho !== S.myName) return; S.pick = { date: at("td.day").dataset.day, wish: true }; drawPick(); return; }
     if (at("[data-slot]") && S.canEdit) { const [date, k, i] = at("[data-slot]").dataset.slot.split("|"); S.pick = { date, k, i: Number(i) }; drawPick(); return; }
     if (at("[data-dk]") && S.canEdit) { S.pick = { date: at("[data-dk]").dataset.dk, k: "d" }; drawPick(); return; }
@@ -406,10 +426,11 @@
     document.querySelectorAll("[data-mname]").forEach((x) => { st.members[Number(x.dataset.mname)].name = x.value; });
     document.querySelectorAll("[data-need]").forEach((x) => { const [k, wd] = x.dataset.need.split("|"); st.need[wd] = Object.assign({}, st.need[wd], { [k]: Number(x.value) }); });
   }
+  // 入れかけの時刻を覚える（保存が終わって描き直されても消えないように）
+  document.addEventListener("input", (e) => { if (/^shPen(From|To)2?$/.test(e.target.id || "") && S.pick && S.pick.wish) S.pick.pt = readPt(); });
   document.addEventListener("change", (e) => {
     if (e.target.id === "shWho") { S.wishWho = e.target.value; render(); }
-    if (e.target.id === "shPenFrom") S.penFrom = e.target.value;
-    if (e.target.id === "shPenTo") S.penTo = e.target.value;
+    if (e.target.id === "shPenKind" && S.pick) { S.pick.pt = ptDef(e.target.value); drawPick(); return; }
     if (e.target.id === "shNames") { S.withNames = e.target.checked; render(); }
     if (e.target.id === "shWishNote") { S.month = S.month || {}; S.month.wishNote = Object.assign({}, S.month.wishNote, { [S.wishWho]: e.target.value.trim() }); changed("month"); }
   });

@@ -710,10 +710,16 @@ const D = path.join(__dirname, "../gas/out");
     // 希望は日付を押すと出る小さな画面で選ぶ（2026-11-07 依頼者「日付選んでポップアップで」）：早ﾏﾝｼｮﾝのみ・その他（時刻）・消す
     await T.pg.click('td[data-day="2026-11-13"] .dnum'); await T.pg.waitForTimeout(200);
     assert.ok((await T.pg.locator("[data-wish-pick] h3").innerText()).includes("11/13(金) 秋山さんの希望"), "その日・その人の希望の画面");
-    assert.deepStrictEqual(await T.pg.$$eval("[data-wish-pick] [data-wpick]", (o) => o.map((x) => x.textContent)), ["休み", "AM休", "PM休", "早番", "遅番", "日勤", "早ﾏﾝｼｮﾝのみ", "遅ﾏﾝｼｮﾝのみ"], "希望のボタン");
+    assert.deepStrictEqual(await T.pg.$$eval("[data-wish-pick] [data-wpick]", (o) => o.map((x) => x.textContent)), ["休み", "AM休", "PM休", "早番", "遅番", "日勤", "早ﾏﾝｼｮﾝのみ", "遅ﾏﾝｼｮﾝのみ", "早番と遅番", "早遅ﾏﾝｼｮﾝのみ"], "希望のボタン");
     await T.pg.click('[data-wpick="早ﾏﾝのみ"]'); await T.pg.waitForTimeout(250);
     assert.strictEqual(await T.pg.locator("[data-wish-pick]").count(), 0, "選ぶと閉じる");
     await T.pg.click('td[data-day="2026-11-14"] .dnum'); await T.pg.waitForTimeout(200); await T.pg.fill("#shPenFrom", "09:00"); await T.pg.fill("#shPenTo", "15:00"); await T.pg.click("[data-wpick-time]"); await T.pg.waitForTimeout(250);
+    // 時刻を決めて入れる（2026-12-24 依頼者「マンションのみ17:00～など時間指定できるように　早遅とかも」）
+    { const D = "2026-11-19", op = async () => { await T.pg.click(`td[data-day="${D}"] .dnum`); await T.pg.waitForTimeout(200); }, li = () => T.pg.locator("[data-wish-list]").innerText(), go = async () => { await T.pg.click("[data-wpick-time]"); await T.pg.waitForTimeout(250); };
+      await op(); await T.pg.selectOption("#shPenKind", "遅ﾏﾝのみ"); assert.strictEqual(await T.pg.inputValue("#shPenFrom"), "14:00", "いつもの時刻から直す"); await T.pg.fill("#shPenFrom", "17:00"); await T.pg.fill("#shPenTo", ""); await T.pg.evaluate(() => window.dispatchEvent(new Event("online"))); await T.pg.waitForTimeout(1200); assert.strictEqual(await T.pg.inputValue("#shPenFrom"), "17:00", "入れかけの時刻は消えない"); await T.pg.locator("[data-wish-pick]").screenshot({ path: "g_shift_wt.png" }); await go();
+      assert.ok((await li()).includes("11/19(木) 遅ﾏﾝｼｮﾝのみ(17:00~)"), await li()); await op(); assert.deepStrictEqual([await T.pg.inputValue("#shPenKind"), await T.pg.inputValue("#shPenFrom")], ["遅ﾏﾝのみ", "17:00"], "開き直すと今の時刻");
+      await T.pg.selectOption("#shPenKind", "早遅ﾏﾝのみ"); await T.pg.fill("#shPenFrom2", "18:00"); await T.pg.locator("[data-wish-pick]").screenshot({ path: "g_shift_wt2.png" }); await go(); assert.ok((await li()).includes("11/19(木) 早遅ﾏﾝｼｮﾝのみ(6:00~9:00・18:00~22:00)"), await li());
+      await T.pg.click(`[data-wish-del="${D}"]`); await T.pg.waitForTimeout(250); }
     await wp("2026-11-15", "休"); await T.pg.click('td[data-day="2026-11-15"] .dnum'); await T.pg.waitForTimeout(200);
     assert.ok((await T.pg.locator('[data-wpick=""]').innerText()).includes("今：休み"), "今の希望が分かる"); await T.pg.click('[data-wpick=""]'); await T.pg.waitForTimeout(250);
     { const pat = (await T.pg.locator(".sh-pat").innerText()).split("\n").find((l) => l.startsWith("秋山")) || ""; assert.ok(pat.includes("13(金)：早ﾏﾝのみ") && pat.includes("14(土)：9:00~15:00") && !pat.includes("15(日)"), "ポップアップの希望 " + pat); }

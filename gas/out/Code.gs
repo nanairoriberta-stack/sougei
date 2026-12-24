@@ -9,7 +9,7 @@
  */
 
 var APP = {
-  VERSION: '2026.12.24d',
+  VERSION: '2026.12.24e',
   SESSION_DAYS: 3650,   // ログアウトするまで出ない（2026-11-07 依頼者。以前は120日）。使っているあいだは期限をのばす（session_）
   PIN_FAIL_LIMIT: 5,
   PIN_LOCK_MIN: 15,
@@ -60,7 +60,7 @@ function parkBaseConf_() {
   PARK_AREAS_.forEach(function (a, ai) { for (var i = 0; i < a[2]; i++) spots.push({ id: 'a' + ai + 's' + i, area: 'a' + ai, name: String(i + 1), pub: false, kei: false }); });
   return parkConfUp_({ depts: PARK_DEPTS_.map(function (n, i) { return { id: 'd' + i, name: n }; }), areas: PARK_AREAS_.map(function (a, i) { return { id: 'a' + i, name: a[0], dept: 'd' + a[1] }; }), spots: spots, homes: {} });
 }
-/* 駐車場の図（2026-12-24 依頼者の図「嫁島の車配置はこうです」「これ津田」「川津」「あいのて」）：建物のまわりの並びのまま番号順に出す。at＝1番から順の [行, 列]、box＝建物（上から・左から・縦・横）、gap＝空きの行、thin＝細い列。
+/* 駐車場の図（2026-12-24 依頼者の図「嫁島の車配置はこうです」「これ津田」「川津」「あいのて」「ほうでい」）：建物のまわりの並びのまま番号順に出す。at＝1番から順の [行, 列]、box＝建物（上から・左から・縦・横）、gap＝空きの行、thin＝細い列。
    from＝まとめる以前の駐車場と、その1番目が何番か（嫁島は「横・前・離れ」の3か所を1つに）。区画のIDはそのまま＝入れてある配置・定位置は消えない。
    足りない区画は足し、多い区画は図の下に続きの番号で。駐車場ごとに1回だけ（conf.maps）。ほかの部署の図がきたらここに足す */
 var PARK_MAPS_ = {
@@ -68,25 +68,30 @@ var PARK_MAPS_ = {
     at: [[1, 10], [1, 11], [2, 10], [2, 11], [3, 10], [3, 11], [4, 10], [4, 11], [5, 10], [5, 11], [6, 5], [6, 6], [6, 7], [6, 8], [6, 9], [7, 4], [8, 4], [10, 9], [10, 10], [10, 11], [11, 11], [6, 1], [6, 2]] },
   a3: { from: [['a3', 0]], map: { cols: 4, thin: 0, gap: 3, box: [1, 1, 1, 4] }, at: [[2, 1], [2, 2], [2, 3], [4, 4]] },
   a4: { from: [['a4', 0]], map: { cols: 4, thin: 0, gap: 5, box: [1, 2, 3, 3] }, at: [[2, 1], [3, 1], [4, 2], [4, 3], [4, 4], [6, 3], [6, 4]] },
-  a5: { from: [['a5', 0]], map: { cols: 7, thin: 6, gap: 2, box: [3, 3, 4, 3] }, at: [[1, 2], [1, 3], [1, 4], [1, 5], [4, 1], [5, 1], [4, 7]], drop: 'a5s7' }   // はじめの8台目は図に無いので外す（手を加えた区画・定位置のある区画は残す）
+  a5: { from: [['a5', 0]], map: { cols: 7, thin: 6, gap: 2, box: [3, 3, 4, 3] }, at: [[1, 2], [1, 3], [1, 4], [1, 5], [4, 1], [5, 1], [4, 7]], drop: ['a5s7'] },   // はじめの8台目は図に無いので外す（手を加えた区画・定位置のある区画は残す）
+  // 放デイ（依頼者「ほうでい　１月いっぱいはこれ」＝2027年1月末まで。6番は無い。2月1日からは a6b に自動で切り替わる）
+  a6: { until: '2027-01-31', from: [['a6', 0]], map: { cols: 7, thin: 6, gap: 2, box: [3, 1, 2, 5] }, at: [[1, 1], [1, 2], [1, 3], [1, 4], [1, 5], [1, 7]], nums: [1, 2, 3, 4, 5, 7], drop: ['a6s5', 'a6s7', 'a6s8', 'a6s9', 'a6s10', 'a6s11'] },
+  // 放デイの2月から（依頼者「２月から　ほうでいの駐車場」）。同じ番号の区画はそのまま使う＝1〜5・7番に入れてある車・定位置は残る
+  a6b: { area: 'a6', since: '2027-02-01', from: [['a6', 0]], map: { cols: 6, thin: 0, gap: 2, box: [3, 4, 4, 3] }, at: [[3, 1], [3, 2], [3, 3], [4, 1], [4, 2], [4, 3], [5, 1], [5, 2], [5, 3], [6, 1], [6, 2], [6, 3], [1, 6]], nums: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13] }
 };
 function parkConfUp_(conf) {
   if (!conf || !Array.isArray(conf.areas) || !Array.isArray(conf.spots)) return conf;
-  var todo = Object.keys(PARK_MAPS_).filter(function (k) { return !(conf.maps || {})[k]; }); if (!todo.length) return conf;
+  var day = today_(), todo = Object.keys(PARK_MAPS_).filter(function (k) { var M = PARK_MAPS_[k]; return !(conf.maps || {})[k] && !(M.since && day < M.since) && !(M.until && day > M.until); });   // since・until＝その日から／その日までの並び if (!todo.length) return conf;
   var c = JSON.parse(JSON.stringify(conf)); c.maps = c.maps || {};
-  todo.forEach(function (id) {
-    var M = PARK_MAPS_[id], ids = M.from.map(function (f) { return f[0]; }), isOld = function (a) { return ids.indexOf(a.id) >= 0; }, mine = [], more = [];
-    c.maps[id] = 1; if (!c.areas.some(isOld)) return;   // その駐車場をもう消している
+  todo.forEach(function (key) {
+    var M = PARK_MAPS_[key], id = M.area || key, ids = M.from.map(function (f) { return f[0]; }), isOld = function (a) { return ids.indexOf(a.id) >= 0; }, mine = [], more = [];
+    c.maps[key] = 1; if (!c.areas.some(isOld)) return;   // その駐車場をもう消している
     M.from.forEach(function (f, n) {
       var l = c.spots.filter(function (s) { return s.area === f[0]; }), end = n + 1 < M.from.length ? M.from[n + 1][1] : M.at.length;
       for (var i = f[1]; i < end; i++) {
-        var s = l.shift() || { id: id + 'm' + (i + 1), pub: false, kei: false };
-        s.area = id; if (!s.name || /^\d+$/.test(s.name)) s.name = String(i + 1); s.p = M.at[i]; mine.push(s);
+        var no = M.nums ? M.nums[i] : i + 1, j = 0; if (M.nums) { j = l.findIndex(function (x) { return x.id === id + 's' + (no - 1); }); if (j < 0) j = l.findIndex(function (x) { return x.name === String(no); }); }   // nums＝番号がとんでいる図は、同じ番号の区画を使う
+        var s = (j >= 0 && l.splice(j, 1)[0]) || { id: id + 'm' + no, pub: false, kei: false };
+        s.area = id; if (!s.name || /^\d+$/.test(s.name)) s.name = String(no); s.p = M.at[i]; mine.push(s);
       }
       more = more.concat(l);
     });
-    more = more.filter(function (s) { var used = Object.keys(c.homes || {}).some(function (k) { return c.homes[k] === s.id; }), cut = s.id === M.drop && s.name === '8' && !s.pub && !s.kei && !used; if (cut) c.spots.splice(c.spots.indexOf(s), 1); return !cut; });
-    more.forEach(function (s, i) { s.area = id; if (/^\d+$/.test(s.name || '')) s.name = String(M.at.length + 1 + i); mine.push(s); });
+    more = more.filter(function (s) { var used = Object.keys(c.homes || {}).some(function (k) { return c.homes[k] === s.id; }), cut = (M.drop || []).indexOf(s.id) >= 0 && s.name === String(Number(s.id.split('s')[1]) + 1) && !s.pub && !s.kei && !used; if (cut) c.spots.splice(c.spots.indexOf(s), 1); return !cut; });
+    more.forEach(function (s, i) { s.area = id; delete s.p; if (!M.nums && /^\d+$/.test(s.name || '')) s.name = String(M.at.length + 1 + i); mine.push(s); });
     var k = c.spots.findIndex(function (s) { return mine.indexOf(s) >= 0; }), rest = c.spots.filter(function (s) { return mine.indexOf(s) < 0; }), at = k < 0 ? rest.length : k;
     c.spots = rest.slice(0, at).concat(mine, rest.slice(at));
     var ai = c.areas.findIndex(isOld), a = c.areas.filter(function (x) { return x.id === id; })[0] || { id: id, dept: M.dept || null };

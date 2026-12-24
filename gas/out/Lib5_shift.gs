@@ -243,7 +243,7 @@
     if (isFixed(month, String(date).slice(0, 7))) return [];
     const w = workers(month, date), base = baseNames(cfg, date);
     return (cfg.members || []).map((m) => m.name).filter((n) => { if (w.has(n)) return false; const wi = wishOf(month, n, date);
-      if (OFF_WISH[wi]) return false; if (WISH_KIND[wi] === "e" || WISH_KIND[wi] === "l") return false; return base.has(n) || !!wi; });
+      if (OFF_WISH[wi]) return false; if (wishKinds(wi).length) return false; return base.has(n) || !!wi; });
   }
   const offList = (month, cfg, date) => { const un = new Set(unplaced(month, cfg, date)); return (cfg.members || []).map((m) => m.name).filter((n) => !workers(month, date).has(n) && !un.has(n) && !(wishOf(month, n, date) && !OFF_WISH[wishOf(month, n, date)])); };
   // 確定する前の確かめ：配置未定の人がいる日（[{date, names}]）
@@ -262,6 +262,7 @@
       for (const k of ks) { const want = ruleSlot(cfg, mb.name, k, date); let i = want && !slotName(d[k][want]) ? want : 0;
         for (let x = need[k]; !i && x >= 1; x--) if (!slotName(d[k][x])) i = x;
         if (i) d[k][i] = { n: mb.name }; }
+      putWishT(m, date);
     }
     // 2. 基本シフトで下書き → 決まりの番号 → 遅番の次の日の早番を替える
     m = draft(m, cfg, ym); m = fixRules(m, cfg, ym); m = fixLateEarly(m, cfg, ym).month;
@@ -292,6 +293,7 @@
       if (pick.how === "日勤から") d.d = d.d.filter((x) => splitName(x).n !== pick.n);
       filled.push({ date, kind: k, idx: h.idx, name: pick.n, how: pick.how, turn: turnNG(pick.n, date, k) });
     }
+    for (const date of daysOfMonth(ym)) putWishT(m, date);
     m = fixRules(m, cfg, ym);
     return { month: m, filled, holes: holes(m, cfg, ym), conflicts: conflicts(m, cfg, ym), turns: lateEarly(m, cfg, ym) };
   }
@@ -309,6 +311,24 @@
      早番（早ﾏﾝｼｮﾝのみ）＝遅番・日勤から外す／遅番（遅ﾏﾝｼｮﾝのみ）＝早番・日勤から外す／日勤＝早番・遅番から外して日勤に入れる。
      休み＝早番・遅番・日勤のすべてから外す（2026-11-16 依頼者「休みの希望でも自動で空けるように」。以前は「希望とちがう」に出すだけ。時間の補足つきの枠「余村慎(6~9)」は残す）。
      AM休・PM休・時刻の希望は変えない（時間の補足で入っているかもしれない）。空いた枠は「空き」（黄色）になり、自動で作る・下書きで埋まる。確定した月は動かさない（fitPending）。月の写しを返す */
+  /* 時刻つきの希望（2026-12-24 依頼者「マンションの希望休のところで、マンションのみ17:00～など時間指定できるように　早遅とかも」）：
+     「遅ﾏﾝのみ(17:00~)」「早(6:00~12:00)」「日(10:00~)」、早番と遅番の両方は「早遅ﾏﾝのみ(6:00~9:00・17:00~22:00)」。
+     wishInfo → {b:希望の種類, k:"e"|"l"|"d"|"o"|"el", t:{e,l,d}＝枠に付ける時間の補足「17~」} */
+  const WISH_RE = /^(早遅ﾏﾝのみ|早遅|早ﾏﾝのみ|遅ﾏﾝのみ|早|遅|日|休)(?:\(([^()]*)\))?$/;
+  function wishInfo(w) {
+    const m = WISH_RE.exec(String(w || "")); if (!m) return null;
+    const k = /^早遅/.test(m[1]) ? "el" : WISH_KIND[m[1]], ts = String(m[2] || "").split("・"), t = {};
+    if (k !== "o") [...k].forEach((x, i) => { const v = timeWish(ts[i]); if (v) t[x] = `${shortT(v.a)}~${shortT(v.b)}`; });
+    return { b: m[1], k, t };
+  }
+  const wishKinds = (w) => { const f = wishInfo(w); return f && /[el]/.test(f.k) ? [...f.k] : []; };   // 早番・遅番のどちらの希望か（両方も）
+  // その日の枠・日勤に入っている人に、希望の時刻を付ける（もう時間の補足がある人はそのまま）。only＝その番・その人だけ
+  function putWishT(month, date, only) {
+    const d = ((month && month.days) || {})[date]; if (!d) return;
+    const tOf = (n, k) => (!only || (only.k === k && only.n === n)) && ((wishInfo(wishOf(month, n, date)) || {}).t || {})[k];
+    for (const k of ["e", "l"]) for (const i of Object.keys(d[k] || {})) { const n = slotName(d[k][i]), t = n && !d[k][i].t && tOf(n, k); if (t) d[k] = Object.assign({}, d[k], { [i]: { n, t } }); }
+    if (d.d) d.d = d.d.map((x) => { const e = splitName(x), t = !e.t && tOf(e.n, "d"); return t ? `${e.n}(${t})` : x; });
+  }
   const WISH_KIND = { "早": "e", "早ﾏﾝのみ": "e", "遅": "l", "遅ﾏﾝのみ": "l", "日": "d", "休": "o" };
   /* 時刻の希望「6:00~12:00」（2026-12-11 依頼者「時間で入れた希望が確定を押しても反映されていない」）：
      以前は時刻の希望を勤務に入れていなかった（その人がいつもの早番の枠に入ったまま＝カレンダーにも 6:00〜14:00 の早番のまま）。
@@ -332,17 +352,20 @@
     return out;
   }
   function fitWish(month, name, date) {
-    const w = wishOf(month, name, date), kind = WISH_KIND[w];
+    const w = wishOf(month, name, date), info = wishInfo(w), kind = info && info.k;
     if (!kind && name && timeWish(w)) return fitTimeWish(month, name, date, timeWish(w));
     if (!kind || !name) return month;
     const out = JSON.parse(JSON.stringify(month || {})); out.days = out.days || {};
     const d = out.days[date] = Object.assign({}, out.days[date]);
     // 休み（"o"）は早番・遅番・日勤のすべてから外れる。ただし時間の補足つきで入れた枠（「余村慎(6~9)」＝本人と話して決めた分）はそのまま
     const keepT = (x) => kind === "o" && !!(x && typeof x === "object" ? x.t : splitName(x).t);
-    for (const k of ["e", "l"]) if (k !== kind && d[k]) { const o = Object.assign({}, d[k]); for (const i of Object.keys(o)) if (slotName(o[i]) === name && !keepT(o[i])) delete o[i]; d[k] = o; }
+    for (const k of ["e", "l"]) if (!kind.includes(k) && d[k]) { const o = Object.assign({}, d[k]); for (const i of Object.keys(o)) if (slotName(o[i]) === name && !keepT(o[i])) delete o[i]; d[k] = o; }
     const dl = (d.d || []).filter((x) => splitName(x).n !== name || kind === "d" || keepT(x));
     if (kind === "d" && !dl.some((x) => splitName(x).n === name)) dl.push(name);
     d.d = dl;
+    // 希望の時刻は、枠にいる人の時間の補足に（前の時間より希望が先）
+    for (const k of ["e", "l"]) if (info.t[k]) for (const i of Object.keys(d[k] || {})) if (slotName(d[k][i]) === name) d[k][i] = { n: name, t: info.t[k] };
+    if (info.t.d) d.d = d.d.map((x) => splitName(x).n === name ? `${name}(${info.t.d})` : x);
     return out;
   }
   // まだ当てていない希望に fitWish を当てる（当てた希望は month.wishFit に覚える＝そのあと組む人が手で戻した枠は動かさない）。
@@ -352,9 +375,16 @@
     if (ym && isFixed(month, ym)) return month;   // 確定した月（11月までの紙の表も）は動かさない
     const wish = month.wish || {}, done = month.wishFit || {};
     let out = month, nf = {}, changed = false;
-    for (const name of Object.keys(done)) for (const date of Object.keys(done[name] || {})) if ((wish[name] || {})[date] === done[name][date]) (nf[name] = nf[name] || {})[date] = done[name][date]; else changed = true;
+    for (const name of Object.keys(done)) for (const date of Object.keys(done[name] || {})) if ((wish[name] || {})[date] === done[name][date]) (nf[name] = nf[name] || {})[date] = done[name][date]; else {
+      changed = true; const old = (wishInfo(done[name][date]) || {}).t || {};   // 時刻つきの希望が消えた・変わったら、その希望で付けた時間の補足も外す
+      if (Object.keys(old).length && (out.days || {})[date]) {
+        if (out === month) out = JSON.parse(JSON.stringify(month));
+        const d = out.days[date]; for (const k of ["e", "l"]) for (const i of Object.keys(d[k] || {})) if (slotName(d[k][i]) === name && old[k] && d[k][i].t === old[k]) d[k][i] = { n: name };
+        if (old.d) d.d = (d.d || []).map((x) => x === `${name}(${old.d})` ? name : x);
+      }
+    }
     for (const name of Object.keys(wish)) for (const date of Object.keys(wish[name] || {})) {
-      const w = wish[name][date]; if ((!WISH_KIND[w] && !timeWish(w)) || (nf[name] || {})[date] === w) continue;
+      const w = wish[name][date]; if ((!wishInfo(w) && !timeWish(w)) || (nf[name] || {})[date] === w) continue;
       out = fitWish(out, name, date); (nf[name] = nf[name] || {})[date] = w; changed = true;
     }
     if (!changed) return month;
@@ -488,7 +518,7 @@
     for (const date of daysOfMonth(ym)) {
       const wd = wdOf(date), need = needOf(cfg, date), d = (out.days[date] = Object.assign({ e: {}, l: {}, d: [] }, out.days[date] || {}));
       d.e = Object.assign({}, d.e); d.l = Object.assign({}, d.l); d.d = (d.d || []).slice();
-      const wantOf = (m) => { const w = wishOf(out, m.name, date); if (OFF_WISH[w]) return ""; return w || patOf(cfg, m, wd).split("(")[0]; };
+      const wantOf = (m) => { const w = wishOf(out, m.name, date); if (OFF_WISH[w]) return ""; return (wishInfo(w) || {}).b || w || patOf(cfg, m, wd).split("(")[0]; };
       const b = baseFor(cfg, date), names = new Set((cfg.members || []).map((m) => m.name));
       for (const k of ["e", "l"]) {
         const inK = new Set(Object.values(d[k]).map(slotName)), placed = new Set();
@@ -509,6 +539,7 @@
       }
       const busy = workers(out, date);
       for (const m of cfg.members || []) if (wantOf(m) === "日" && !busy.has(m.name) && (wishOf(out, m.name, date) || !ngOf(cfg, m.name, date, "d"))) d.d.push(((b && b.d) || []).find((x) => splitName(x).n === m.name) || m.name);   // 「青木(9~18)」の時間も
+      putWishT(out, date);
     }
     return out;
   }
@@ -658,9 +689,9 @@
      ＝すでに入っている人の勤務を変えるため）。{e:[名前], l:[名前]}。枠が足りているかに関係なく、入っていなければ出す */
   function overflow(month, date) {
     const out = { e: [], l: [] }, d = ((month && month.days) || {})[date] || {}, wish = (month && month.wish) || {};
-    for (const n of Object.keys(wish)) { const k = WISH_KIND[(wish[n] || {})[date]]; if (k !== "e" && k !== "l") continue;
+    for (const n of Object.keys(wish)) for (const k of wishKinds((wish[n] || {})[date])) {
       if (!Object.values(d[k] || {}).some((s) => slotName(s) === n)) out[k].push(n); }
     return out;
   }
-  return { calSgOf, dutyTimes, swapDuty, changeKinds, changedFromBase, unplaced, unplacedAll, overflow, moveToSlot, moveToDay, NG_K, ngOf, ngText, ngIssues, fitWish, fitWishes, fitPending, WISH_KIND, isFixed, autoShift, calItems, daysOfMonth, lateEarly, fixLateEarly, fixRules, ruleSlot, ruleText, ruleIssues, baseFor, weeksFrom, splitName, entries, monthOf, SEED_MONTHS, patOf, buildWorkbook, fileName, GROUPS, KIND, MARK, WD, WISHES, PAT, DEFAULT_NEED, DEFAULT_CFG, cfgOf, daysOfMonth, wdOf, label, slotName, needOf, workers, wishOf, offList, holes, conflicts, candidates, lineText, draft, wishSummary, trimMonth };
+  return { wishInfo, wishKinds, putWishT, calSgOf, dutyTimes, swapDuty, changeKinds, changedFromBase, unplaced, unplacedAll, overflow, moveToSlot, moveToDay, NG_K, ngOf, ngText, ngIssues, fitWish, fitWishes, fitPending, WISH_KIND, isFixed, autoShift, calItems, daysOfMonth, lateEarly, fixLateEarly, fixRules, ruleSlot, ruleText, ruleIssues, baseFor, weeksFrom, splitName, entries, monthOf, SEED_MONTHS, patOf, buildWorkbook, fileName, GROUPS, KIND, MARK, WD, WISHES, PAT, DEFAULT_NEED, DEFAULT_CFG, cfgOf, daysOfMonth, wdOf, label, slotName, needOf, workers, wishOf, offList, holes, conflicts, candidates, lineText, draft, wishSummary, trimMonth };
 });

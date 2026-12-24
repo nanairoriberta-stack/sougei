@@ -7,7 +7,7 @@ global.window = {}; global.SGKV = require("../kvsync.js");
 const engFor = (ed) => { global.window = { __SG_EDITION: ed }; delete require.cache[require.resolve("../eng.cjs")]; return require("../eng.cjs"); };
 const D = path.join(__dirname, "../gas/out");
 (async () => {
-  const g = makeGas(["Lib1_calcore.gs", "Lib2_merge.gs", "Lib3_calsync.gs", "Lib5_shift.gs", "Code.gs"].map((f) => path.join(D, f))); g.ctx.setup();
+  const g = makeGas(["Lib1_calcore.gs", "Lib2_merge.gs", "Lib3_calsync.gs", "Lib5_shift.gs", "Code.gs"].map((f) => path.join(D, f))); g.ctx.setup(); g.ctx.today_ = () => "2026-12-24";   // 放デイの並びは2月から変わる
   const api = (t, m, a) => JSON.parse(JSON.stringify(g.ctx.api(t, m, JSON.parse(JSON.stringify(a)))));
   const rows = () => g.sheets.get("職員ID").data.slice(1).filter((r) => r[0] !== "" && r[0] !== undefined);
   const pin0 = String(rows()[0][3]);
@@ -86,6 +86,8 @@ const D = path.join(__dirname, "../gas/out");
     assert.ok(K[1].x === K[2].x && K[2].y > K[1].y && K[3].x > K[2].x && K[3].y > K[2].y && K[4].x > K[3].x && K[5].x > K[4].x && K[6].x === K[4].x && K[7].x === K[5].x && K[6].y > K[4].y + K[4].height, "川津の並び"); await pg.locator(".area").first().screenshot({ path: "g_parking_kw.png" });
     await pg.click('[data-site="d3"]'); for (let n = 1; n <= 7; n++) K[n] = await pg.locator('[data-park-map="a5"] .slot').filter({ has: pg.locator(`small:text-is("${n}")`) }).boundingBox(); const AB = await pg.locator(".bld").boundingBox();
     assert.ok(K[1].x < K[2].x && K[3].x < K[4].x && K[1].y === K[4].y && K[4].y + K[4].height < AB.y && K[5].x < AB.x && K[6].x === K[5].x && K[6].y > K[5].y && K[7].x >= AB.x + AB.width && K[7].y === K[5].y && K[7].x + K[7].width <= 391 && K[2].x >= AB.x - 3, "あいのての並び（スマホの幅に収まる）"); await pg.locator(".area").first().screenshot({ path: "g_parking_ai.png" });
+    await pg.click('[data-site="d4"]'); const HD = {}; for (const n of [1, 2, 3, 4, 5, 7]) HD[n] = await pg.locator('[data-park-map="a6"] .slot').filter({ has: pg.locator(`small:text-is("${n}")`) }).boundingBox(); const HB = await pg.locator(".bld").boundingBox();
+    assert.strictEqual(await pg.locator(".area .slot").count(), 6, "放デイは6台"); assert.ok(HD[1].y === HD[7].y && HD[1].x < HD[2].x && HD[4].x < HD[5].x && HD[7].x > HD[5].x + HD[5].width + 5 && HB.y > HD[1].y + HD[1].height && HB.x + HB.width <= HD[7].x && HD[7].x + HD[7].width <= 391, "放デイの並び"); await pg.locator(".area").first().screenshot({ path: "g_parking_hd.png" });
     await pg.click('[data-site="d1"]'); }
   // タップで入れ替え
   const a = await inSpot("s:八壁"), b1 = await inSpot("s:白戸"); await car("s:八壁").click(); await car("s:白戸").click(); await settle();
@@ -141,6 +143,10 @@ const D = path.join(__dirname, "../gas/out");
     DELAY = async (m) => { if (m === "push.prefs") await new Promise((r) => setTimeout(r, 2500)); };
     await lp.evaluate(() => { window.__late = SGHost.call("push.prefs").then(() => "ok", (e) => e.code); }); await lp.click("#sghGo"); await lp.waitForSelector("[data-park-wait]", { timeout: 15000 });
     assert.strictEqual(await lp.evaluate(() => window.__late), "auth"); await lp.waitForTimeout(200); DELAY = null; assert.strictEqual(await lp.locator("#sghLogin").count(), 0, "ログインしたまま"); }
-  const real = (e) => e.filter((x) => !/net::ERR|Failed to load|offline|propList/.test(x)); for (const x of [P, Q, G, V]) assert.deepStrictEqual(real(x.errs), []);
+  // 2月1日からの放デイ（13台）
+  g.ctx.today_ = () => "2027-02-01"; const F = await open("parking.html", { width: 390, height: 844 }, boot(MON), "parking_feb.html"), fp = F.pg; await login(fp, "000", "5829"); await fp.click('[data-site="d4"]');
+  { const H = {}; for (let n = 1; n <= 13; n++) H[n] = await fp.locator('[data-park-map="a6"] .slot').filter({ has: fp.locator(`small:text-is("${n}")`) }).boundingBox(); const B = await fp.locator(".bld").boundingBox();
+    assert.strictEqual(await fp.locator(".area .slot").count(), 13, "2月から13台"); await fp.locator(".area").first().screenshot({ path: "g_parking_hd2.png" }); assert.ok(H[1].y === H[3].y && H[4].x === H[1].x && H[12].x === H[3].x && H[12].y > H[9].y && H[3].x + H[3].width <= B.x + 2 && H[13].y + H[13].height < B.y && H[13].x > H[3].x + 100 && H[13].x + H[13].width <= 391, "2月の放デイの並び " + JSON.stringify([H[3], H[12], H[13], B])); }
+  const real = (e) => e.filter((x) => !/net::ERR|Failed to load|offline|propList/.test(x)); for (const x of [P, Q, G, V, F]) assert.deepStrictEqual(real(x.errs), []);
   console.log("駐車場 OK"); await b.close(); process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

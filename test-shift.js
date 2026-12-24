@@ -276,6 +276,17 @@ console.log("shift extra ok");
   const tsg = S.calSgOf(S.calItems(tw, "2026-12", S.cfgOf("m", null)).find((x) => x.date === D && x.name === "秋山")).sg;
   assert.deepStrictEqual([tsg.type, tsg.wstart, tsg.wend], ["shift", "06:00", "12:00"], "カレンダー・送迎表に 6:00〜12:00 " + JSON.stringify(tsg));
   assert.strictEqual(S.fitPending(tw, "2026-12"), tw, "一度当てたら二度は当てない");
+  // 時刻つきの勤務の希望（2026-12-24 依頼者「マンションのみ17:00～など時間指定できるように　早遅とかも」）
+  { const el = "早遅ﾏﾝのみ(6:00~9:00・17:00~22:00)", mk = (wish, d) => ({ days: { [D]: Object.assign({ e: {}, l: {}, d: [] }, d) }, wish: Object.fromEntries(Object.entries(wish).map(([n, w]) => [n, { [D]: w }])) });
+    const cf = S.cfgOf("m", null), sgOf = (m, n) => S.calSgOf(S.calItems(m, "2026-12", cf).find((x) => x.date === D && x.name === n)).sg;
+    const a = S.fitPending(mk({ 横田: "遅ﾏﾝのみ(17:00~)", 近藤: "日(10:00~15:30)", 野津: el, 秋山: "遅" }, { e: { 1: { n: "横田" }, 2: { n: "野津" } }, l: { 1: { n: "横田" }, 2: { n: "秋山", t: "18~22" } }, d: ["近藤", "野津"] }), "2026-12");
+    assert.deepStrictEqual(a.days[D], { e: { 2: { n: "野津", t: "6~9" } }, l: { 1: { n: "横田", t: "17~" }, 2: { n: "秋山", t: "18~22" } }, d: ["近藤(10~15:30)"] });
+    assert.deepStrictEqual(S.overflow(a, D), { e: [], l: ["野津"] }, "早遅の希望で遅番の枠に入っていない人は超過に"); assert.ok(!S.unplaced(mk({ 野津: el }), cf, D).includes("野津") && !S.offList(mk({ 野津: el }), cf, D).includes("野津"));
+    a.days[D].l[3] = { n: "野津" }; S.putWishT(a, D, { k: "l", n: "野津" }); assert.deepStrictEqual(a.days[D].l[3], { n: "野津", t: "17~22" }, "枠に入れると希望の時刻が付く");
+    assert.deepStrictEqual([sgOf(a, "横田").wstart, sgOf(a, "横田").wend], ["17:00", "22:00"]); { const n = sgOf(a, "野津"); assert.deepStrictEqual([n.wstart || "06:00", n.wend || "22:00", n.afrom, n.ato], ["06:00", "22:00", "09:00", "17:00"], "間は中抜け"); }
+    const b = JSON.parse(JSON.stringify(a)); b.wish["横田"][D] = "遅"; delete b.wish["近藤"][D]; const c2 = S.fitPending(b, "2026-12"); assert.deepStrictEqual([c2.days[D].l[1], c2.days[D].d], [{ n: "横田" }, ["近藤"]], "時刻をやめると時間の補足も外れる");
+    const au = S.autoShift({ wish: { 秋山: { [D]: "遅ﾏﾝのみ(17:00~)" }, 野津: { [D]: el }, 近藤: { [D]: "日(10:00~)" } } }, cf, "2026-12").month.days[D], at = (k, n) => (Object.values(au[k]).find((x) => x.n === n) || {}).t;
+    assert.deepStrictEqual([at("l", "秋山"), at("e", "野津"), at("l", "野津"), au.d.filter((x) => x.startsWith("近藤"))], ["17~", "6~9", "17~22", ["近藤(10~)"]], "自動で作るでも希望の時刻 " + JSON.stringify(au)); }
   console.log("fit wish OK"); }
 // NGの条件（2026-11-13 依頼者「横田は土曜早番基本NGなどの条件を入れたり出したり」）
 { const S = require("./shiftcore.js"), ym = "2026-12";
