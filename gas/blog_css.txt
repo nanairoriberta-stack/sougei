@@ -1,0 +1,33 @@
+/* ブログ当番（2026-12-25）。土台は駐車場の画面と同じ */
+#view{padding-top:14px}
+#view section{margin-bottom:26px}
+#view h2{margin-bottom:8px}
+.now{border:2px solid var(--blue);border-radius:12px;padding:14px 16px}
+.now b{font-size:26px;display:block;line-height:1.35}
+.plan{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.plan li{display:grid;grid-template-columns:96px 1fr auto;gap:4px 10px;align-items:center;padding:8px 2px;border-bottom:1px solid var(--line)}
+.plan .d{font-variant-numeric:tabular-nums}
+.plan .n{font-weight:700;font-size:17px;overflow-wrap:anywhere}
+.plan .n small{font-weight:400;font-size:13px;color:var(--sub);display:block}
+.plan select{width:118px;min-height:40px;padding:4px 6px;font-size:14px}
+.tag{display:inline-block;font-size:12px;font-weight:700;border-radius:5px;padding:1px 6px;margin-left:6px;background:#ffe9b0;color:#5c4000;vertical-align:2px}
+.tag.ng{background:#ffe0dd;color:#8f1512}.tag.ok{background:#d9f2e3;color:#0d5132}
+.ord li{grid-template-columns:34px 1fr auto}
+.ord .no{color:var(--sub);text-align:right}
+.ord .row button{padding:4px 10px;min-height:40px}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;max-width:620px}
+.cal b{text-align:center;font-size:13px;color:var(--sub)}
+.cal button,.cal i{min-height:62px;border:1px solid var(--line);border-radius:8px;padding:4px 2px;text-align:center;font-style:normal;font-size:12px;line-height:1.3;overflow-wrap:anywhere;display:block;width:100%}
+.cal i{border-color:transparent}
+.cal strong{display:block;font-size:17px}
+.cal .off{background:var(--soft);color:var(--sub)}
+.cal .on{background:#fff}
+.cal .open{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:700}
+.mh{display:flex;gap:10px;align-items:center;margin-bottom:10px}.mh b{font-size:19px;min-width:110px;text-align:center}
+.f{display:grid;gap:4px;font-size:14px}.sp{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;align-items:end;max-width:760px}
+.code{font-size:36px;font-weight:700;letter-spacing:.18em;font-variant-numeric:tabular-nums}
+.copy{overflow-wrap:anywhere;background:var(--soft);border-radius:8px;padding:10px 12px;font-size:14px}
+ol.how{padding-left:1.4em;margin:8px 0}ol.how li{margin-bottom:6px}
+@media(max-width:480px){.plan li{grid-template-columns:78px 1fr auto}.ord li{grid-template-columns:24px 1fr}.ord li .row{grid-column:2}.plan select{width:104px}}
+.chk{display:flex;gap:8px;align-items:center;margin:4px 0 12px;font-size:15px}.chk input{width:22px;height:22px;min-height:0;flex:none}
+.plan.reg li{grid-template-columns:1fr auto}

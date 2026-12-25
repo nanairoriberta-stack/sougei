@@ -144,12 +144,59 @@ function renderNotices(){
 }
 function chip(e){const span=e.date!==e.endDate;
   return`<button class="ev-chip${span?" span":""}${e.pending?" pend":""}" data-ev="${esc(e.id)}" style="--c:var(--l-${lab(e.label)})" aria-label="${esc(ttl(e))}">${bizMismatch(e).length?`<i class="mis-dot" title="別の事業の人が入っています">⚠</i>`:""}${bizTag(e)}${!span&&!e.allDay?`<b>${esc(e.start)}</b>`:""}<span>${esc(ttl(e))}</span></button>`}
+/* 会社の休み（年末年始・お盆など）と開所日（2026-12-25 依頼者「カレンダーに設定できるように。みんなにわかりやすく見えるように」「開所日のチェックボタンも」）。ブログ当番と同じ設定。
+   変えるのは管理者と送迎表の担当者。変更は1つずつ端末に残してから送り（sg:coq）、届かなければ自動で送り直す */
+let CO=null,COQ=[],coBusy=false,coTimer=0,coDlg=false;
+try{CO=JSON.parse(store.get("sg:co1")||"null")}catch{}try{COQ=JSON.parse(store.get("sg:coq")||"[]")||[]}catch{COQ=[]}
+const coCan=()=>{const m=window.SGHost&&window.SGHost.me;return!!(m&&(m.canSougei||m.admin))};
+function coNow(){const c=JSON.parse(JSON.stringify(CO||{special:[],open:{}}));
+  for(const a of COQ){
+    if(a.k==="open"){const m=a.d.slice(0,7),l=((c.open[m]||{}).days||[]).filter(d=>d!==a.d);if(a.on)c.open[m]={days:[...l,a.d].sort()};else if(l.length)c.open[m]={days:l};else if(!(c.open[m]||{}).none)delete c.open[m]}
+    else if(a.k==="none")c.open[a.m]={days:[],none:true};
+    else if(a.k==="add")c.special=c.special.filter(x=>x.id!==a.s.id).concat([a.s]);
+    else c.special=c.special.filter(x=>x.id!==a.id)}
+  return c}
+let coV=null;const coView=()=>coV||(coV=coNow());
+const coOpen=k=>((coView().open[k.slice(0,7)]||{}).days||[]).includes(k),coOff=k=>coView().special.find(s=>s.from<=k&&k<=s.to);
+const coDraw=()=>{coV=null;render();if(coDlg)coDialog()};
+const coMd=k=>`${+k.slice(5,7)}/${+k.slice(8)}（${WD[parse(k).getDay()]}）`;
+async function coLoad(){try{const r=await SGHost.call("co.get");if(!r||coBusy||COQ.length)return;const j=JSON.stringify(r);if(j!==JSON.stringify(CO)){CO=r;try{store.set("sg:co1",j)}catch{}coDraw()}}catch{}}
+function coPush(a){COQ.push(a);try{store.set("sg:coq",JSON.stringify(COQ))}catch{}coDraw();coFlush()}
+async function coFlush(){if(coBusy||!COQ.length)return;coBusy=true;clearTimeout(coTimer);
+  while(COQ.length){const a=COQ[0];
+    try{CO=await SGHost.call("co.set",a);try{store.set("sg:co1",JSON.stringify(CO))}catch{}COQ.shift()}
+    catch(e){if(e&&(e.code==="permission_denied"||e.code==="invalid_argument")){COQ.shift();toast(e.message||"保存できませんでした")}
+      else{coTimer=setTimeout(coFlush,15000);break}}
+    try{store.set("sg:coq",JSON.stringify(COQ))}catch{}}
+  coBusy=false;coDraw()}
+const coBar=k=>coOpen(k)?`<span class="co-bar open" data-co-bar="${k}">開所日</span>`:coOff(k)?`<span class="co-bar off" data-co-bar="${k}">${esc(coOff(k).name||"会社の休み")}</span>`:"";
+function coSection(k){
+  const o=coOpen(k),s=coOff(k),w=parse(k).getDay(),can=coCan(),rest=o||s||w===0||w===6||HOL[k];if(!o&&!s&&!can)return"";
+  return`<div class="co" data-co="${k}">${s?`<div class="co-note off"><b>🏖 ${esc(s.name||"会社の休み")}</b> <span>${coMd(s.from)}${s.to!==s.from?`〜${coMd(s.to)}`:""}</span></div>`:""}${o?`<div class="co-note open"><b>🏢 開所日</b> <span>特別出勤日です</span></div>`:""}
+    ${can?`<div class="co-ctl">${rest?`<label class="check"><input type="checkbox" data-co-open="${k}" ${o?"checked":""}>開所日（特別出勤日）</label>`:""}<button type="button" class="ghost sm" data-co-set>会社の休みを設定</button>${COQ.length?`<span class="by" data-co-pend>送信中…（端末に残してあります）</span>`:""}</div>`:""}</div>`}
+function coDialog(){
+  let r=$("coRoot");if(!r){r=document.createElement("div");r.id="coRoot";document.body.appendChild(r);
+    r.addEventListener("click",e=>{const t=e.target;if(t.id==="coOv"&&PDOWN===t||t.closest("[data-co-x]")){coDlg=false;r.innerHTML="";return}
+      const del=t.closest("[data-co-del]");if(del)return coPush({k:"del",id:del.dataset.coDel});
+      const nn=t.closest("[data-co-none]");if(nn)return coPush({k:"none",m:nn.dataset.coNone});
+      if(t.closest("[data-co-add]")){const n=$("co-n").value.trim(),f=$("co-f").value,to=$("co-t").value||f,er=$("co-err");
+        if(!f){er.textContent="はじめの日を入れてください。";return}if(to<f){er.textContent="おわりの日が、はじめの日より前です。";return}
+        $("co-n").value=$("co-f").value=$("co-t").value="";coPush({k:"add",s:{id:"s"+Math.random().toString(36).slice(2,10),from:f,to,name:n||"会社の休み"}});toast(`${n||"会社の休み"}を入れました`)}});
+    r.addEventListener("change",e=>{if(e.target.id==="co-f"&&$("co-t")&&!$("co-t").value)$("co-t").value=e.target.value})}
+  const c=coView(),keep=["co-n","co-f","co-t"].map(i=>[i,$(i)?$(i).value:null]),had=document.activeElement&&document.activeElement.id,m=ymd(S.cursor).slice(0,7),o=c.open[m];
+  r.innerHTML=`<div class="overlay" id="coOv"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="co-h" data-co-dialog><div class="sheet-head"><h2 id="co-h">会社の休み・開所日</h2><button class="icon-btn" data-co-x aria-label="閉じる">×</button></div><div class="co-body">
+    <h3>会社の休み（年末年始・お盆など）</h3><ul class="co-list">${c.special.slice().sort((a,b)=>a.from<b.from?-1:1).map(s=>`<li><span><b>${esc(s.name||"会社の休み")}</b><br>${s.from.slice(0,4)}年 ${coMd(s.from)}${s.to!==s.from?`〜${coMd(s.to)}`:""}</span><button type="button" class="ghost sm" data-co-del="${esc(s.id)}">消す</button></li>`).join("")||`<li class="by">まだ入っていません。</li>`}</ul>
+    <div class="co-form"><label>名前<input class="input" id="co-n" list="co-names" placeholder="年末年始休み" maxlength="30" autocomplete="off"><datalist id="co-names"><option>年末年始休み<option>お盆休み</datalist></label><label>はじめの日<input class="input" type="date" id="co-f"></label><label>おわりの日<input class="input" type="date" id="co-t"></label><button type="button" class="primary" data-co-add>この休みを入れる</button></div><p class="err" id="co-err" role="alert"></p>
+    <h3>${+m.slice(5)}月の開所日</h3><p data-co-month>${o?(o.days.length?o.days.map(coMd).join("、"):"開所日なし"):"まだ入っていません。"}</p><p class="by">開所日は、カレンダーで土日・祝日・会社の休みの日を押して「開所日」にチェックします。</p>${o&&!o.days.length||o&&o.days.length?"":`<button type="button" class="ghost sm" data-co-none="${m}">${+m.slice(5)}月は開所日なし</button>`}</div></div></div>`;
+  keep.forEach(([i,v])=>{if(v)$(i).value=v});if(had&&/^co-/.test(had)&&$(had))$(had).focus()}
+document.addEventListener("click",e=>{if(e.target.closest&&e.target.closest("[data-co-set]")){coDlg=true;coDialog();const k=S.sel;if($("co-f")&&!$("co-f").value){$("co-f").value=k;$("co-t").value=""}}});
+document.addEventListener("change",e=>{const t=e.target;if(t.matches&&t.matches("[data-co-open]"))coPush({k:"open",d:t.dataset.coOpen,on:t.checked})});
 function renderGrid(vis){
   fitGrid();
   const{start}=gridRange();const tm=S.cursor.getMonth();let html="";
   for(let i=0;i<42;i++){const d=addDays(start,i),k=ymd(d),evs=on(vis,k),hol=HOL[k];
-    const cls=["cell",d.getMonth()!==tm&&"out",k===TODAY&&"today",k===S.sel&&"sel",d.getDay()===0&&"su",d.getDay()===6&&"sa",hol&&"hol"].filter(Boolean).join(" ");
-    html+=`<div class="${cls}" role="button" tabindex="0" data-day="${k}" aria-label="${d.getMonth()+1}月${d.getDate()}日 ${evs.length}件"><div class="cell-head"><span class="num">${d.getDate()}</span>${hol?`<span class="hol-name">${hol}</span>`:""}${S.biz==="mansion"&&mfOn(k).length?`<span class="mf-dot" data-mf-dot="${k}" title="活動計画書 ${mfOn(k).length}件">📄</span>`:""}<button type="button" class="cell-add" data-add-cell="${k}" tabindex="-1" aria-label="${d.getMonth()+1}月${d.getDate()}日に予定を追加" title="この日に予定を追加">＋</button></div>${(n=>evs.length>n?evs.slice(0,Math.max(1,n-1)).map(chip).join("")+`<span class="more">他${evs.length-Math.max(1,n-1)}件</span>`:evs.map(chip).join(""))(MAXC())}</div>`}
+    const cls=["cell",d.getMonth()!==tm&&"out",k===TODAY&&"today",k===S.sel&&"sel",d.getDay()===0&&"su",d.getDay()===6&&"sa",hol&&"hol",coOpen(k)?"co-open":coOff(k)&&"co-off"].filter(Boolean).join(" "),bar=coBar(k);
+    html+=`<div class="${cls}" role="button" tabindex="0" data-day="${k}" aria-label="${d.getMonth()+1}月${d.getDate()}日 ${evs.length}件"><div class="cell-head"><span class="num">${d.getDate()}</span>${hol?`<span class="hol-name">${hol}</span>`:""}${S.biz==="mansion"&&mfOn(k).length?`<span class="mf-dot" data-mf-dot="${k}" title="活動計画書 ${mfOn(k).length}件">📄</span>`:""}<button type="button" class="cell-add" data-add-cell="${k}" tabindex="-1" aria-label="${d.getMonth()+1}月${d.getDate()}日に予定を追加" title="この日に予定を追加">＋</button></div>${bar}${(n=>evs.length>n?evs.slice(0,Math.max(1,n-1)).map(chip).join("")+`<span class="more">他${evs.length-Math.max(1,n-1)}件</span>`:evs.map(chip).join(""))(bar?Math.max(1,MAXC()-1):MAXC())}</div>`}
   $("grid").innerHTML=html;
 }
 /* 予定を種類ごとの枠でまとめて囲む（2026-11-26 依頼者「カレンダーの項目をもう少し直感的に分かりやすく。職員の休みだけで枠を囲むような。3個あれば3個の外側に囲むように」
@@ -247,7 +294,7 @@ function renderPanel(vis,ps){
   if(!S.loaded&&S.dbState==="connecting")body=`<div class="empty">予定を読み込んでいます…</div>`;
   else if(!evs.length)body=`<div class="empty">この日の予定はまだありません。${can?"<br>「この日に追加」から登録できます。":""}</div>`;
   else body=`<ul class="ev-list">${boxed(evs,e=>evRow(e,ps))}</ul>`;
-  $("panel").innerHTML=`<div class="pn-page"><div class="panel-head"><button class="ds-step" data-day-step="-1" aria-label="前の日">‹</button><div class="panel-date">${d.getMonth()+1}月${d.getDate()}日（${WD[d.getDay()]}）<small>${hol?esc(hol)+" · ":""}${evs.length}件の予定</small></div><button class="ds-step" data-day-step="1" aria-label="次の日">›</button><button class="primary" data-add-day ${can?"":"disabled"}>この日に追加</button></div>${body}${mfSection(S.sel)}</div>`;
+  $("panel").innerHTML=`<div class="pn-page"><div class="panel-head"><button class="ds-step" data-day-step="-1" aria-label="前の日">‹</button><div class="panel-date">${d.getMonth()+1}月${d.getDate()}日（${WD[d.getDay()]}）<small>${hol?esc(hol)+" · ":""}${evs.length}件の予定</small></div><button class="ds-step" data-day-step="1" aria-label="次の日">›</button><button class="primary" data-add-day ${can?"":"disabled"}>この日に追加</button></div>${coSection(S.sel)}${body}${mfSection(S.sel)}</div>`;
   slideIn($("panel").querySelector(".pn-page"));
 }
 /* スマホ：日付を押すと、その日の予定の一覧が下から出る（TimeTreeのように）。右上の＋でその日に予定を入れる */
@@ -293,7 +340,7 @@ function renderDay(vis){
   const pg=sheet.querySelector(".ds-page"),same=pg.dataset.pgDay===S.sel,keep=same?(pg.querySelector(".ds-list")?.scrollTop||0):0;
   pg.dataset.pgDay=S.sel;   // data-day は日のマスの印なので使わない
   pg.innerHTML=`<div class="ds-head"><button class="ds-step" data-day-step="-1" aria-label="前の日">‹</button><h2>${d.getMonth()+1}月${d.getDate()}日 ${WD[d.getDay()]}曜日${hol?`<small>${esc(hol)}</small>`:""}</h2><button class="ds-step" data-day-step="1" aria-label="次の日">›</button>
-      <button class="ds-add" data-add-day aria-label="この日に予定を追加" ${can?"":"disabled"}>＋</button><button class="icon-btn" data-day-close aria-label="閉じる">×</button></div>
+      <button class="ds-add" data-add-day aria-label="この日に予定を追加" ${can?"":"disabled"}>＋</button><button class="icon-btn" data-day-close aria-label="閉じる">×</button></div>${coSection(S.sel)}
     ${evs.length?`<ul class="ds-list">${boxed(evs,dsRow)}</ul>`:`<div class="empty">${S.loaded?"この日の予定はまだありません。":"予定を読み込んでいます…"}${can&&S.loaded?"<br>右上の＋から入れられます。":""}</div>`}
     ${S.biz==="mansion"?`<div class="ds-mf">${mfSection(S.sel)}</div>`:""}`;
   const l=pg.querySelector(".ds-list");if(l)l.scrollTop=keep;
@@ -410,9 +457,9 @@ function renderSearch(){
 }
 function renderList(vis,ps){
   const{start}=gridRange();const tm=S.cursor.getMonth();let html="";
-  for(let i=0;i<42;i++){const d=addDays(start,i);if(d.getMonth()!==tm)continue;const k=ymd(d),evs=on(vis,k);if(!evs.length)continue;
+  for(let i=0;i<42;i++){const d=addDays(start,i);if(d.getMonth()!==tm)continue;const k=ymd(d),evs=on(vis,k);if(!evs.length&&!coBar(k))continue;
     const c=[d.getDay()===0&&"su",d.getDay()===6&&"sa",HOL[k]&&"hol"].filter(Boolean).join(" ");
-    html+=`<div class="ag-day"><div class="ag-date ${c}">${d.getMonth()+1}/${d.getDate()}<small>${WD[d.getDay()]}曜${HOL[k]?" · "+HOL[k]:""}</small></div><ul class="ev-list">${boxed(evs,e=>evRow(e,ps))}</ul></div>`}
+    html+=`<div class="ag-day"><div class="ag-date ${c}">${d.getMonth()+1}/${d.getDate()}<small>${WD[d.getDay()]}曜${HOL[k]?" · "+HOL[k]:""}</small>${coBar(k)}</div><ul class="ev-list">${boxed(evs,e=>evRow(e,ps))}</ul></div>`}
   $("listView").innerHTML=html||`<div class="empty" style="margin-top:8px">${S.loaded?"この月の予定はありません。":"予定を読み込んでいます…"}</div>`;
 }
 function renderTrash(){
@@ -1479,6 +1526,18 @@ function chatToForm(){const d=JSON.parse(JSON.stringify(CH.d));fixTimes(d);CH=nu
 function chatNames(k,q){const d=CH.d,L=d.label;let src=k==="staff"?SGN.staff:bizOf(d)==="houkago"?(SGN.kids||[]):SGN.users;if(k==="users"&&L==="liberta"&&libUsers().length)src=libUsers();
   const Y=SGN.yomi||{},qn=kanaNorm(q);const sc=src.map(x=>{const n=kanaNorm(x.name),y=kanaNorm(Y[x.name]||"");return{x,s:!qn?1:(n.startsWith(qn)||(y&&y.startsWith(qn)))?0:(n.includes(qn)||(y&&y.includes(qn)))?1:9,k:y||n}}).filter(o=>o.s<9);
   sc.sort((a,b)=>a.s-b.s||a.k.localeCompare(b.k,"ja"));return[...new Set(sc.map(o=>o.x.name))]}
+/* 名前の一覧は部署ごとに分ける（2026-12-25 依頼者「まとまりすぎてて選びにくい。部署ごとにわかりやすく分けて」）。上の部署のボタンを押すとその部署だけ。文字を打ったら全部の部署から探す */
+const DEPT_CLS={"嫁島":"d0","津田":"d1","川津":"d2","あいのて":"d3","リベ":"d4","ぷれいす":"d5"};
+const deptRank=x=>{const i=DEPT_ORDER.findIndex(n=>String(x).includes(n));return i<0?(x==="そのほか"?99:50):i};
+const deptCls=x=>DEPT_CLS[DEPT_ORDER.find(n=>String(x).includes(n))]||"d9";
+function chatNamesHtml(k,qq){
+  const d=CH.d,src=[...SGN.users,...(SGN.kids||[])],pool=bizOf(d)==="houkago"?(SGN.kids||[]):SGN.users;
+  const dOf=n=>(k==="staff"?usualDept(n,d.date,bizOf(d)):((pool.find(x=>x.name===n)||src.find(x=>x.name===n)||{}).dept))||"そのほか";
+  const names=chatNames(k,qq).slice(0,qq?30:400);if(!names.length)return `<span class="by">${qq?`「${esc(qq)}」に合う名前がありません。`:SGN.loaded?"名前がありません。":"読み込み中…"}</span>`;
+  const gs=[];for(const n of names){const x=dOf(n);let g=gs.find(g=>g.x===x);if(!g)gs.push(g={x,l:[]});g.l.push(n)}
+  gs.sort((a,b)=>deptRank(a.x)-deptRank(b.x)||String(a.x).localeCompare(String(b.x),"ja"));
+  const cur=!qq&&gs.some(g=>g.x===CH.dept)?CH.dept:"",tabs=!qq&&gs.length>1?`<div class="chat-depts" role="group" aria-label="部署">${["",...gs.map(g=>g.x)].map(x=>`<button type="button" class="chat-dept ${x?deptCls(x):""}" data-chat-dept="${esc(x)}" aria-pressed="${x===cur}">${esc(x||"すべて")}</button>`).join("")}</div>`:"";
+  return tabs+gs.filter(g=>!cur||g.x===cur).map(g=>`<section class="chat-grp ${deptCls(g.x)}" data-chat-grp="${esc(g.x)}"><h3>${esc(g.x)} <small>${g.l.length}人</small></h3><div>${g.l.map(n=>`<button type="button" class="chat-opt" data-chat-nm="${esc(n)}">${esc(n)}</button>`).join("")}</div></section>`).join("")}
 function chatDraw(toEnd){
   const root=$("chatRoot");if(!root)return;if(!CH){root.innerHTML="";return}
   const d=CH.d,q=chatQ(),L=d.label;
@@ -1499,9 +1558,9 @@ function chatDraw(toEnd){
       ctl=`<div class="chat-opts" data-chat-multi>${q.opts(d).map(([v,l])=>`<button type="button" class="chat-opt${sel.has(v)?" on":""}" data-chat-mt="${esc(v)}" aria-pressed="${sel.has(v)}">${sel.has(v)?"✓ ":""}${esc(l)}</button>`).join("")}</div>`
         +`<div class="chat-opts"><button type="button" class="primary" data-chat-mdone>${esc(sel.size||!q.none?"次へ":q.none)}</button></div>`}
     else if(q.t==="pick")ctl=`<div class="chat-opts">${q.opts(d).map(([v,l])=>`<button type="button" class="chat-opt" data-chat-pick="${esc(v)}">${esc(l)}</button>`).join("")}</div>`;
-    else if(q.t==="name"){const qq=CH.nq||"",names=chatNames(q.k,qq),list=names.slice(0,qq?30:400);
+    else if(q.t==="name"){const qq=CH.nq||"";
       ctl=`<form class="faq-form" data-chat-form><input class="input" id="chat-in" data-chat-name="${q.k}" placeholder="名前で探す（ひらがなでも）" autocomplete="off" value="${esc(qq)}"></form>`
-        +`<div class="chat-names" data-chat-names>${list.length?list.map(n=>`<button type="button" class="chat-opt" data-chat-nm="${esc(n)}">${esc(n)}</button>`).join(""):`<span class="by">「${esc(qq)}」に合う名前がありません。</span>`}</div>`
+        +`<div class="chat-names" data-chat-names>${chatNamesHtml(q.k,qq)}</div>`
         +(skip?`<div class="chat-opts">${skip}</div>`:"")}
     else if(q.t==="date"){const t0=ymd(new Date()),t1=(()=>{const x=new Date();x.setDate(x.getDate()+1);return ymd(x)})(),base=q.until||q.nextDay?d.date:"";
       const btns=q.until?[[d.date,"この日だけ"]]:q.nextDay?[[cpShift(d.date,1),`次の日 ${cMd(cpShift(d.date,1))}`],[cpShift(d.date,2),cMd(cpShift(d.date,2))],[cpShift(d.date,3),cMd(cpShift(d.date,3))]]:[[t0,`今日 ${cMd(t0)}`],[t1,`明日 ${cMd(t1)}`],...(S.sel&&S.sel!==t0&&S.sel!==t1?[[S.sel,cMd(S.sel)]]:[])];
@@ -1528,10 +1587,10 @@ function chatSubmit(){const q=chatQ(),i=$("chat-in");if(!q||!i)return;const v=i.
   if(q.t==="time"){const t=hm2(v);if(!t){CH.warn="時刻を入れてください。";return chatDraw()}if(q.after&&CH.d.endDate===CH.d.date&&minOf(t)<=minOf(CH.d[q.after]||"")){CH.warn=`${hm1(CH.d[q.after])}より後の時刻にしてください。`;return chatDraw()}return chatAnswer(hm1(t),()=>{q.set(CH.d,t);chatNext()})}
   if(q.t==="text"){if(!v&&!q.skip){CH.warn="入れてください。";return chatDraw()}return chatAnswer(v||q.skip,()=>{q.set(CH.d,v);chatNext()})}
 }
-function chatPickName(n){const q=chatQ();CH.nq="";chatAnswer(n,()=>{CH.d.w[q.k]=[n];if(q.k==="staff"&&["leave","late","early","shift","hwork"].includes(CH.d.label))CH.d.w.selfDone=true;chatNext()})}
+function chatPickName(n){const q=chatQ();CH.nq="";CH.dept="";chatAnswer(n,()=>{CH.d.w[q.k]=[n];if(q.k==="staff"&&["leave","late","early","shift","hwork"].includes(CH.d.label))CH.d.w.selfDone=true;chatNext()})}
 $("chatRoot").addEventListener("submit",e=>{if(e.target.closest("[data-chat-form]")){e.preventDefault();chatSubmit()}});
 $("chatRoot").addEventListener("input",e=>{const t=e.target;if(t.dataset&&t.dataset.chatName!=null){CH.nq=t.value;const q=chatQ();const box=document.querySelector("[data-chat-names]");if(!box||!q)return;
-  const list=chatNames(q.k,t.value).slice(0,t.value?30:400);box.innerHTML=list.length?list.map(n=>`<button type="button" class="chat-opt" data-chat-nm="${esc(n)}">${esc(n)}</button>`).join(""):`<span class="by">「${esc(t.value)}」に合う名前がありません。</span>`}});
+  box.innerHTML=chatNamesHtml(q.k,t.value.trim())}});
 $("chatRoot").addEventListener("click",e=>{const t=e.target;if(!CH)return;
   if(t.closest("[data-chat-close]")){chatClose();return}
   if(t.closest("[data-chat-classic]")){const day=CH.d.date,keep=!CH.done&&!CH.node&&CH.hist.length>1;chatSet(false);if(keep)return chatToForm();CH=null;$("chatRoot").innerHTML="";openEditor(null,day,null,true);return}
@@ -1542,6 +1601,7 @@ $("chatRoot").addEventListener("click",e=>{const t=e.target;if(!CH)return;
     if(q.need&&v.length<q.need){CH.warn="押して選んでください。";chatDraw();return}
     chatAnswer(v.length?o.filter(x=>v.includes(x[0])).map(x=>x[1]).join("・"):q.none||"なし",()=>{q.set(CH.d,v);CH.mq=null;chatNext()});return}
   const pk=t.closest("[data-chat-pick]");if(pk){const q=chatQ();if(!q)return;chatAnswer(pk.textContent,()=>{q.set(CH.d,pk.dataset.chatPick);chatNext()});return}
+  const dep=t.closest("[data-chat-dept]");if(dep){const q=chatQ(),box=document.querySelector("[data-chat-names]");if(!q||!box)return;CH.dept=dep.dataset.chatDept;box.innerHTML=chatNamesHtml(q.k,"");box.scrollTop=0;return}
   const nm=t.closest("[data-chat-nm]");if(nm){chatPickName(nm.dataset.chatNm);return}
   const dt=t.closest("[data-chat-date]");if(dt){const q=chatQ();if(!q)return;const v=dt.dataset.chatDate;chatAnswer(dt.textContent,()=>{q.set(CH.d,v);chatNext()});return}
   const fl=t.closest("[data-chat-fill]");if(fl){const i=$("chat-in");if(i)i.value=fl.dataset.chatFill;chatSubmit();return}
@@ -1659,6 +1719,7 @@ document.addEventListener("click",async e=>{
 });
 document.addEventListener("keydown",e=>{
   if(e.key==="Enter"&&(e.target.id==="f-sgq-staff"||e.target.id==="f-sgq-users")){e.preventDefault();const b=$("sghits-"+e.target.id.slice(6))?.querySelector("[data-sgpick]");if(b)b.click();return}
+  if(e.key==="Escape"&&coDlg){coDlg=false;$("coRoot").innerHTML="";return}
   if(e.key==="Escape"&&$("faqOv")){faqClose();return}
   if(e.key==="Escape"&&$("chatOv")){chatClose();return}
   if(e.key==="Escape"&&$("askOv")){answerAskSend(false);return}
@@ -1752,7 +1813,7 @@ render();
     window.addEventListener("message",e=>{if(e.origin!==W||!e.data||e.data.sg!=="ops")return;const n=core.adopt(Array.isArray(e.data.ops)?e.data.ops:[]);if(n)toast(`前に送れていなかった予定 ${n}件を送ります`);
       const dr=e.data.draft;if(dr&&typeof dr==="object"&&dr.form&&typeof dr.form==="object"&&!draftGet()){try{store.set(DKEY,JSON.stringify(dr));render()}catch{}}});   // 書きかけも戻す
     try{window.top.postMessage({sg:"need-ops"},W)}catch{}}
-  S.dbState="ok";subscribe();core.kick();render();
+  S.dbState="ok";subscribe();core.kick();render();coLoad();coFlush();setInterval(coLoad,180000);
   showShiftBtn();setInterval(showShiftBtn,5000);   // ログイン後に権限が届いたら出す
   if(ed&&ed.roWhy==="loading"&&!ed.confirmDel){const mOut=bizOf(ed.d)==="mansion"&&!mansionOk();ed.ro=!S.canWrite||mOut||(!!ed.base&&!canLabel(ed.d.label));ed.roWhy=ed.ro?(!S.canWrite?"perm":mOut?"mansion":"label"):"";drawSheet()}   // 準備中に開いた入力画面を、入力できるように開き直す   // 起動時に未送信を自動で再送（障害D）
   setInterval(()=>{if(core.status().queued&&S.online)core.kick()},30000);

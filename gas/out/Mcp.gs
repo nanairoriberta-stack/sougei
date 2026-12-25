@@ -45,6 +45,7 @@ function mcpStaff_(key) {
 /* ---------- 入口 ---------- */
 function doPost(e) {
   var p = (e && e.parameter) || {};
+  if (p.line && typeof lineHook_ === 'function') return lineHook_(e);   // ブログ当番のLINEの登録（BlogServer.gs）
   if (!p.mcp) return ContentService.createTextOutput('{}').setMimeType(ContentService.MimeType.JSON);
   var me = mcpStaff_(p.k);
   var body; try { body = JSON.parse((e.postData && e.postData.contents) || 'null'); } catch (x) { body = null; }

@@ -96,6 +96,10 @@ parking_html = f'''<!DOCTYPE html>
 <script>{START}</script>
 </body></html>'''
 open(O+'parking.html','w',encoding='utf-8').write(parking_html)
+# ブログ当番（2026-12-25）。見た目の土台は駐車場と同じ
+blog_html = parking_html.replace('<title>駐車場</title>','<title>ブログ当番</title>').replace(rd('gas/parking_css.txt')+'</style>',rd('gas/parking_css.txt')+rd('gas/blog_css.txt')+'</style>').replace(rd('gas/parking_body.txt'),rd('gas/blog_body.txt')).replace('__SG_PAGE="parking"','__SG_PAGE="blog"').replace(runjs('gas/parking_app.js'),runjs('gas/blog_app.js'))
+assert '<h1>📝 ブログ当番' in blog_html and '<h1>🅿' not in blog_html and '__SG_PAGE="parking"' not in blog_html and runjs('gas/blog_app.js') in blog_html
+open(O+'blog.html','w',encoding='utf-8').write(blog_html)
 open(O+'shift.html','w',encoding='utf-8').write(shift_html)
 open(O+'calendar.html','w',encoding='utf-8').write(cal_html)
 open(O+'sougei.html','w',encoding='utf-8').write(sg_html)
@@ -106,6 +110,7 @@ open(O+'Lib2_merge.gs','w',encoding='utf-8').write(hdr+rd('kvsync.js'))
 open(O+'Lib3_calsync.gs','w',encoding='utf-8').write(hdr+rd('calsync.js'))
 open(O+'Lib4_engine.gs','w',encoding='utf-8').write(hdr+rd('mcp/engine.js'))
 open(O+'Lib5_shift.gs','w',encoding='utf-8').write(hdr+rd('shiftcore.js'))
+open(O+'BlogServer.gs','w',encoding='utf-8').write(rd('gas/BlogServer.gs'))
 open(O+'Mcp.gs','w',encoding='utf-8').write(rd('gas/Mcp.gs'))
 # zipにしてWindowsで開いても名前が化けないよう、Googleに貼らない2つも英字の名前にする（手順書はメモ帳で化けないようBOM付き）
 open(O+'relay_cloudflare.js','w',encoding='utf-8').write(rd('mcp/relay-worker.mjs'))
@@ -115,6 +120,7 @@ import base64
 _e=rd('mcp/entry-worker.mjs').replace('__ICON180__',base64.b64encode(open('gas/icon/nanairo_icon_180.png','rb').read()).decode()).replace('__ICON192__',base64.b64encode(open('gas/icon/nanairo_icon_192.png','rb').read()).decode())
 _e=_e.replace('__APP_URL__',os.environ.get('SG_APP_URL','https://script.google.com/macros/s/AKfycbypH2gzteNmQPeK4iXtmNwJdn4psIH1ljacT6Y-yW2itASvamMyWHx5gNnpLgRKNoyPvg/exec'))
 open(O+'entry_cloudflare.js','w',encoding='utf-8').write(_e)
+open(O+'Blog_setup.txt','w',encoding='utf-8-sig').write(rd('gas/ブログ当番の手順.txt'))
 open(O+'Entry_setup.txt','w',encoding='utf-8-sig').write(rd('gas/入口のページの手順.txt'))
 open(O+'appsscript.json','w').write(json.dumps({"timeZone":"Asia/Tokyo","runtimeVersion":"V8","exceptionLogging":"STACKDRIVER","webapp":{"executeAs":"USER_DEPLOYING","access":"ANYONE_ANONYMOUS"}},indent=2))
 for f in sorted(os.listdir(O)): print(f, os.path.getsize(O+f))

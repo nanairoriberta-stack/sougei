@@ -492,13 +492,20 @@ html[data-biz] .daysheet .ds-row:hover,html[data-biz] .daysheet .ds-row:active{b
 
 /* 会話で入れる（お試し。2026-12-11） */
 .chat-try{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px;padding:8px 10px;border:1.5px dashed var(--accent,#2563eb);border-radius:12px}
-.chat-box .chat-ctl{padding:8px 14px 4px;border-top:1px solid var(--line,#e5e7eb);max-height:46vh;overflow:auto}
+.chat-box .chat-ctl{padding:8px 14px 4px;border-top:1px solid var(--line,#e5e7eb);max-height:64vh;overflow:auto}
 .chat-opts{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}
 .chat-opt{border:1.5px solid var(--accent,#2563eb);background:var(--bg2,#fff);color:inherit;border-radius:999px;padding:8px 14px;font:inherit;font-size:15px;cursor:pointer}
 .chat-opt:hover{background:color-mix(in srgb,var(--accent,#2563eb) 12%,transparent)}
 .chat-opt.on,.chat-opt.on:hover{background:var(--accent,#2563eb);color:#fff}
-.chat-names{display:flex;flex-wrap:wrap;gap:6px;max-height:30vh;overflow:auto;margin:6px 0}
-.chat-names .chat-opt{border-radius:10px;padding:6px 10px}
+.chat-names{max-height:42vh;overflow:auto;margin:6px 0;overscroll-behavior:contain}
+.chat-depts{position:sticky;top:0;z-index:1;display:flex;flex-wrap:wrap;gap:6px;padding:2px 0 8px;background:var(--surface)}
+.chat-dept{--dc:var(--muted);border:1.5px solid var(--dc);background:var(--surface);color:var(--ink);border-radius:999px;padding:6px 12px;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+.chat-dept[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--surface)}
+.chat-grp{--dc:var(--muted);margin:0 0 10px;padding:8px 10px 10px;border-left:5px solid var(--dc);border-radius:8px;background:color-mix(in srgb,var(--dc) 10%,var(--surface))}
+.chat-grp h3{margin:0 0 6px;font-size:14px}.chat-grp h3 small{font-weight:400;color:var(--muted)}
+.chat-grp>div{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:6px}
+.chat-names .d0{--dc:#0284c7}.chat-names .d1{--dc:#d97706}.chat-names .d2{--dc:#059669}.chat-names .d3{--dc:#e11d48}.chat-names .d4{--dc:#7c3aed}.chat-names .d5{--dc:#0f766e}
+.chat-names .chat-opt{border-radius:10px;padding:8px 6px;min-height:42px;border-color:var(--line);background:var(--surface);overflow-wrap:anywhere}
 .chat-memo{margin:8px 0}
 .chat-memo textarea{width:100%;box-sizing:border-box}
 .chat-foot{display:flex;align-items:center;gap:8px;padding:8px 14px 12px}
@@ -507,3 +514,16 @@ html[data-biz] .daysheet .ds-row:hover,html[data-biz] .daysheet .ds-row:active{b
 .chat-ctl .faq-form{padding:6px 0;border-top:0}
 .chat-box .faq-msg.bot{white-space:normal}
 @media (max-width:560px){#chatOv{padding:0}}
+
+/* 会社の休み・開所日（2026-12-25） */
+.cell.co-off{background:color-mix(in srgb,#e11d48 11%,var(--surface))}.cell.co-open{background:color-mix(in srgb,#0369a1 13%,var(--surface))}
+.co-bar{display:block;font-size:11px;font-weight:700;line-height:1.4;padding:1px 4px;border-radius:4px;color:#fff;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none}
+.co-bar.off{background:#be123c}.co-bar.open{background:#0369a1}
+.co{margin:8px 0;display:grid;gap:6px;flex:none}.daysheet .co{padding:0 14px}
+.co-note{padding:8px 12px;border-radius:10px;font-size:14px;border:1.5px solid}
+.co-note.off{background:color-mix(in srgb,#e11d48 11%,var(--surface));border-color:#be123c}.co-note.open{background:color-mix(in srgb,#0369a1 13%,var(--surface));border-color:#0369a1}
+.co-ctl{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}.co-ctl .check{margin:0}
+.co-body{padding:14px 16px 20px;overflow:auto}.co-body h3{font-size:15px;margin:0 0 6px}.co-body p+h3,.co-form+p+h3{margin-top:18px}
+.co-list{list-style:none;margin:0 0 12px;padding:0}.co-list li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.co-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;align-items:end}.co-form label{font-size:13px;display:grid;gap:4px}
+@media (max-width:560px){.co-bar{font-size:9.5px;line-height:14px;height:14px;padding:0 1px;border-radius:3px;letter-spacing:-.02em;text-overflow:clip}}

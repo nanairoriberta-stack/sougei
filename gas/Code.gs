@@ -9,7 +9,7 @@
  */
 
 var APP = {
-  VERSION: '2026.12.25a',
+  VERSION: '2026.12.25b',
   SESSION_DAYS: 3650,   // ログアウトするまで出ない（2026-11-07 依頼者。以前は120日）。使っているあいだは期限をのばす（session_）
   PIN_FAIL_LIMIT: 5,
   PIN_LOCK_MIN: 15,
@@ -26,7 +26,7 @@ function doGet(e) {
   if (p.mcp) return ContentService.createTextOutput(JSON.stringify({ name: '送迎表', message: 'これはClaudeのカスタムコネクタ用の接続先です。Claudeの「設定 → コネクタ → カスタムコネクタを追加」にこのURLを貼ってください。' })).setMimeType(ContentService.MimeType.JSON);
   if (p.page === 'check') return checkPage_();
   if (p.page === 'export') return exportForShift_(p);   // シフト表作成システム（別のアプリ）が読む連携の窓口（読むだけ。2026-11-10 依頼）
-  var page = p.page === 'sougei' ? 'sougei' : p.page === 'shift' ? 'shift' : p.page === 'parking' ? 'parking' : 'calendar';
+  var page = p.page === 'sougei' ? 'sougei' : p.page === 'shift' ? 'shift' : p.page === 'parking' ? 'parking' : p.page === 'blog' ? 'blog' : 'calendar';
   var ed = APP.EDITIONS.hasOwnProperty(p.e) ? p.e : 'v1';
   var base = appUrl_();
   var d = /^\d{4}-\d{2}-\d{2}$/.test(String(p.d || '')) ? String(p.d) : '';
@@ -34,7 +34,7 @@ function doGet(e) {
   var html = HtmlService.createHtmlOutputFromFile(page).getContent()
     .replace('/*__BOOT__*/', 'window.__SG_EDITION=' + js(ed) + ';window.__SG_BASE=' + js(base) + ';window.__SG_DATE=' + js(d) + ';');
   // 題名は「なないろ…」（iPhoneのホーム画面に追加したときの名前。2026-11-16 依頼者のアイコン「なないろ Calendar」）
-  var title = page === 'sougei' ? 'なないろ送迎表（' + APP.EDITION_LABEL[ed] + '）' : page === 'shift' ? 'なないろシフト表' : page === 'parking' ? 'なないろ駐車場' : 'なないろカレンダー';
+  var title = page === 'sougei' ? 'なないろ送迎表（' + APP.EDITION_LABEL[ed] + '）' : page === 'shift' ? 'なないろシフト表' : page === 'parking' ? 'なないろ駐車場' : page === 'blog' ? 'なないろブログ当番' : 'なないろカレンダー';
   var out = HtmlService.createHtmlOutput(html)
     .setTitle(title)
     .addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover');
@@ -501,7 +501,7 @@ function checkServer() {
     var ids = ss.getSheetByName(APP.SH.ids); out.staffRows = ids ? Math.max(0, ids.getLastRow() - 1) : 0;
     var docs = ss.getSheetByName(APP.SH.docs); out.docRows = docs ? Math.max(0, docs.getLastRow() - 1) : 0;
   } catch (e) { out.sheetError = String(e && e.message || e); }
-  ['calendar', 'sougei', 'shift', 'parking'].forEach(function (f) {
+  ['calendar', 'sougei', 'shift', 'parking', 'blog'].forEach(function (f) {
     try { var c = HtmlService.createHtmlOutputFromFile(f).getContent(); out.files[f] = { len: c.length, end: /<\/html>\s*$/.test(c), boot: c.indexOf('/*__BOOT__*/') >= 0 }; }
     catch (e) { out.files[f] = { error: String(e && e.message || e) }; }
   });
@@ -538,7 +538,7 @@ function checkScript_() {
         if (!r) return [false, '返事が空でした'];
         var miss = Object.keys(r.sheets || {}).filter(function (k) { return !r.sheets[k]; });
         var f = r.files || {}, bad = [];
-        ['calendar', 'sougei', 'shift', 'parking'].forEach(function (n) { var x = f[n] || {}; if (x.error) bad.push(n + '：ファイルが見つかりません（名前は「' + n + '」）'); else if (!x.end) bad.push(n + '：最後まで貼れていません（' + x.len + '文字で切れています。全部消して貼り直してください）'); else if (!x.boot) bad.push(n + '：中身が違います（貼り直してください）'); });
+        ['calendar', 'sougei', 'shift', 'parking', 'blog'].forEach(function (n) { var x = f[n] || {}; if (x.error) bad.push(n + '：ファイルが見つかりません（名前は「' + n + '」）'); else if (!x.end) bad.push(n + '：最後まで貼れていません（' + x.len + '文字で切れています。全部消して貼り直してください）'); else if (!x.boot) bad.push(n + '：中身が違います（貼り直してください）'); });
         var note = '版 ' + r.version + '・職員ID ' + r.staffRows + '行・データ ' + r.docRows + '行・calendar ' + ((f.calendar || {}).len || 0) + '文字・sougei ' + ((f.sougei || {}).len || 0) + '文字';
         if (r.sheetError) return [false, 'スプレッドシートを読めません：' + r.sheetError];
         if (miss.length) return [false, 'シートがありません：' + miss.join('、') + '（エディタで setup を実行してください）。' + note];
@@ -677,6 +677,19 @@ var HANDLERS = {
   'push.testDaily': function (me) { return pushTestDaily_(me); },
   'push.setPrefs': function (me, a) { return pushPrefsSet_(me, a[0]); },
   'push.remind': function (me, a) { return pushRemind_(me, a[0] || {}); },
+  // ブログ当番（BlogServer.gs。2026-12-25）。BlogServer がまだ貼られていなくても、ほかの画面は止めない
+  'blog.alert': function (me) { return typeof blogAlert_ === 'function' ? blogAlert_(me) : []; },
+  'co.get': function (me) { return typeof coGet_ === 'function' ? coGet_(me) : null; },   // 会社の休み・開所日（カレンダー）
+  'co.set': function (me, a) { return coSet_(me, a[0] || {}); },
+  'blog.get': function (me) { return blogGet_(me); },
+  'blog.save': function (me, a) { return blogSave_(me, a[0] || {}); },
+  'blog.start': function (me, a) { return blogStart_(me, String(a[0] || '')); },
+  'blog.token': function (me, a) { return blogToken_(me, a[0]); },
+  'blog.code': function (me) { return blogCode_(me); },
+  'blog.unlink': function (me) { return blogUnlink_(me); },
+  'blog.testLine': function (me) { return blogTestLine_(me); },
+  'blog.redo': function (me, a) { return blogRedo_(me, a[0] || {}); },
+  'blog.look': function (me) { return blogLookNow_(me); },
   'log.list': function (me, a) { if (me.role !== '管理者') throw { code: 'denied', message: '管理者のみ' }; return logList_(a[0] || 200); },
   'ai.messages': function (me, a) { return aiMessages_(me, a[0]); },
   'prop.list': function (me) { if (me.role !== '管理者' && me.role !== '送迎表') return []; return propList_(); },
@@ -1603,11 +1616,12 @@ function shiftCalFix_(me, a) {
 function attendance_(me, a) {
   if (!(me.role === '管理者' || me.role === '送迎表')) throw { code: 'invalid_argument', message: '出欠の一覧は、送迎表の担当者・管理者だけが出せます' };
   var D = /^\d{4}-\d{2}-\d{2}$/, from = String(a.from || ''), to = String(a.to || ''), biz = a.biz === 'houkago' ? 'houkago' : 'seikatsu';
+  if (a.dates) { from = a.dates[0]; to = a.dates[a.dates.length - 1]; }   // 決まった日だけ（ブログ当番）
   if (!D.test(from) || !D.test(to) || to < from) throw { code: 'invalid_argument', message: '期間（はじめの日・おわりの日）を正しく選んでください' };
   var dates = [], d0 = new Date(from + 'T00:00:00Z');
-  while (true) { var ds = Utilities.formatDate(d0, 'UTC', 'yyyy-MM-dd'); if (ds > to) break; dates.push(ds); if (dates.length > 93) throw { code: 'invalid_argument', message: '期間は3か月（93日）までにしてください' }; d0 = new Date(d0.getTime() + 864e5); }
+  if (a.dates) dates = a.dates.slice(0, 93); else while (true) { var ds = Utilities.formatDate(d0, 'UTC', 'yyyy-MM-dd'); if (ds > to) break; dates.push(ds); if (dates.length > 93) throw { code: 'invalid_argument', message: '期間は3か月（93日）までにしてください' }; d0 = new Date(d0.getTime() + 864e5); }
   var idx = docIndex_(), evMap = TCCore.mergeDays(docsQuery_({ col: 'days', from: from, to: to })), events = Object.keys(evMap).map(function (k) { return evMap[k]; });
-  var masters = {}, users = {}, staff = {}, uOrder = [], sOrder = [];
+  var hwork = {}, masters = {}, users = {}, staff = {}, uOrder = [], sOrder = [];
   var mOf = function (ns) { if (!(ns in masters)) { var md = docGet_(kvPath_(ns + 'master'), idx); masters[ns] = md && md.value ? md.value.v : null; } return masters[ns]; };
   var dn = function (m, id) { var x = (m.departments || []).filter(function (y) { return y.id === id; })[0]; return x ? x.name : ''; };
   var out = dates.map(function (date) {
@@ -1627,11 +1641,12 @@ function attendance_(me, a) {
       if (!s || !s.name || (s.retireDate && s.retireDate <= date)) return;
       var o = ov[s.id] || {}, fixed = (s.offDays || []).indexOf(wd) >= 0 && !o.workToday;
       if (!staff[s.name]) { staff[s.name] = { name: s.name, dept: dn(m, s.deptId), part: s.emp === 'パート', cells: {} }; sOrder.push(s.name); }
+      if (o.workToday && !o.off) (hwork[date] = hwork[date] || []).push(s.name);   // 休日出勤（ブログ当番の開所日）
       staff[s.name].cells[date] = o.off ? '休' : fixed ? '公休' : '○' + (o.start || o.end ? '(' + (o.start || '') + '〜' + (o.end || '') + ')' : '');
     });
     return { date: date };
   });
-  return { from: from, to: to, biz: biz, dates: out.map(function (x) { return x.date; }),
+  return { from: from, to: to, biz: biz, hwork: hwork, dates: out.map(function (x) { return x.date; }),
     users: uOrder.map(function (n) { return users[n]; }), staff: sOrder.map(function (n) { return staff[n]; }) };
 }
 /* りんく・ぷれいす版のその日の依頼（生活介護の画面で表示するため）。生活介護のその日の表がまだ保存されていなくても出せるように

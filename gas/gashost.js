@@ -73,6 +73,7 @@ const css = `
 .sgh-chipbox.in-slot .sgh-chip{z-index:auto}   /* 箱の中（flex）では z-index が効くので、入力画面の上に出ないように */
 .sgh-pp{display:flex;align-items:center;gap:8px;padding:8px 2px;font-size:15px;border-bottom:1px solid #eef3f1}.sgh-pp input{width:20px;height:20px}.sgh-pp-msg{font-size:13px;color:#4b5f58;min-height:1.4em;margin-top:6px}
 .sgh-who{font:12px system-ui,sans-serif;color:#18201d;background:rgba(255,255,255,.85);border:1px solid #d6dedb;border-radius:999px;padding:3px 9px;white-space:nowrap;max-width:7em;overflow:hidden;text-overflow:ellipsis}
+.sgh-blog{position:fixed;left:max(10px,env(safe-area-inset-left,0px));bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:3500;max-width:min(360px,calc(100vw - 90px));background:#fff1f0;color:#8f1512;border:2px solid #c4201d;border-radius:12px;padding:10px 44px 10px 14px;font:14px/1.5 system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.2)}.sgh-blog ul{margin:4px 0;padding-left:18px}.sgh-blog a{color:#8f1512;font-weight:700}.sgh-blog button{position:absolute;top:2px;right:2px;width:40px;height:40px;border:0;background:none;font-size:20px;color:inherit;cursor:pointer}
 .sgh-menu{position:fixed;right:max(10px,env(safe-area-inset-right,0px));bottom:calc(50px + env(safe-area-inset-bottom,0px));z-index:4001;background:#fff;color:#18201d;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.2);padding:6px;display:flex;flex-direction:column;min-width:220px;font:14px system-ui,sans-serif}
 .sgh-menu button,.sgh-menu a{border:0;background:none;text-align:left;padding:10px 12px;border-radius:8px;color:inherit;text-decoration:none;font:inherit;cursor:pointer}
 .sgh-menu button:hover,.sgh-menu a:hover{background:#eef3f1}
@@ -131,7 +132,18 @@ function askNewPin(first, oldPin) {
   };
 }
 function setMe(m) { me = m; store.set(MK, JSON.stringify(m)); renderChip(); }
-function done() { tokOk(); keepTok(); hideOverlay(); renderChip(); readyResolve(me); for (const f of listeners) { try { f(me); } catch (e) {} } loadDirectory(); learnBase(); pushAsk(false); }
+function done() { tokOk(); keepTok(); hideOverlay(); renderChip(); readyResolve(me); for (const f of listeners) { try { f(me); } catch (e) {} } loadDirectory(); learnBase(); pushAsk(false); setTimeout(blogAlert, 6000); }
+/* ブログ当番のエラー（来月の開所日がまだ入っていないなど）を、管理者・送迎表の担当者のカレンダー・送迎表の左下に出す（2026-12-25 依頼者「入って無い時はエラーどこかに出してほしい」）。×でその日は出さない */
+async function blogAlert() {
+  const pg = G.__SG_PAGE || "calendar", day = ymdL(new Date());
+  if (!me || !(me.canSougei || me.admin) || G.__SG_EMBED || (pg !== "calendar" && pg !== "sougei") || document.querySelector("[data-blog-alert]") || store.get("sg:blDis") === day) return;
+  let l = []; try { l = await call("blog.alert"); } catch (e) { return; }
+  if (!l || !l.length || document.querySelector("[data-blog-alert]")) return;
+  const b = document.createElement("div"); b.className = "sgh-blog"; b.setAttribute("role", "alert"); b.setAttribute("data-blog-alert", "");
+  b.innerHTML = `<b>⚠ ブログ当番</b><ul>${l.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>${isExec(BASE) ? `<a href="${esc(url("?page=blog"))}" target="_top">ブログ当番を開く</a>` : ""}<button type="button" aria-label="閉じる">×</button>`;
+  b.querySelector("button").onclick = () => { store.set("sg:blDis", day); b.remove(); };
+  document.body.appendChild(b);
+}
 // ---- スマホの通知（入口のページの中で開いているときだけ。2026-11-16 依頼者「通知機能・全員・予定が入った時と今日の予定」） ----
 // 入口のページに「通知を受け取りますか」と頼み、登録できたら（push-sub）サーバーに覚えてもらう。止めたら（push-unsub）消してもらう
 let pushKey = "";
@@ -230,7 +242,8 @@ function toggleMenu() {
   if (!isExec(BASE)) links.push(`<small style="color:#9a6a00">送迎表・カレンダーをメニューから開くには、スプレッドシートの「設定」シートのB2に公開URL（最後が /exec）を貼ってください</small>`);
   else if (page !== "calendar") links.push(`<a href="${esc(url("?page=calendar" + dq))}" target="_top">📅 カレンダー</a>`);
   if (isExec(BASE) && page !== "shift") links.push(`<a href="${esc(url("?page=shift"))}" target="_top">🗓 シフト表（希望休）</a>`);   // マンション職員の早番・遅番（2026-11-02）
-  if (isExec(BASE) && page !== "parking") links.push(`<a href="${esc(url("?page=parking" + dq))}" target="_top">🅿 駐車場</a>`);   // 駐車場わりあて（2026-12-24）
+  if (isExec(BASE) && page !== "parking") links.push(`<a href="${esc(url("?page=parking" + dq))}" target="_top">🅿 駐車場</a>`);
+  if (isExec(BASE) && page !== "blog") links.push(`<a href="${esc(url("?page=blog"))}" target="_top">📝 ブログ当番</a>`);   // 駐車場わりあて（2026-12-24）
   if (isExec(BASE) && (me.canSougei || me.admin)) [["v1", "現体制版"], ["v2", "新体制版"], ["v3", "りんく・ぷれいす版"]].forEach(([e, l]) => { if (!(page === "sougei" && e === ED)) links.push(`<a href="${esc(url("?page=sougei&e=" + e + dq))}" target="_top">🚌 送迎表（${l}）</a>`); });
   menu.innerHTML = `<small>${esc(me.no)} ${esc(me.name)}（${esc(me.role)}）</small>${links.join("")}<button data-a="keep">📱 ログインしたままにする（iPhone）</button><button data-a="push">🔔 通知の設定</button>${me.canSougei || me.admin ? `<button data-a="att">📋 期間の出欠（Excel）</button><button data-a="remind">📝 申請もれのお知らせ</button>` : ""}${me.admin ? `<button data-a="log">📝 変更履歴</button>` : ""}<button data-a="pin">🔑 暗証番号を変更</button><button data-a="out">ログアウト</button><small>版 ${esc(me.version || "")}</small>`;
   menu.onclick = (e) => {

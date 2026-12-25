@@ -55,12 +55,12 @@ function makeGas(files) {
       get: (k) => (cache.has(k) ? cache.get(k) : null), put: (k, v) => { if (String(v).length > 100000) throw new Error("cache too big"); cache.set(k, String(v)); },
       getAll: (ks) => Object.fromEntries(ks.filter((k) => cache.has(k)).map((k) => [k, cache.get(k)])), putAll: (o) => { for (const k in o) cache.set(k, String(o[k])); }, remove: (k) => cache.delete(k), removeAll: (ks) => { for (const k of ks) cache.delete(k); },
     }) },
-    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => (props.has(k) ? props.get(k) : null), setProperty: (k, v) => { props.set(k, String(v)); }, getProperties: () => Object.fromEntries(props) }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => (props.has(k) ? props.get(k) : null), setProperty: (k, v) => { props.set(k, String(v)); }, deleteProperty: (k) => props.delete(k), getProperties: () => Object.fromEntries(props) }) },
     Utilities: {
       DigestAlgorithm: { SHA_256: "sha256" }, Charset: { UTF_8: "utf8" },
       computeDigest: (alg, s) => [...crypto.createHash("sha256").update(String(s), "utf8").digest()].map((b) => (b > 127 ? b - 256 : b)),
       base64Encode: (bytes) => Buffer.from(bytes.map((b) => (b < 0 ? b + 256 : b))).toString("base64"),
-      getUuid: () => crypto.randomUUID(),
+      getUuid: () => crypto.randomUUID(), sleep: () => {},
       formatDate: (d, tz, fmt) => { const p = new Intl.DateTimeFormat("en-CA", { timeZone: tz || "Asia/Tokyo", year: "numeric", month: "2-digit", day: "2-digit" }).format(d); return p; },
     },
     ContentService: { MimeType: { JSON: "application/json", TEXT: "text/plain" }, createTextOutput: (t) => { const o = { text: String(t == null ? "" : t), mime: "text/plain", setMimeType(m) { o.mime = m; return o; }, getContent: () => o.text }; return o; } },
@@ -68,7 +68,7 @@ function makeGas(files) {
     Logger: { log() {} },
     ScriptApp: (() => { const trig = []; return { getService: () => ({ getUrl: () => "https://script.google.com/macros/s/TEST/exec" }), _triggers: trig,
       getProjectTriggers: () => trig.slice(), deleteTrigger: (t) => { const i = trig.indexOf(t); if (i >= 0) trig.splice(i, 1); },
-      newTrigger: (fn) => { const t = { fn, getHandlerFunction: () => fn }; const b = { timeBased: () => b, atHour: (h) => { t.hour = h; return b; }, everyDays: () => b, inTimezone: () => b, create: () => { trig.push(t); return t; } }; return b; } }; })(),
+      newTrigger: (fn) => { const t = { fn, getHandlerFunction: () => fn }; const b = { timeBased: () => b, atHour: (h) => { t.hour = h; return b; }, everyDays: () => b, nearMinute: (m) => { t.minute = m; return b; }, inTimezone: () => b, create: () => { trig.push(t); return t; } }; return b; } }; })(),
     HtmlService: (() => { const out = (html) => { const o = { html, title: "", setTitle(t) { o.title = t; return o; }, addMetaTag(n, v) { if (!["viewport", "apple-mobile-web-app-capable", "apple-mobile-web-app-status-bar-style", "mobile-web-app-capable", "google-site-verification"].includes(n)) throw new Error("指定したメタタグはこのコンテキストでは使用できません。（本物のGoogleと同じ）" + n); (o.meta = o.meta || {})[n] = v; return o; }, setFaviconUrl(u) { o.favicon = u; return o; }, setXFrameOptionsMode(m) { o.xfo = m; return o; }, getContent: () => html }; return o; };
       return { XFrameOptionsMode: { DEFAULT: 1, ALLOWALL: 2 }, createHtmlOutputFromFile: (n) => out(fs.readFileSync(require("path").join(__dirname, "out", n + ".html"), "utf8")), createHtmlOutput: out }; })(),
   };

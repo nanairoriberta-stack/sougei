@@ -13,6 +13,7 @@ assert.strictEqual(r.status, 200);
 assert.ok(h.includes('<link rel="apple-touch-icon" href="/icon-180.png">'), "iPhoneのアイコン");
 const src = /<iframe src="([^"]+)"/.exec(h)[1].replace(/&amp;/g, "&");
 assert.strictEqual(src, APP + "?page=calendar&wrap=" + encodeURIComponent("https://nanairo.example.workers.dev"), "アプリをはめこむ");
+{ const t = await (await go("/?page=blog")).text(); assert.ok(/page=blog/.test(t) && /なないろブログ当番/.test(t), "ブログ当番も入口を通す"); }
 assert.ok(h.includes("<title>なないろカレンダー</title>"));
 assert.strictEqual(r.headers.get("x-frame-options"), "DENY"); assert.strictEqual(r.headers.get("referrer-policy"), "no-referrer");
 assert.ok(/frame-src https:\/\/script\.google\.com/.test(r.headers.get("content-security-policy")));

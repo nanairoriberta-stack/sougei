@@ -1,0 +1,4 @@
+<header><div class="w"><div class="t"><h1>📝 ブログ当番<span id="pend"></span></h1><span id="sghChipSlot"></span></div>
+<nav id="tabs" aria-label="画面"><button data-tab="plan">当番</button><button data-tab="order">順番</button><button data-tab="days">休み・開所日</button><button data-tab="line">LINE</button></nav></div></header>
+<main id="view"><p class="w">読み込み中…</p></main>
+<div id="toast" role="status" hidden></div>
