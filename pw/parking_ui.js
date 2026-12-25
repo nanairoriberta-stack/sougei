@@ -41,7 +41,7 @@ const D = path.join(__dirname, "../gas/out");
     m.vehicles.forEach((v, i) => { v.deptId = i === 0 ? dep : m.departments.find((d) => d.name === "嫁島").id; if (i === 0) v.homeAt = "津田"; });
     api(t, "kv.merge", [{ key: "v2:master", base, mine: m, baseKnown: true }]); }
   const boot = (d) => `window.__SG_EDITION="v1";window.__SG_BASE="https://script.google.com/macros/s/TEST/exec";window.__SG_DATE="${d}";`;
-  const login = async (pg, no, pin) => { await pg.waitForSelector("#sghNo"); await pg.fill("#sghNo", no); await pg.fill("#sghPin", pin); await pg.click("#sghGo"); await pg.waitForSelector("[data-park-wait]", { timeout: 15000 }); };
+  const login = async (pg, no, pin) => { await pg.waitForSelector("#sghNo"); await pg.fill("#sghNo", no); await pg.fill("#sghPin", pin); await pg.click("#sghGo"); await pg.waitForSelector("[data-park-wait]", { timeout: 15000 }); assert.strictEqual(await pg.locator('[data-sc="1"]').getAttribute("aria-pressed"), "true", "はじめは①朝いちばん"); await pg.click('[data-sc="2"]'); };
   const P = await open("parking.html", { width: 390, height: 844 }, boot(TUE), "parking_t.html"), pg = P.pg;
   await login(pg, "000", "5829"); await pg.click('[data-day="0"]');
   const car = (n) => pg.locator(`#view [data-car="${n}"]`), spot = (n) => pg.locator(`#view .slot:has([data-car="${n}"])`).getAttribute("data-spot-id").catch(() => null);
@@ -151,6 +151,36 @@ const D = path.join(__dirname, "../gas/out");
     await grab("[data-stf]"); assert.ok(!("p:井川" in day(4).at), "一覧へ戻すと外れる"); assert.ok(await qp.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)); }
   await Q.pg.click('[data-site="d0"]'); await Q.pg.screenshot({ path: "g_parking_ympc.png", fullPage: true });
   await Q.pg.click("[data-menu-btn]"); assert.ok(await Q.pg.locator('.sgh-menu a[href*="page=calendar"]').count()); await Q.pg.screenshot({ path: "g_parking_menu.png" });
+  { // 朝の3つの場面（2026-12-25）：①公用車だけ → ②職員が出勤 → ③公用車が各部署へ移動・空いた区画に職員
+    const qp = Q.pg, V3 = (sc) => qp.evaluate((sc) => { const v = window.__parkDebug.view(4, sc), n = (l) => l.map((c) => c.name); return { at: v.at, wait: n(v.wait), out: n(v.out), clash: n(v.clash), later: n(v.later), by: Object.values(v.by).map((c) => c.id) }; }, sc), wait = () => qp.waitForTimeout(700), q = (x) => qp.locator(x);
+    const grab = async (id, to) => { const c = q(`#view [data-car="${id}"]`), t = q(to); await c.scrollIntoViewIfNeeded(); const f = await c.boundingBox(); await qp.mouse.move(f.x + f.width / 2, f.y + f.height / 2); await qp.mouse.down(); await qp.mouse.move(f.x + 40, f.y + 25, { steps: 3 }); let h = await t.boundingBox(); await qp.mouse.move(h.x + h.width / 2, h.y + Math.min(h.height / 2, 30), { steps: 6 }); await qp.mouse.up(); await wait(); };
+    await qp.setViewportSize({ width: 1300, height: 1500 });
+    await qp.click('[data-day="4"]'); await qp.click('[data-site=""]'); await qp.click('[data-sc="1"]'); assert.strictEqual(await q('#view .car:not(.pub)').count(), 0, "①に職員の車は無い"); assert.strictEqual(await q("[data-park-staff]").count(), 0);
+    await qp.click('[data-act="auto"]'); await wait(); const v1 = await V3(1); assert.ok(v1.by.length > 5 && v1.by.every((x) => x.startsWith("v:")), "①は公用車だけ入る"); assert.ok(!Object.entries(day(5).at).some(([k, x]) => !k.startsWith("v:") && x), "①の自動は職員をさわらない"); await qp.screenshot({ path: "g_parking_s1.png", fullPage: true });
+    await qp.click('[data-sc="2"]'); const ym = Object.entries(v1.at).filter(([, s]) => /^a[012]s/.test(s)), [vid, vs] = ym.find(([k]) => k === "v:ピカチュウ"); const free0 = await q('[data-park-map="a0"] .slot.free').first().getAttribute("data-spot-id");
+    await grab("p:安達", `[data-spot-id="${free0}"]`); assert.strictEqual(day(5).at["p:安達"], free0); await qp.screenshot({ path: "g_parking_s2.png", fullPage: true });
+    // ③：はじめは②のまま。公用車をつかんで津田へ → ②は変わらない・元の区画が空く
+    await qp.click('[data-sc="3"]'); assert.deepStrictEqual((await V3(3)).at, (await V3(2)).at, "はじめは②のまま"); assert.match(await q("[data-park-moves]").textContent(), /まだ動かしていない公用車：.*ピカチュウ（所属は津田）/);
+    const td = await q('[data-park-map="a3"] .slot.free').evaluateAll((l) => l.map((x) => x.dataset.spotId)); assert.ok(td.length >= 2);
+    await qp.locator(`#view [data-car="${vid}"]`).click(); await qp.click(`[data-spot-id="${td[0]}"]`); await wait(); assert.deepStrictEqual([day(5).mv[vid].to, day(5).at[vid]], [td[0], vs]); assert.strictEqual((await V3(1)).at[vid], vs, "①はそのまま"); assert.strictEqual((await V3(2)).at[vid], vs, "②はそのまま");
+    assert.ok(await q(`[data-spot-id="${vs}"].went`).count(), "元の区画は空く"); assert.match(await q(`[data-move="${vid}"]`).textContent(), /嫁島 .* → 津田/);
+    await q(`[data-who="${vid}"]`).selectOption("安達"); await wait(); assert.strictEqual(day(5).mv[vid].who, "安達", "乗っていく人");
+    // 空いた区画に職員：②では「③で停める人」、③で停まる
+    await qp.click(`[data-spot-id="${vs}"]`); await qp.click('[data-pick-car="p:岩田"]'); await wait(); assert.deepStrictEqual([day(5).mv["p:岩田"], "p:岩田" in day(5).at], [{ to: vs }, false]); assert.strictEqual((await V3(3)).at["p:岩田"], vs); assert.deepStrictEqual((await V3(2)).later, ["岩田"]); assert.ok(!(await V3(2)).wait.includes("岩田"), "②の未定にしない");
+    // 人の車がいる区画には動かせない・②で行き先をふさぐと③にエラー → 外すと直る
+    const oth = ym.find(([k]) => k !== vid)[0]; await q(`#view [data-car="${oth}"]`).click(); await qp.click(`[data-spot-id="${vs}"]`); await wait(); assert.ok(!(day(5).mv[oth]), "職員の車がいる所へは動かない"); assert.match(await q("#toast").textContent(), /岩田の車がいます/);
+    await qp.click('[data-sc="2"]'); assert.match(await q("[data-later]").textContent(), /岩田/); await qp.click(`[data-spot-id="${td[0]}"]`); await qp.click('[data-pick-car="p:吉岡"]').catch(() => {}); await wait(); const cl = await V3(3);
+    assert.deepStrictEqual(cl.clash, ["ピカチュウ"]); await qp.click('[data-sc="3"]'); assert.match(await q("[data-park-issues]").textContent(), /ピカチュウの行き先「津田 .*」には吉岡の車がいます/); await qp.click("#undo"); await wait(); assert.deepStrictEqual((await V3(3)).clash, []);
+    // 出たまま・所属の部署へ自動・月〜金に写す・やり直す
+    await q(`#view [data-car="${oth}"]`).click(); await qp.click('[data-bar="off"]'); await wait(); assert.strictEqual(day(5).mv[oth].to, "out"); assert.ok((await V3(3)).out.length === 1); await qp.click("#undo"); await wait(); assert.ok(!day(5).mv[oth]);
+    await qp.click('.tools [data-act="auto"]'); await wait(); { const v = await V3(3), R = await qp.evaluate(() => { const C = window.__parkDebug.get("park/conf"); return window.__parkDebug.cars(4).filter((c) => c.pub && c.work).map((c) => [c.id, c.work, (C.areas.find((a) => a.id === (C.spots.find((s) => s.id === window.__parkDebug.view(4, 3).at[c.id]) || {}).area) || {}).dept]); }); assert.ok(R.length >= 3); const okN = R.filter(([, w, d]) => w === d).length; assert.ok(okN >= 3, "所属の部署へ " + JSON.stringify(R)); assert.strictEqual(v.at[vid], td[0], "手で動かした車はそのまま"); assert.strictEqual(new Set(Object.values(v.at)).size, Object.keys(v.at).length); }
+    assert.ok(await qp.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)); await qp.screenshot({ path: "g_parking_s3.png", fullPage: true });
+    const b1 = JSON.stringify(day(1)); await qp.click('[data-act="toAll"]'); await wait(); assert.strictEqual(day(1).mv[vid].to, td[0], "③の移動も写る"); await qp.click("#undo"); await wait(); assert.strictEqual(JSON.stringify(Object.entries(day(1).at).sort()), JSON.stringify(Object.entries(JSON.parse(b1).at).sort())); assert.ok(!(day(1).mv || {})[vid]);
+    await qp.click('[data-tab="sum"]'); assert.strictEqual(await q('[data-sc="3"]').getAttribute("aria-pressed"), "true"); await qp.click('[data-tab="lot"]');
+    await qp.reload(); await qp.waitForSelector("[data-park-moves]"); await qp.click('[data-day="4"]'); assert.ok(await q(`[data-move="${vid}"]`).count(), "開き直しても同じ場面・移動が残る");
+    // まとめて自動：手で動かした車はそのまま・火曜も①〜③が入る・かぶらない → 元に戻す
+    { const b5 = day(2) && JSON.stringify(day(2).at); await qp.click('[data-act="autoW"]'); await qp.waitForTimeout(1500); assert.strictEqual(day(5).mv[vid].to, td[0]); assert.ok(Object.keys(day(2).mv).length >= 3 && day(2).at[vid], "火曜の①と③"); for (const d of [0, 1, 2, 3, 4]) { const v = await qp.evaluate((d) => Object.values(window.__parkDebug.view(d, 3).at), d); assert.strictEqual(new Set(v).size, v.length); } await qp.click("#undo"); await qp.waitForTimeout(1500); assert.ok(!Object.keys((day(2) || {}).mv || {}).length); }
+    await qp.click('[data-act="home"]'); await wait(); assert.deepStrictEqual(day(5).mv, {}); assert.strictEqual(day(5).at[vid], vs, "①②は残る"); await qp.click('[data-sc="2"]'); }
   // 一般職員は見るだけ
   const yk = rows().find((r) => r[1] === "八壁"), no = String(yk[0]).replace(/^'/, "").padStart(3, "0"), pin = String(yk[3]).replace(/^'/, "").padStart(4, "0");
   { const tk = api("", "auth.login", [no, pin, "x"]).data.token; api(tk, "auth.changePin", [pin, "6281"]); }
