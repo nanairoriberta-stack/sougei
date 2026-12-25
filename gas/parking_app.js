@@ -27,7 +27,10 @@
 
   const get = (p) => (p in pend ? pend[p] : server[p]);
   const can = () => !!(R && R.canEdit);
-  const conf = () => { const c = get("park/conf") || { depts: [], areas: [], spots: [], homes: {} }; const A = c.areas && c.areas.length ? c.areas : [{ id: "a0", name: "駐車場", dept: null }], I = new Set(A.map((a) => a.id));
+  // 設定・車の一覧は、中身が変わるまで覚えておく（1回の表示で何百回も使う。2026-12-25 依頼者「離すときの反映が遅い」）
+  let CK = 0, CV = null, AR = null, AC = null, AM = {};
+  const conf = () => { const c0 = get("park/conf"); if (CV && CK === c0) return CV; CK = c0; return (CV = conf0()); };
+  const conf0 = () => { const c = get("park/conf") || { depts: [], areas: [], spots: [], homes: {} }; const A = c.areas && c.areas.length ? c.areas : [{ id: "a0", name: "駐車場", dept: null }], I = new Set(A.map((a) => a.id));
     return { ...c, homes: c.homes || {}, areas: A, spots: (c.spots || []).map((s) => (I.has(s.area) ? s : { ...s, area: A[0].id })) }; };
   const areaOf = (s) => conf().areas.find((a) => a.id === s.area);
   const sl = (s) => areaOf(s).name + " " + s.name;
@@ -38,7 +41,8 @@
   // R.others＝「車通勤」のチェックがない職員（id は p:名前・nc）。区画に置いた曜日だけ車として出る
   const S0 = () => new Set(conf().spots.map((s) => s.id)), nameKey = (id) => id.replace(/^s:/, "p:");
   const cars = (d, x) => { if (!R) return []; const S = S0(), xs = x ? [x] : (d != null ? [d] : W.map((_, i) => i)).map(day); return allCars(d).filter((c) => !c.nc || xs.some((x) => S.has(x.at[c.id]) || S.has((x.mv[c.id] || {}).to))); };
-  const allCars = (d) => { if (!R) return []; const C = conf(), o = C.depts.map((d) => d.id);
+  const allCars = (d) => { if (!R) return []; const C = conf(); if (AR !== R || AC !== C) { AR = R; AC = C; AM = {}; } const k = d == null ? "x" : d; return (AM[k] = AM[k] || allCars0(d)).slice(); };
+  const allCars0 = (d) => { const C = conf(), o = C.depts.map((d) => d.id);
     return [...R.cars, ...(R.others || [])].map((c) => ({ ...c, dept: (d != null && c.deptBy && c.deptBy[d + 1]) || c.dept, home: C.homes[c.id] || null })).sort((a, b) => (o.indexOf(a.dept) + 1 || 99) - (o.indexOf(b.dept) + 1 || 99) || b.pub - a.pub || a.name.localeCompare(b.name, "ja")); };
   const dp = (d) => "park/pat/" + (d + 1);
   const day = (d) => { const x = get(dp(d)) || {}; return { off: { ...(x.off || {}) }, at: { ...(x.at || {}) }, mv: { ...(x.mv || {}) } }; };
@@ -434,7 +438,7 @@
   document.addEventListener("pointermove", (e) => { if (!pr || e.pointerId !== pr.pid) return; const far = Math.hypot(e.clientX - pr.x, e.clientY - pr.y) > 7;
     if (drag) { follow(e.clientX, e.clientY); if (e.clientY < 70) scrollBy(0, -10); else if (e.clientY > innerHeight - 70) scrollBy(0, 10); const mw = document.querySelector("[data-park-map]:hover") || (drag.to && drag.to.closest("[data-park-map]")); if (mw) { if (e.clientX < 40) mw.scrollLeft -= 14; else if (e.clientX > innerWidth - 40) mw.scrollLeft += 14; } }
     else if (far) { if (pr.mouse) { begin(); if (drag) follow(e.clientX, e.clientY); } else end(); } });
-  const end = (ok) => { if (pr) clearTimeout(pr.t); const d = drag; drag = pr = null; if (!d) return; d.g.remove(); const o = document.querySelector(".over"); if (o) o.classList.remove("over"); noClick = Date.now() + 300; if (ok && d.to) drop(d.id, d.to.dataset.drop); else render(); };
+  const end = (ok) => { if (pr) clearTimeout(pr.t); const d = drag; drag = pr = null; if (!d) return; pdown = false; /* 離したらすぐ描く（クリックの待ちを入れない） */ d.g.remove(); const o = document.querySelector(".over"); if (o) o.classList.remove("over"); noClick = Date.now() + 300; if (ok && d.to) drop(d.id, d.to.dataset.drop); else render(); };
   document.addEventListener("pointerup", (e) => { if (pr && pr.pid === e.pointerId) end(true); });
   document.addEventListener("pointercancel", () => end(false));
   document.addEventListener("touchmove", (e) => { if (drag) e.preventDefault(); }, { passive: false });
