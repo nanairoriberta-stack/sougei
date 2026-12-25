@@ -38,7 +38,7 @@ const D = path.join(__dirname, "../gas/out");
   const MON = "2026-12-14", TUE = "2026-12-15";
   { const m = kv("v2:master"), base = JSON.parse(JSON.stringify(m)), S = (n) => m.staff.find((x) => x.name === n), dep = m.departments.find((d) => d.name === "津田").id;
     for (const n of ["日野", "八壁", "白戸"]) Object.assign(S(n), { commute: true, deptId: dep, deptByDay: {}, offDays: [] }); S("日野").carType = "軽";
-    m.vehicles.forEach((v, i) => { v.deptId = i === 0 ? dep : m.departments.find((d) => d.name === "嫁島").id; });
+    m.vehicles.forEach((v, i) => { v.deptId = i === 0 ? dep : m.departments.find((d) => d.name === "嫁島").id; if (i === 0) v.homeAt = "津田"; });
     api(t, "kv.merge", [{ key: "v2:master", base, mine: m, baseKnown: true }]); }
   const boot = (d) => `window.__SG_EDITION="v1";window.__SG_BASE="https://script.google.com/macros/s/TEST/exec";window.__SG_DATE="${d}";`;
   const login = async (pg, no, pin) => { await pg.waitForSelector("#sghNo"); await pg.fill("#sghNo", no); await pg.fill("#sghPin", pin); await pg.click("#sghGo"); await pg.waitForSelector("[data-park-wait]", { timeout: 15000 }); };
@@ -136,6 +136,13 @@ const D = path.join(__dirname, "../gas/out");
   assert.ok(st.commute && st.carType === "軽", "職員のタブで保存"); await V.pg.screenshot({ path: "g_parking_staff.png" });
   { await V.pg.click('button:text-is("週間パターン")'); const l = V.pg.locator("[data-pattern-park]"); await l.waitFor(); assert.match(await l.getAttribute("href"), /page=parking&d=\d{4}-\d\d-\d\d/, "週間パターンから駐車場へ"); }
   const vid = kv("v2:master").vehicles[0].id; await V.pg.click('button:text-is("車両")'); await V.pg.selectOption(`[data-veh-type="${vid}"]`, "軽"); await V.pg.waitForTimeout(2500); assert.strictEqual(kv("v2:master").vehicles[0].carType, "軽", "車両のタブで保存");
+  { // 朝の置き場（公用車）・停める所（職員）を送迎表で選ぶ → 駐車場の一覧に出る
+    const vh = (n) => kv("v2:master").vehicles.find((x) => x.name === n), sel = (n) => V.pg.locator(`[data-veh-home="${vh(n).id}"]`);
+    assert.deepStrictEqual([await sel("トラッキー").inputValue(), await sel("ノンタン").inputValue(), await sel("セレナ").inputValue()], ["川津", "あいのて", "嫁島"]); assert.match(await sel("ドラ").inputValue(), /^リベ/);
+    await sel("ノンタン").selectOption("津田"); await V.pg.screenshot({ path: "g_parking_veh.png" }); await V.pg.click('button:text-is("職員")'); await V.pg.selectOption(`[data-park-at="${id}"]`, "嫁島");
+    for (let i = 0; i < 30 && !(kv("v2:master").staff.find((x) => x.id === id).parkAt && vh("ノンタン").homeAt); i++) await V.pg.waitForTimeout(300); await V.pg.locator(`[data-park-at="${id}"]`).scrollIntoViewIfNeeded(); await V.pg.screenshot({ path: "g_parking_staff.png" });
+    assert.strictEqual(vh("ノンタン").homeAt, "津田"); await Q.pg.click('[data-tab="set"]').catch(() => {}); await Q.pg.reload(); await Q.pg.waitForSelector("[data-park-wait]"); await Q.pg.click('[data-tab="set"]');
+    assert.match(await Q.pg.textContent('[data-car-row="s:井川"]'), /嫁島に停める/); assert.match(await Q.pg.textContent('[data-car-row="v:ノンタン"]'), /津田に停める（所属は嫁島）/); assert.strictEqual(await Q.pg.locator('[data-area="a7"]').inputValue(), "リベルタ"); await Q.pg.screenshot({ path: "g_parking_set2.png" }); }
   { // ログインの画面で番号を入れている途中・ログインした直後に、裏の読み込みの「ログインが要る」返事が届いても、入れた番号は消えない・ログインの画面に戻らない
     const L = await open("parking.html", { width: 390, height: 844 }, boot(MON), "parking_login.html"), lp = L.pg; await lp.waitForSelector("#sghNo");
     await lp.fill("#sghNo", "000"); await lp.fill("#sghPin", "5829"); const code = await lp.evaluate(() => SGHost.call("push.prefs").then(() => "ok", (e) => e.code)); assert.strictEqual(code, "auth");

@@ -1299,9 +1299,9 @@ function mergeSeedMaster(oldMaster, seed) {
     ...seed,
     departments,
     staff: repair(mergeSeedList(oldMaster.staff, seedStaff,
-      editedKeys(["name", "deptId", "position", "emp", "start", "end", "canDrive", "isMale", "hasOwnCar", "ownCarCap", "offDays", "memo", "shiftByDay", "deptByDay", "subDeptId", "noGrid", "hideInStaffList", "hideInPartList", "helpOnly", "sortLast", "retireDate", "libOnly", "helpOk", "commute", "carType"]), delStaff), seedStaff),
+      editedKeys(["name", "deptId", "position", "emp", "start", "end", "canDrive", "isMale", "hasOwnCar", "ownCarCap", "offDays", "memo", "shiftByDay", "deptByDay", "subDeptId", "noGrid", "hideInStaffList", "hideInPartList", "helpOnly", "sortLast", "retireDate", "libOnly", "helpOk", "commute", "carType", "parkAt"]), delStaff), seedStaff),
     vehicles: mergeSeedList(oldMaster.vehicles, (seed.vehicles || []).map(fixDept),
-      editedKeys(["name", "deptId", "cap", "wc", "memo", "carType"]), delVeh),
+      editedKeys(["name", "deptId", "cap", "wc", "memo", "carType", "homeAt"]), delVeh),
     users: repair(mergeSeedList(oldMaster.users, seedUsers,
       editedKeys(["name", "deptId", "days", "daysFrom", "meet", "send", "note", "memo", "wc", "isMale", "deptByDay"]), delUser), seedUsers),
     seedVersion: seed.seedVersion,
@@ -3114,7 +3114,16 @@ function buildVehicleTrips(sheetData) {
   return trips;
 }
 
+// 駐車場の場所の選び（部署の名前。りんく・ぷれいす版には生活介護の部署が無いので足す。2026-12-25）
+function parkPlaces(master, cur) {
+  const l = (master.departments || []).map((d) => d.name).filter(Boolean);
+  ["嫁島", "津田", "川津", "あいのて", "リベルタ"].forEach((n) => { if (!l.some((x) => x.startsWith(n) || n.startsWith(x))) l.push(n); });
+  if (cur && !l.includes(cur)) l.push(cur);
+  return l;
+}
 function vehicleHomeOf(master, v) {
+  // 車両のタブの「朝の置き場」（homeAt＝部署の名前）を選んでいればそこ（2026-12-25 依頼者「今後かわるかもしれません」）
+  const at = v.homeAt && (master.departments || []).find((x) => x.name === v.homeAt); if (at) return at.id;
   // 車両の基地(朝のスタート地点=1日の最終帰着地):
   //   トラッキー=川津・ノンタン=あいのて・ドラ=リベルタ、それ以外は全て嫁島スタート→嫁島終了
   const byName = (nm) => (master.departments.find((x) => x.name.startsWith(nm)) || {}).id;
@@ -6494,7 +6503,7 @@ ${aiExtraRulesText(master)}- 欠席者(absent:true)を便から外す。担当�
 - 野津涼のヘルプの担当は火曜=余村慎、それ以外の曜日=余村和で固定。担当が休みの日以外は変更しない
 - 12:00の透析対応の担当は固定: 月・火=高井、水・木=池田、金=伊達。担当が休みの日以外は変更しない
 - リベルタ職員の時間帯ルール: 早番(9時前始業)は基本10時ごろから各事業所へ行くので、10時前の送迎便を新たに割り当てない(既存の9:30便は容認)。遅番(19時以降終業)は15:30頃にはリベルタに行くので、15:30以降の送迎便を割り当てない。ヘルプは被らない限りどちらも可
-- 車の基地(朝のスタート=1日の最終帰着地): トラッキー=川津、ノンタン=あいのて、ドラ=リベルタ、それ以外は全て嫁島。1日の最後は各車を基地へ戻す形で便を組む
+- 車の基地(朝のスタート=1日の最終帰着地): vehicles の base のとおり(車両のタブの「朝の置き場」)。1日の最後は各車を基地へ戻す形で便を組む
 - 職員の通勤: リベ職員と成瀬・村松・春日以外は基本嫁島出勤で、そこから公用車で各事業所へ移動する(1日の最後も公用車の終業回送とあわせて嫁島へ戻る)。成瀬・村松・春日は自車で川津に直接出勤・直帰。リベ早番=リベ発→10時ごろ自車で各事業所→事業所で終了。リベ遅番=各事業所発→最終は自車でリベルタへ
 - 入浴対応はヘルプ扱い。「入浴」とある予定は種別「ヘルプ」として職員を振ること(黒田・井上の15時以降は2名体制ルールも適用)。入浴を送迎便として扱わない
 - リベルタへの送り(リベ送)の基本時刻: 嫁島=1便目16:00・2便目17:00。津田=同じく1便目16:00・2便目17:00。川津=17:00の1便のみ。あいのて=17:00(定員的に1便で乗り切らない場合のみ2便目を追加)。この基本時刻から大きく変えない
@@ -9169,6 +9178,12 @@ function StaffTab({ master, update }) {
                     <option value="普通">普通車</option><option value="軽">軽</option>
                   </select>
                 )}
+                {/* 停める所：いつもは自分の部署。嫁島に出勤して公用車で移動する人は「嫁島」（2026-12-25 依頼者） */}
+                {s.commute && (
+                  <select style={{ width: 78 }} className="block mx-auto mt-0.5 text-[11px] border rounded px-0.5" data-park-at={s.id} title="車を停める所。嫁島に出勤してから公用車で移動する人は「嫁島」" value={s.parkAt || ""} onChange={(e) => upd(s.id, { parkAt: e.target.value })}>
+                    <option value="">停:自部署</option>{parkPlaces(master, s.parkAt).map((n) => <option key={n} value={n}>停:{n}</option>)}
+                  </select>
+                )}
               </td>
               <td className="p-1 text-center"><button className="text-rose-500 text-xs hover:underline" onClick={() => del(s.id)}>削除</button></td>
             </tr>
@@ -9226,7 +9241,7 @@ function VehicleTab({ master, update }) {
       <table className="text-sm w-full min-w-[700px]">
         <thead>
           <tr className="text-xs text-stone-500 text-left">
-            <th className="p-1 w-4"></th><th className="p-1">車両名</th><th className="p-1">配置部署</th>
+            <th className="p-1 w-4"></th><th className="p-1">車両名</th><th className="p-1">配置部署</th><th className="p-1" title="朝、車が置いてある所。駐車場の画面でもここの駐車場に入ります">朝の置き場</th>
             <th className="p-1">定員(車いすなし)</th><th className="p-1 text-center">車いす対応</th>
             <th className="p-1">定員(車いすあり)</th><th className="p-1" title="駐車場の「軽のみ」の区画に入れるか">大きさ</th><th className="p-1">メモ</th><th className="p-1"></th>
           </tr>
@@ -9246,6 +9261,9 @@ function VehicleTab({ master, update }) {
               </td>
               <td className="p-1 w-32"><input className={inputCls} value={v.name} onChange={(e) => upd(v.id, { name: e.target.value })} /></td>
               <td className="p-1 w-32"><DeptSelect master={master} value={v.deptId} onChange={(x) => upd(v.id, { deptId: x })} /></td>
+              {/* 朝、車が置いてある所（2026-12-25 依頼者「ノンタンはあいのて、トラッキーは川津、ドラはリベルタ、あとは全て嫁島出発」「今後かわるかもしれません」）。選んでいなければ vehicleHomeOf の決まり */}
+              <td className="p-1 w-28">{(() => { const h = v.homeAt || (master.departments.find((d) => d.id === vehicleHomeOf(master, v)) || {}).name || ""; return (
+                <select className={inputCls} data-veh-home={v.id} value={h} onChange={(e) => upd(v.id, { homeAt: e.target.value })}>{parkPlaces(master, h).map((n) => <option key={n} value={n}>{n}</option>)}</select>); })()}</td>
               <td className="p-1 w-24"><input type="number" min="0" className={inputCls} value={v.capNormal} onChange={(e) => upd(v.id, { capNormal: Number(e.target.value) || 0 })} /></td>
               <td className="p-1 text-center"><input type="checkbox" checked={v.wheelchairOK} onChange={(e) => upd(v.id, { wheelchairOK: e.target.checked })} /></td>
               <td className="p-1 w-24"><input type="number" min="0" className={inputCls} value={v.capWc} disabled={!v.wheelchairOK} onChange={(e) => upd(v.id, { capWc: Number(e.target.value) || 0 })} /></td>
@@ -13496,7 +13514,7 @@ ${Object.entries(DEPT_TRAVEL_MIN).map(([k, v]) => k.replace("|", "→") + ":" + 
 - 野津涼のヘルプの担当は火曜=余村慎、それ以外の曜日=余村和で固定。担当が休みの日以外は変更しない
 - 12:00の透析対応の担当は固定: 月・火=高井、水・木=池田、金=伊達。担当が休みの日以外は変更しない
 - リベルタ職員の時間帯ルール: 早番(9時前始業)は基本10時ごろから各事業所へ行くので、10時前の送迎便を新たに割り当てない(既存の9:30便は容認)。遅番(19時以降終業)は15:30頃にはリベルタに行くので、15:30以降の送迎便を割り当てない。ヘルプは被らない限りどちらも可
-- 車の基地(朝のスタート=1日の最終帰着地): トラッキー=川津、ノンタン=あいのて、ドラ=リベルタ、それ以外は全て嫁島。1日の最後は各車を基地へ戻す形で便を組む
+- 車の基地(朝のスタート=1日の最終帰着地): vehicles の base のとおり(車両のタブの「朝の置き場」)。1日の最後は各車を基地へ戻す形で便を組む
 - 職員の通勤: リベ職員と成瀬・村松・春日以外は基本嫁島出勤で、そこから公用車で各事業所へ移動する(1日の最後も公用車の終業回送とあわせて嫁島へ戻る)。成瀬・村松・春日は自車で川津に直接出勤・直帰。リベ早番=リベ発→10時ごろ自車で各事業所→事業所で終了。リベ遅番=各事業所発→最終は自車でリベルタへ
 - 入浴対応はヘルプ扱い。「入浴」とある予定は種別「ヘルプ」として職員を振ること(黒田・井上の15時以降は2名体制ルールも適用)。入浴を送迎便として扱わない
 - リベルタへの送り(リベ送)の基本時刻: 嫁島=1便目16:00・2便目17:00。津田=同じく1便目16:00・2便目17:00。川津=17:00の1便のみ。あいのて=17:00(定員的に1便で乗り切らない場合のみ2便目を追加)。この基本時刻から大きく変えない

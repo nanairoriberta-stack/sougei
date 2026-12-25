@@ -9,7 +9,7 @@
  */
 
 var APP = {
-  VERSION: '2026.12.24e',
+  VERSION: '2026.12.25a',
   SESSION_DAYS: 3650,   // ログアウトするまで出ない（2026-11-07 依頼者。以前は120日）。使っているあいだは期限をのばす（session_）
   PIN_FAIL_LIMIT: 5,
   PIN_LOCK_MIN: 15,
@@ -76,8 +76,14 @@ var PARK_MAPS_ = {
 };
 function parkConfUp_(conf) {
   if (!conf || !Array.isArray(conf.areas) || !Array.isArray(conf.spots)) return conf;
-  var day = today_(), todo = Object.keys(PARK_MAPS_).filter(function (k) { var M = PARK_MAPS_[k]; return !(conf.maps || {})[k] && !(M.since && day < M.since) && !(M.until && day > M.until); });   // since・until＝その日から／その日までの並び if (!todo.length) return conf;
+  var day = today_(), todo = Object.keys(PARK_MAPS_).filter(function (k) { var M = PARK_MAPS_[k]; return !(conf.maps || {})[k] && !(M.since && day < M.since) && !(M.until && day > M.until); });   // since・until＝その日から／その日までの並び
+  var lib = !(conf.maps || {}).lib; if (!todo.length && !lib) return conf;
   var c = JSON.parse(JSON.stringify(conf)); c.maps = c.maps || {};
+  if (lib) {   // リベルタにも駐車場がある（2026-12-25 依頼者「ドラはリベルタにいます　リベも駐車場あります」）。台数はまだ聞いていないので1台分から。1回だけ足す
+    c.maps.lib = 1; c.depts = c.depts || [];
+    var ld = c.depts.filter(function (d) { return /^(リベ|ﾘﾍﾞ)/.test(d.name || ''); })[0]; if (!ld) { ld = { id: 'd5', name: 'リベルタ' }; c.depts.push(ld); }
+    if (!c.areas.some(function (a) { return a.dept === ld.id || /^(リベ|ﾘﾍﾞ)/.test(a.name || ''); })) { c.areas.push({ id: 'a7', name: 'リベルタ', dept: ld.id }); c.spots.push({ id: 'a7s0', area: 'a7', name: '1', pub: false, kei: false }); }
+  }
   todo.forEach(function (key) {
     var M = PARK_MAPS_[key], id = M.area || key, ids = M.from.map(function (f) { return f[0]; }), isOld = function (a) { return ids.indexOf(a.id) >= 0; }, mine = [], more = [];
     c.maps[key] = 1; if (!c.areas.some(isOld)) return;   // その駐車場をもう消している
@@ -118,6 +124,10 @@ function parkNss_(idx, date) {
   var ns = linkTargetNs_(date), md = docGet_(kvPath_(ns + 'master'), idx);
   return [md && md.value && md.value.v ? ns : '', 'v3:'];
 }
+// 公用車の朝の置き場（車両のタブの homeAt。選んでいなければ画面の vehicleHomeOf と同じ決まり。2026-12-25 依頼者）。りんく・ぷれいす版の車はずっと放デイ
+function parkHome_(v, ns) { return v.homeAt || (ns === 'v3:' ? '' : { 'トラッキー': '川津', 'ノンタン': 'あいのて', 'ドラ': 'リベルタ' }[String(v.name || '').trim()] || '嫁島'); }
+// 車の部署（dept）＝停める所の部署。所属がちがえば work に所属の部署（色・一覧の説明に使う）
+function parkAt_(conf, c, place, own, ns) { var at = place ? parkDeptOf_(conf, place, ns) : null; c.dept = at || own; if (own && c.dept !== own) c.work = own; return c; }
 function parkCars_(conf, idx, mon) {
   var out = [], seen = {}, nss = parkNss_(idx, mon);
   nss.forEach(function (ns) {
@@ -126,12 +136,12 @@ function parkCars_(conf, idx, mon) {
     var dn = function (id) { var x = (m.departments || []).filter(function (y) { return y.id === id; })[0]; return x ? x.name : ''; };
     (m.vehicles || []).forEach(function (v) {
       var nm = String(v && v.name || '').trim(); if (!nm || seen['v:' + nm]) return; seen['v:' + nm] = 1;
-      out.push({ id: 'v:' + nm, name: nm, pub: true, kei: v.carType === '軽', dept: parkDeptOf_(conf, dn(v.deptId), ns) });
+      out.push(parkAt_(conf, { id: 'v:' + nm, name: nm, pub: true, kei: v.carType === '軽' }, parkHome_(v, ns), parkDeptOf_(conf, dn(v.deptId), ns), ns));
     });
     (m.staff || []).forEach(function (st) {
       var nm = String(st && st.name || '').trim(); if (!nm || !st.commute || (st.retireDate && st.retireDate <= mon) || seen['s:' + nm]) return; seen['s:' + nm] = 1;
-      var c = { id: 's:' + nm, name: nm, pub: false, kei: st.carType === '軽', dept: parkDeptOf_(conf, dn(st.deptId), ns) }, by = {};
-      for (var w = 1; w <= 5; w++) { var x = (st.deptByDay || {})[w], id = x && dn(x) ? parkDeptOf_(conf, dn(x), ns) : null; if (id && id !== c.dept) by[w] = id; }   // 曜日別の部署
+      var c = parkAt_(conf, { id: 's:' + nm, name: nm, pub: false, kei: st.carType === '軽' }, st.parkAt, parkDeptOf_(conf, dn(st.deptId), ns), ns), by = {};
+      if (!st.parkAt) for (var w = 1; w <= 5; w++) { var x = (st.deptByDay || {})[w], id = x && dn(x) ? parkDeptOf_(conf, dn(x), ns) : null; if (id && id !== c.dept) by[w] = id; }   // 曜日別の部署
       if (Object.keys(by).length) c.deptBy = by;
       out.push(c);
     });
@@ -1127,7 +1137,7 @@ function kvImportMany_(me, items) {
 var COPY_KEYS_ = ['master', 'pattern:0', 'pattern:1', 'pattern:2', 'pattern:3', 'pattern:4', 'pattern:5', 'pattern:6'];
 function copyBackups_(idx, live) { return Object.keys(idx).filter(function (p) { return p.indexOf('bk/v2copy/') === 0 && (!live || idx[p].rev === 1); }).sort(); }
 // 同じ人・車・部署でも、2つの版では中の番号（ID）が違う。そのまま写すと、新体制版の日ごとの送迎表が指している人・車が見つからなくなる（名前が消える）ので、
-// 同じ名前なら新体制版の番号のまま写す（週間パターン・ルールなどの中の番号も置き換える）。新体制版だけで付けた車通勤・車の大きさは残す
+// 同じ名前なら新体制版の番号のまま写す（週間パターン・ルールなどの中の番号も置き換える）。新体制版だけで付けた車通勤・車の大きさ・停める所は残す
 var COPY_LISTS_ = ['departments', 'staff', 'users', 'vehicles'];
 function copyIdMap_(m1, m2) {
   var map = {};
@@ -1183,7 +1193,7 @@ function kvCopyEdition_(me, a) {
     // 控えは新しい5つまで（古いものは中身を空にする）
     bk.slice(0, Math.max(0, bk.length - 5)).forEach(function (p) { var d = docGet_(p, idx); if (d && d.value && (d.value.old || d.value.undone)) docSet_(p, { gone: true }, d.rev + 1, { k: 'v2copy' }, idx); });
     var vals = {}; var map = copyIdMap_(src.master, old.master); COPY_KEYS_.forEach(function (k) { vals[k] = src[k] == null ? null : copyRemap_(src[k], map); });   // 現体制版に無い週間パターンは、新体制版でも無し（＝同じ初期の週間パターン）
-    if (old.master) ['staff', 'vehicles'].forEach(function (k) { var by = {}; (old.master[k] || []).forEach(function (x) { by[x.id] = x; }); (vals.master[k] || []).forEach(function (x) { var o = by[x.id]; if (o) ['commute', 'carType'].forEach(function (f) { if (x[f] === undefined && o[f] !== undefined) x[f] = o[f]; }); }); });
+    if (old.master) ['staff', 'vehicles'].forEach(function (k) { var by = {}; (old.master[k] || []).forEach(function (x) { by[x.id] = x; }); (vals.master[k] || []).forEach(function (x) { var o = by[x.id]; if (o) ['commute', 'carType', 'parkAt', 'homeAt'].forEach(function (f) { if (x[f] === undefined && o[f] !== undefined) x[f] = o[f]; }); }); });
     var n = kvWriteKeys_(me, vals, idx);
     log_(me, '送迎表', '現体制版 → 新体制版の引き継ぎ', '職員・利用者・車・部署・ルールと週間パターン ' + n + '件を写した（前の新体制版の中身は控え ' + stamp + '）');
     return { written: n, backup: stamp };
