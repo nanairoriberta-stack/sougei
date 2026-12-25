@@ -76,7 +76,7 @@
     for (const c of go) { const to = mv[c.id].to; if (c.pub) moved.push(c); if (to === "out") out.push(c); else if (by[to]) { clash.push(c); wait.push(c); } else { by[to] = c; at[c.id] = to; } }
     return { by, at, wait, off: r.off, x: r.x, later: [], out, clash, moved, base: r };
   }
-  const goal = (c) => (c.pub && c.work && c.work !== c.dept ? c.work : "");   // 公用車の行き先＝所属の部署（朝の置き場とちがうとき）
+  const goal = (c) => (c.pub && c.work && c.work !== c.dept && dn(c.dept) === "嫁島" ? c.work : "");   // 公用車の行き先＝所属の部署。嫁島から出発する車だけ（ノンタン・トラッキー・ドラ・放デイの車は一日その部署にいる＝依頼者）
   const mine3 = (c) => mine(c) || (c.pub && c.work === site());
 
   /* ---------- 保存（端末に残してから送る。届かなければ15秒ごとに送り直す） ---------- */
@@ -239,14 +239,14 @@
   const dn = (id) => (conf().depts.find((d) => d.id === id) || {}).name || "部署なし";
 
   // 建物のまわりの並びのまま出す駐車場（嫁島。area.map＝列の数・細い列・空きの行・建物の場所、区画の p＝[行, 列]）
-  const mapH = (a, slotH) => { const m = a.map, B = m.box; return `${m.cols > 7 ? '<p class="maph">← 図は横に動かせます →</p>' : ""}<div class="mapw" data-park-map="${esc(a.id)}"><div class="map" style="grid-template-columns:${Array.from({ length: m.cols }, (_, i) => (i + 1 === m.thin ? "14px" : m.cols > 7 ? "minmax(66px,1fr)" : "minmax(54px,1fr)")).join(" ")};grid-template-rows:${Array.from({ length: Math.max(B[0] + B[2] - 1, ...spotsIn(a).map((s) => (s.p ? s.p[0] : 1))) }, (_, i) => (i + 1 === m.gap ? "24px" : "78px")).join(" ")}"><div class="bld" style="grid-area:${B[0]}/${B[1]}/span ${B[2]}/span ${B[3]}">たてもの</div>${spotsIn(a).filter((s) => s.p).map(slotH).join("")}</div></div>`; };
+  const mapH = (a, slotH) => { const m = a.map, B = m.box; return `${m.cols > 7 ? '<p class="maph">← 図は横に動かせます →</p>' : ""}<div class="mapw" data-park-map="${esc(a.id)}"><div class="map" style="grid-template-columns:${Array.from({ length: m.cols }, (_, i) => (i + 1 === m.thin ? "var(--th,14px)" : m.cols > 7 ? "minmax(var(--mn,66px),1fr)" : "minmax(var(--mn,54px),1fr)")).join(" ")};grid-template-rows:${Array.from({ length: Math.max(B[0] + B[2] - 1, ...spotsIn(a).map((s) => (s.p ? s.p[0] : 1))) }, (_, i) => (i + 1 === m.gap ? "var(--gp,24px)" : "var(--rh,78px)")).join(" ")}"><div class="bld" style="grid-area:${B[0]}/${B[1]}/span ${B[2]}/span ${B[3]}">たてもの</div>${spotsIn(a).filter((s) => s.p).map(slotH).join("")}</div></div>`; };
   // その曜日に出勤していて、まだ区画に置いていない職員（車通勤のチェックがない人）。つかんで区画へ（2026-12-25 依頼者「ポインターで掴んで移動できるように」）。パソコンは駐車場の左にいつも見えている
   const wide = () => innerWidth >= 1000;
   const freeStaff = (r) => allCars(ui.day).filter((c) => c.nc && !(c.id in r.at) && !r.wait.some((x) => x.id === c.id) && !(r.later || []).some((x) => x.id === c.id) && !absentOf(c, ui.day));
   const deptsBy = (first) => [...conf().depts].sort((a, b) => (b.id === first) - (a.id === first));
   function staffH(r) {
     const l = freeStaff(r), D = deptsBy(site()), on = ui.staff == null ? wide() : ui.staff;
-    return `<div class="pool stf" data-drop="wait" data-park-staff><button class="stfb" data-stf aria-expanded="${on}">${on ? "▼" : "▶"} ${W[ui.day]}曜に出勤の職員 ${l.length}人</button>${on ? `<p class="hint">つかんで区画へ動かせます（スマホは長押し）。</p>` + [...D, null].map((d) => { const g = l.filter((c) => (d ? c.dept === d.id : !D.some((x) => x.id === c.dept))); return g.length ? `<h4>${esc(d ? d.name : "部署なし")}</h4><div class="chips">${g.map(carH).join("")}</div>` : ""; }).join("") : ""}</div>`;
+    return `<div class="pool stf" data-drop="wait" data-park-staff><button class="stfb" data-stf aria-expanded="${on}">${on ? "▼" : "▶"} ${W[ui.day]}曜に出勤の職員 ${l.length}人</button>${on ? `<p class="hint">つかんで区画へ動かせます（スマホは長押し）。</p>` + [...D, null].map((d) => { const g = l.filter((c) => (d ? c.dept === d.id : !D.some((x) => x.id === c.dept))); return g.length ? `<h4 style="--c:${d ? col(d.id) : "#d5dae0"}">${esc(d ? d.name : "部署なし")}</h4><div class="chips">${g.map(carH).join("")}</div>` : ""; }).join("") : ""}</div>`;
   }
   const scH = () => `<div class="w scs" role="group" aria-label="朝の場面">${[1, 2, 3].map((n) => `<button data-sc="${n}" aria-pressed="${ui.sc === n}"><b>${NO[n]} ${SC[n]}</b>${ui.tab === "lot" && issues(ui.day, n).length ? '<span class="bad">⚠</span>' : ""}</button>`).join('<i>▶</i>')}</div>`;
   // ③の移動の一覧：どの公用車が、どこからどこへ・だれが乗っていくか
@@ -258,21 +258,42 @@
       return `<select data-who="${esc(c.id)}" aria-label="${esc(c.name)}に乗っていく人" ${can() ? "" : "disabled"}><option value="">（乗っていく人）</option>${m.who && !ppl.includes(m.who) ? op(m.who) : ""}${here.length ? `<optgroup label="同じ駐車場に停めた人">${here.map(op).join("")}</optgroup>` : ""}<optgroup label="出勤の職員">${oth.map(op).join("")}</optgroup></select>`; };
     return `<div class="pool mvl" data-park-moves><h2>🚗 公用車の移動 ${l.length}台</h2>${l.map((c) => `<div class="mvr" data-move="${esc(c.id)}"><b>${esc(c.name)}</b><span>${esc(n(r.base.at[c.id]) || "未定")} → ${r.x.mv[c.id].to === "out" ? "出たまま" : esc(n(r.x.mv[c.id].to))}</span>${sels(c)}</div>`).join("") || '<p class="hint">まだ動かした公用車がありません。</p>'}${yet.length ? `<p class="hint">まだ動かしていない公用車：${yet.map((c) => `${esc(c.name)}（所属は${esc(dn(c.work))}）`).join("、")}</p>${can() ? '<button class="stfb" data-act="auto">所属の部署へ自動で動かす</button>' : ""}` : ""}</div>`;
   }
+  /* パソコンで「すべて」のとき：全部の駐車場をスクロールなしで1画面に（2026-12-25 依頼者「縦にスクロールすると分かりづらい　1画面を4分割」）。
+     左＝大きい図（嫁島）、右の2列＝ほかの部署。マスの高さ --rh は残りの高さから（fitH）。小さければ部署のボタンでその部署だけ大きく */
+  const rowsOf = (a) => { const S = spotsIn(a), e = S.filter((x) => !a.map || !x.p).length; let n = Math.ceil(e / (a.map ? 5 : 3)); if (a.map) { n += Math.max(a.map.box[0] + a.map.box[2] - 1, ...S.map((x) => (x.p ? x.p[0] : 1))) - (a.map.gap ? 0.7 : 0); } return Math.max(1, n); };
+  // 図のない小さな駐車場は横に2つ並べる → 段（高さの重なり）に分ける
+  const tiers = (l) => { const o = []; l.forEach((a) => { const p = o[o.length - 1]; if (!a.map && p && p.length === 1 && !p[0].map) p.push(a); else o.push([a]); }); return o; };
+  const colW = (l, head) => tiers(l).reduce((n, t) => n + Math.max(...t.map(rowsOf)) + head, 0);
+  function fitCols(A) {
+    const big = A.find((a) => a.map && a.map.cols > 7); if (!wide() || site() || !big || A.length < 3) return null;
+    const L = A.filter((a) => a === big || (a.dept && a.dept === big.dept)), rest = A.filter((a) => !L.includes(a)), w = (l) => colW(l, 0.9);
+    let k = 1, bs = 1e9; for (let i = 1; i < rest.length; i++) { const m = Math.max(w(rest.slice(0, i)), w(rest.slice(i))); if (m < bs) { bs = m; k = i; } }
+    return [L, rest.slice(0, k), rest.slice(k)];
+  }
+  function fitH() {
+    const el = document.querySelector(".lots.fit"); if (!el) return;
+    const F = fitCols(shown()); if (!F) return;
+    const top = el.getBoundingClientRect().top + scrollY, H = innerHeight - top - 10;
+    [...el.children].forEach((c, i) => { const l = F[i]; c.style.setProperty("--rh", Math.max(29, Math.min(78, Math.floor((H - tiers(l).length * 56 + 8) / colW(l, 0)))) + "px"); });
+  }
   function vLot() {
     const RR = W.map((_, d) => view(d)), r = RR[ui.day], A = shown(), fr = (r, a) => spotsIn(a).filter((s) => !r.by[s.id]).length, free = (r) => A.reduce((n, a) => n + fr(r, a), 0), wt = (r) => r.wait.filter(mine), w0 = wt(r), o0 = [...r.out.filter(mine3), ...r.off.filter(mine)], went = new Set(ui.sc === 3 ? r.moved.map((c) => r.base.at[c.id]) : []), mvd = new Set(r.moved.map((c) => c.id));
     if (!allCars().length) return `<div class="w"><p class="lead">まだ車がありません。送迎表（${esc(R.from || "新体制版")}・りんく・ぷれいす版）の職員のタブで「車通勤」にチェックを入れた人と、車両のタブの車がここに出ます。</p><p style="margin-top:10px"><button data-act="reread">🔄 送迎表の一覧を読み直す</button></p></div>`;
     const er = issues(ui.day), net = failed && Object.keys(pend).length ? [`保存がまだ届いていません（自動で送り直します）：${failed}`] : [];
     const at = (s) => (s.p ? ` style="grid-area:${s.p[0]}/${s.p[1]}"` : ""), slotH = (s) => { const c = r.by[s.id]; return `<div class="slot${c ? (mvd.has(c.id) ? " mvd" : "") : " free" + (went.has(s.id) ? " went" : "")}${s.kei ? " kei" : ""}" data-drop="${esc(s.id)}" data-spot-id="${esc(s.id)}"${at(s)} ${!c && can() ? `role="button" tabindex="0" aria-label="${esc(sl(s))}${sel ? "へ移動" : "に置く職員・車を選ぶ"}"` : ""}>${c ? carH(c) : `<i>${sel ? "ここへ" : can() ? "＋空き" : "空き"}</i>`}<small>${esc(s.name)}${s.pub ? " 公用" : ""}</small></div>`; };
     const lead = ["", "職員が来る前、公用車だけの置き場です。", "①のところへ、出勤した職員の車が入ります。", "職員が公用車に乗って各部署へ向かいます。公用車をつかんで行き先の区画へ動かしてください。空いた区画（点線）には職員の車も置けます。"][ui.sc];
-    return `${scH()}<p class="w note scl">毎週${W[ui.day]}曜はこの形です。${lead}</p><div class="w days">${W.map((w, d) => `<button data-day="${d}" aria-pressed="${d === ui.day}"><b>${w}</b><span class="${wt(RR[d]).length ? "bad" : ""}">${wt(RR[d]).length ? "未定" + wt(RR[d]).length : "空き" + free(RR[d])}</span></button>`).join("")}</div>
- ${er.length + net.length ? `<div class="w"><div class="errbox" role="alert" data-park-issues><b>⚠ ${W[ui.day]}曜の${NO[ui.sc]}${SC[ui.sc]}にエラーがあります</b><ul>${[...net, ...er].map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div></div>` : ""}
+    const F = fitCols(A), areaH = (a) => `<section class="area${a.map ? "" : " sm"}" data-area-box="${esc(a.id)}" style="--c:${a.dept ? col(a.dept) : "#d5dae0"}"><h3><b>${esc(a.name)}</b><span><em>空き </em>${fr(r, a)}／${spotsIn(a).length}台${can() ? ` <button class="plus" data-cnt="1" data-a="${esc(a.id)}" data-plus aria-label="${esc(a.name)}の区画を1台増やす">＋<em> 増やす</em></button>` : ""}</span></h3>${a.map ? mapH(a, slotH) : ""}<div class="lot">${a.map ? spotsIn(a).filter((s) => !s.p).map(slotH).join("") : spotsIn(a).map(slotH).join("")}</div></section>`;
+    const erH = er.length + net.length ? `<div class="w"><div class="errbox" role="alert" data-park-issues><b>⚠ ${W[ui.day]}曜の${NO[ui.sc]}「${SC[ui.sc]}」にエラーがあります</b><ul>${[...net, ...er].map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div></div>` : "";
+    const offH = `<div class="w offp" data-drop="off" data-park-off><h2>${ui.sc === 3 ? "出たままの公用車・来ない車" : "来ない車（公休・外出）"} ${o0.length}台</h2><div class="chips">${o0.map(carH).join("") || `<span class="note">${ui.sc === 3 ? "公用車をここへ動かすと、出たまま（どこにも停めない）になります" : "車をここへ動かすと、その曜日は来ない車になります"}</span>`}</div></div>`;
+    return `${F ? '<div class="w fbar">' : ""}${scH()}<p class="w note scl">毎週${W[ui.day]}曜はこの形です。${lead}</p><div class="w days">${W.map((w, d) => `<button data-day="${d}" aria-pressed="${d === ui.day}"><b>${w}</b><span class="${wt(RR[d]).length ? "bad" : ""}">${wt(RR[d]).length ? "未定" + wt(RR[d]).length : "空き" + free(RR[d])}</span></button>`).join("")}</div>
+ ${F ? "</div>" : erH}
  <div class="road${sel ? " pick" : ""}"><div class="w lotg"><div class="side" data-side>
- ${ui.sc === 3 ? moveH(r) : ""} <div class="pool${w0.length ? " warn" : ""}" data-drop="wait" data-park-wait><h2>${w0.length ? `場所が未定 ${w0.length}台` : ui.sc === 1 ? "公用車の場所は全部決まっています" : "全員の場所が決まっています"}</h2><div class="chips">${w0.map(carH).join("")}</div>${can() ? `<p class="hint">${ui.sc === 1 ? "公用車をつかんで動かすか、空いている区画を押して選びます。" : `空いている区画を押すと、${W[ui.day]}曜に出勤する職員${ui.sc === 3 ? "・公用車" : ""}を選んで置けます。`}</p>` : ""}${r.later.length ? `<p class="hint" data-later>公用車が出たあと（③）に停める人：${esc(nm(r.later))}</p>` : ""}</div>
- ${can() && ui.sc > 1 ? staffH(r) : ""}</div><div class="lots">
- ${A.map((a) => `<section class="area"><h3>${esc(a.name)}<span>空き ${fr(r, a)}／${spotsIn(a).length}台${can() ? ` <button class="plus" data-cnt="1" data-a="${esc(a.id)}" data-plus aria-label="${esc(a.name)}の区画を1台増やす">＋ 増やす</button>` : ""}</span></h3>${a.map ? mapH(a, slotH) : ""}<div class="lot">${a.map ? spotsIn(a).filter((s) => !s.p).map(slotH).join("") : spotsIn(a).map(slotH).join("")}</div></section>`).join("")}</div></div></div>
- <div class="w offp" data-drop="off" data-park-off><h2>${ui.sc === 3 ? "出たままの公用車・来ない車" : "来ない車（公休・外出）"} ${o0.length}台</h2><div class="chips">${o0.map(carH).join("") || '<span class="note">${ui.sc === 3 ? "公用車をここへ動かすと、出たまま（どこにも停めない）になります" : "車をここへ動かすと、その曜日は来ない車になります"}</span>'}</div></div>
+ ${F ? erH : ""}${ui.sc === 3 ? moveH(r) : ""} <div class="pool${w0.length ? " warn" : ""}" data-drop="wait" data-park-wait><h2>${w0.length ? `場所が未定 ${w0.length}台` : ui.sc === 1 ? "公用車の場所は全部決まっています" : "全員の場所が決まっています"}</h2><div class="chips">${w0.map(carH).join("")}</div>${can() ? `<p class="hint">${ui.sc === 1 ? "公用車をつかんで動かすか、空いている区画を押して選びます。" : `空いている区画を押すと、${W[ui.day]}曜に出勤する職員${ui.sc === 3 ? "・公用車" : ""}を選んで置けます。`}</p>` : ""}${r.later.length ? `<p class="hint" data-later>公用車が出たあと（③）に停める人：${esc(nm(r.later))}</p>` : ""}</div>
+ ${can() && F && ui.sc < 3 && w0.length ? '<button class="main fauto" data-act="auto">空きに自動で入れる</button>' : ""}${can() && ui.sc > 1 ? staffH(r) : ""}${F ? offH : ""}</div><div class="lots${F ? " fit" : ""}">
+ ${F ? F.map((l) => `<div class="fcol">${l.map(areaH).join("")}</div>`).join("") : A.map(areaH).join("")}</div></div></div>
+ ${F ? "" : offH}
  ${can() ? `<div class="w tools row"><button class="main" data-act="auto">${ui.sc === 3 ? "所属の部署へ自動で動かす" : "空きに自動で入れる"}</button><button data-act="autoW">月〜金の①〜③をまとめて自動</button><button data-act="home">${ui.sc === 3 ? "③の移動をやり直す" : W[ui.day] + "曜を定位置に戻す"}</button><button data-act="toAll">${W[ui.day]}曜の配置を月〜金に写す</button><button data-act="addArea">${site() ? esc(dn(site())) + "に" : ""}駐車場を追加</button></div>
- <p class="w note">空いている区画を押すと、その曜日に出勤する職員（「車通勤」のチェックがない人も）と未定の車から選べます。車をタップして、移動先をタップ。長押し（マウスはドラッグ）でそのまま動かせます。車がいる場所を選ぶと入れ替わります。白い車体が公用車、「軽」の札が軽自動車です。職員の休みがない、いつもの曜日の配置です（休みの人の分も場所を取ってあります）。車の色は所属の部署です。自動では停める所の駐車場にだけ入り、通勤車は「公用」に、普通車は「軽のみ」の区画に入りません。</p>` : `<p class="w note">職員の休みがない、いつもの曜日の配置です。白い車体が公用車、「軽」の札が軽自動車です。</p>`}`;
+ <p class="w note">空いている区画を押すと、その曜日に出勤する職員（「車通勤」のチェックがない人も）と未定の車から選べます。車をタップして、移動先をタップ。長押し（マウスはドラッグ）でそのまま動かせます。車がいる場所を選ぶと入れ替わります。白い車体が公用車、「軽」の札が軽自動車です。職員の休みがない、いつもの曜日の配置です（休みの人の分も場所を取ってあります）。車の色は所属の部署です。パソコンの「すべて」は全部の駐車場を1画面に出します（部署のボタンを押すと、その部署だけ大きく出ます）。自動では停める所の駐車場にだけ入り、通勤車は「公用」に、普通車は「軽のみ」の区画に入りません。</p>` : `<p class="w note">職員の休みがない、いつもの曜日の配置です。白い車体が公用車、「軽」の札が軽自動車です。</p>`}`;
   }
   function vOff() {
     const RR = W.map((_, d) => resolve(d)), all = cars();
@@ -313,7 +334,7 @@
     if (drag || pdown) { dirty = true; return; }
     const a = document.activeElement;
     if (a && $("view").contains(a) && a.matches("input:not([type=checkbox])")) dirty = true;
-    else { dirty = false; const sy = (document.querySelector("[data-side]") || {}).scrollTop || 0, mx = {}; document.querySelectorAll("[data-park-map]").forEach((m) => (mx[m.dataset.parkMap] = m.scrollLeft)); $("view").innerHTML = { lot: vLot, off: vOff, sum: vSum, set: vSet }[ui.tab](); document.querySelectorAll("[data-park-map]").forEach((m) => (m.scrollLeft = m.dataset.parkMap in mx ? mx[m.dataset.parkMap] : 1e4)); const sd = document.querySelector("[data-side]"); if (sd) sd.scrollTop = sy; }
+    else { dirty = false; const sy = (document.querySelector("[data-side]") || {}).scrollTop || 0, mx = {}; document.querySelectorAll("[data-park-map]").forEach((m) => (mx[m.dataset.parkMap] = m.scrollLeft)); $("view").innerHTML = { lot: vLot, off: vOff, sum: vSum, set: vSet }[ui.tab](); document.querySelectorAll("[data-park-map]").forEach((m) => (m.scrollLeft = m.dataset.parkMap in mx ? mx[m.dataset.parkMap] : 1e4)); const sd = document.querySelector("[data-side]"); if (sd) sd.scrollTop = sy; fitH(); }
     const F = ui.tab !== "set"; $("sites").hidden = !F;
     if (F) { const x = $("sites").scrollLeft; $("sites").innerHTML = [{ id: "", name: "すべて" }, ...conf().depts].map((d) => `<button data-site="${esc(d.id)}" aria-pressed="${d.id === site()}">${esc(d.name)}</button>`).join(""); $("sites").scrollLeft = x; }
     $("ro").hidden = can(); $("undo").disabled = !undo.length || !can();
@@ -419,6 +440,7 @@
   document.addEventListener("touchmove", (e) => { if (drag) e.preventDefault(); }, { passive: false });
   document.addEventListener("contextmenu", (e) => { if (e.target.closest && e.target.closest(".car")) e.preventDefault(); });
 
+  let rz; addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => R && ui.tab === "lot" && render(), 200); });
   window.__parkDebug = { resolve: (d) => resolve(d), view: (d, sc) => view(d, sc), get: (p) => get(p), cars: (d) => cars(d) };
   H.ready.then(() => { load(); setTimeout(resendAll, 1500);
     setInterval(() => { if (R && !Object.keys(pend).length && !sel && !drag && document.visibilityState !== "hidden") load(true); }, 60000); });

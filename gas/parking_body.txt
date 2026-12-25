@@ -7,12 +7,27 @@
 .pks{overflow:auto;padding:12px 16px calc(16px + env(safe-area-inset-bottom))}
 .pks section{border:2px solid var(--c,#c4201d);border-radius:12px;padding:8px 10px 10px;margin-bottom:12px}.pks h3{font-size:15px;margin:0 0 8px}
 .pk{display:flex;flex-wrap:wrap;gap:8px}.pk button{min-height:44px;font-size:16px;border-left:6px solid var(--c)}.pk small{margin-left:5px;font-size:12px}
-.stf{margin-top:10px}.stf h4{font-size:13px;margin:8px 0 4px;color:#ffffffd0}.stfb{width:100%;text-align:left;background:transparent;color:#fff;border-color:#ffffff50;font-weight:700}
+.stf{margin-top:10px}.stf h4{font-size:13px;margin:12px 0 6px;color:#16181c;background:var(--c);border-radius:6px;padding:3px 10px}.stfb{width:100%;text-align:left;background:transparent;color:#fff;border-color:#ffffff50;font-weight:700}
 #view .car{cursor:grab}.ghost{cursor:grabbing}
 @media(min-width:1000px){.w.lotg{max-width:1400px;display:grid;grid-template-columns:290px minmax(0,1fr);gap:18px;align-items:start}.side{position:sticky;top:8px;max-height:calc(100vh - 16px);overflow:auto}.lots .area:first-child{margin-top:0}}
 .scs{display:flex;align-items:center;gap:6px;padding-top:10px}.scs button{flex:1;min-height:46px;padding:4px 6px}.scs button[aria-pressed=true]{background:#0b55c4;color:#fff;border-color:#0b55c4}.scs i{font-style:normal;color:#8a919c;font-size:12px}.scs .bad{margin-left:4px;color:#c4201d}.scs [aria-pressed=true] .bad{color:#ffd84a}@media(max-width:760px){.scs button{font-size:13px}.scs{gap:3px}}
-.scl{margin-top:6px}.mvl{margin-bottom:10px;border-color:#7fe0a0}.mvr{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;padding:8px 0;border-top:1px solid #ffffff30;font-size:14px}.mvr select{grid-column:1/-1;min-height:40px;font-size:15px}
+.scl{margin-top:6px}.mvl{margin-bottom:10px;border-color:#7fe0a0}.mvr{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;padding:8px 0;border-top:1px solid #ffffff30;font-size:14px}.mvr select{grid-column:1/-1;min-height:40px;font-size:15px;color:#16181c;background:#fff}
 .slot.mvd{box-shadow:inset 0 0 0 3px #7fe0a0}.slot.went{border-style:dashed}
+.lots .area{border:3px solid var(--c);border-radius:14px;background:#ffffff0d;padding:0 10px 12px;margin-top:28px;overflow:hidden}
+.lots .area h3{background:var(--c);color:#16181c;margin:0 -10px 10px;padding:8px 12px;align-items:center}.lots .area h3 b{font-size:19px}.lots .area h3 .plus{color:#16181c;border-color:#16181c80;background:#ffffff80}
+@media(max-width:760px){.lots .area{padding:0 5px 10px;border-width:2px}.lots .area h3{margin:0 -5px 8px}}
+/* 全部を1画面に（パソコン） */
+.fbar{max-width:1900px!important;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:0 14px;align-items:center;padding-block:4px 8px}.fbar>.w{padding:0;max-width:none;margin:0}.fbar .scl{display:none}.fbar .days button{padding-block:3px;min-height:46px}
+.w.lotg:has(.fit){max-width:1900px;grid-template-columns:250px minmax(0,1fr);gap:12px;padding-inline:10px}.road:has(.fit){padding-block:8px}
+.w.lotg:has(.fit) .side{--sh:0px}.side .errbox{margin-bottom:8px;font-size:13px;padding:8px 10px}.side>.w{padding:0}.side .offp{color:#fff;border:2px dashed #ffffff70;border-radius:10px;padding:8px 10px;margin-top:10px}.side .offp .note{color:#ffffffd0}.fauto{width:100%;margin-top:8px}
+.lots.fit{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,1.05fr);gap:8px;align-items:start;--gp:10px;--mn:0px;--th:6px}.area h3 em{font-style:normal}.fcol{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0}.fcol .area{grid-column:span 2}.fcol .area.sm{grid-column:span 1}.fit .sm em{display:none}.lots.fit .sm h3 b{font-size:13px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.lots.fit .sm h3{gap:4px}.lots.fit .sm h3 b{font-size:12px;min-width:0;letter-spacing:-.05em}.lots.fit .sm h3 span{font-size:11px;flex:none}.lots.fit .sm .plus{min-width:0;padding:0 6px}
+.lots.fit .area{margin:0;padding:0 5px 4px;border-width:2px;border-radius:10px}.lots.fit .area h3{margin:0 -5px 4px;padding:2px 8px}.lots.fit .area h3 b{font-size:15px}.lots.fit .area h3 span{font-size:12px;white-space:nowrap}.lots.fit .plus{min-height:26px;padding:0 7px;font-size:11px;margin-left:4px}
+.fit .mapw{margin:0;padding:0;overflow:visible}.fit .map{min-width:0;padding:1px;grid-auto-columns:minmax(0,1fr)}.fit .bld{min-height:0;font-size:13px}
+.fit .slot,.fit .lot .slot{height:auto;min-height:0;padding:2px 2px 13px}.fit .lot{margin:0;row-gap:4px;grid-template-columns:repeat(5,minmax(0,1fr))}.fit .lot .slot{height:var(--rh);border-width:2px}
+.fit .slot>small{font-size:10px;line-height:11px;bottom:0;white-space:nowrap}.fit .slot>i{inset:calc((var(--rh,78px) - 26px)/2) 0 auto;font-size:11px;line-height:13px}
+.fit .car{min-height:0;border-radius:7px;padding:0 1px;font-size:12px;line-height:1.05;box-shadow:0 2px 0 #0006,inset 0 0 0 1px #0002;overflow:hidden;word-break:break-all}.fit .car::before,.fit .car::after{display:none}.fit .car.pub{background:linear-gradient(90deg,var(--c) 0 7%,#fff 7% 93%,var(--c) 93%)}.fit .car .kei{font-size:9px;top:0;right:1px;padding:0 1px}
+.fit .sm .lot{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:1500px){.fit .car{font-size:10px;letter-spacing:-.05em}}
 </style>
 <header><div class="w"><div class="t"><h1>🅿 駐車場わりあて<span id="pend"></span></h1><button id="undo" disabled>元に戻す</button><span id="sghChipSlot"></span></div>
 <nav id="tabs" aria-label="画面"><button data-tab="lot">配置</button><button data-tab="off">来る曜日</button><button data-tab="sum">一覧表</button><button data-tab="set">登録</button></nav></div></header>
