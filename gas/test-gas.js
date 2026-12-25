@@ -1160,8 +1160,7 @@ async function bootstrap() {
     assert.deepStrictEqual(Object.keys(g0.pat), ["1", "2", "3", "4", "5"], "月〜金の曜日ごと"); assert.strictEqual(g0.conf.spots.length, 48, "はじめの区画は48台分（嫁島23・津田4・川津7・あいのて7・放デイ6・リベルタ1）"); assert.strictEqual(g0.canEdit, true);
     const car = (r, id) => r.cars.find((c) => c.id === id);
     assert.ok(car(g0, "s:日野").kei && !car(g0, "s:日野").pub && !car(g0, "s:八壁").kei && !car(g0, "s:白戸"), "車通勤の人だけ・軽");
-    { const o = (n) => g0.others.find((c) => c.name === n), sh = o("白戸"), live = m.staff.filter((x) => !(x.retireDate && x.retireDate <= mon)); assert.ok(sh.nc && sh.id === "p:白戸" && !sh.pub && !o("日野") && !o("八壁"), "車通勤のチェックがない職員は別に");
-      for (const x of live) assert.ok(x.commute || o(x.name), x.name + " も選べる"); assert.strictEqual(g0.others.length, new Set(g0.others.map((c) => c.id)).size, "二重に出ない"); const f = live.find((x) => !x.commute && (x.offDays || []).some((w) => w > 0 && w < 6)); if (f) assert.ok(o(f.name).offW.length <= f.offDays.length); }
+    { const names = new Set([...m.staff, ...((await admin.call("kv.get", "v3:master")) || {}).value?.staff || []].filter((x) => x.commute).map((x) => x.name)); assert.ok(!("others" in g0)); for (const c of g0.cars) assert.ok(c.pub ? c.id.startsWith("v:") : c.id === "s:" + c.name && names.has(c.name), c.name + " は車通勤のチェックがある人だけ"); }
     assert.ok(car(g0, "v:" + m.vehicles[0].name).pub && car(g0, "v:" + m.vehicles[0].name).kei, "公用車");
     assert.strictEqual(g0.conf.depts.find((d) => d.id === car(g0, "s:日野").dept).name, m.departments.find((d) => d.id === S("日野").deptId).name, "部署は送迎表と同じ");
     { // 2026-12-25 依頼者：公用車の朝の置き場（トラッキー川津・ノンタンあいのて・ドラ リベルタ・ほかは嫁島・放デイの車は放デイ）と、嫁島に出勤して公用車で移動する職員。どちらも送迎表で変えられる

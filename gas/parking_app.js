@@ -38,16 +38,16 @@
   const mine = (c) => !site() || c.dept === site();
   const shown = () => { const A = conf().areas, f = A.filter((a) => a.dept === site()); return site() && f.length ? f : A; };
   const spotsIn = (a) => conf().spots.filter((s) => s.area === a.id);
-  // R.others＝「車通勤」のチェックがない職員（id は p:名前・nc）。区画に置いた曜日だけ車として出る
+  // 駐車場に出す職員は「車通勤」にチェックがある人だけ（2026-12-25 依頼者）。だれの車がどこにあるかを見る画面なので、公用車に乗っていく人は扱わない
   const S0 = () => new Set(conf().spots.map((s) => s.id)), nameKey = (id) => id.replace(/^s:/, "p:");
-  const cars = (d, x) => { if (!R) return []; const S = S0(), xs = x ? [x] : (d != null ? [d] : W.map((_, i) => i)).map(day); return allCars(d).filter((c) => !c.nc || xs.some((x) => S.has(x.at[c.id]) || S.has((x.mv[c.id] || {}).to))); };
+  const cars = (d) => allCars(d);
   const allCars = (d) => { if (!R) return []; const C = conf(); if (AR !== R || AC !== C) { AR = R; AC = C; AM = {}; } const k = d == null ? "x" : d; return (AM[k] = AM[k] || allCars0(d)).slice(); };
   const allCars0 = (d) => { const C = conf(), o = C.depts.map((d) => d.id);
-    return [...R.cars, ...(R.others || [])].map((c) => ({ ...c, dept: (d != null && c.deptBy && c.deptBy[d + 1]) || c.dept, home: C.homes[c.id] || null })).sort((a, b) => (o.indexOf(a.dept) + 1 || 99) - (o.indexOf(b.dept) + 1 || 99) || b.pub - a.pub || a.name.localeCompare(b.name, "ja")); };
+    return R.cars.map((c) => ({ ...c, dept: (d != null && c.deptBy && c.deptBy[d + 1]) || c.dept, home: C.homes[c.id] || null })).sort((a, b) => (o.indexOf(a.dept) + 1 || 99) - (o.indexOf(b.dept) + 1 || 99) || b.pub - a.pub || a.name.localeCompare(b.name, "ja")); };
   const dp = (d) => "park/pat/" + (d + 1);
   const day = (d) => { const x = get(dp(d)) || {}; return { off: { ...(x.off || {}) }, at: { ...(x.at || {}) }, mv: { ...(x.mv || {}) } }; };
   const col = (id) => COL[Math.max(0, conf().depts.findIndex((d) => d.id === id)) % COL.length];
-  const absentOf = (c, d) => c.nc ? (c.offW.includes(d + 1) ? "公休" : "") : ((R && R.absent[d + 1]) || {})[c.id] || "";
+  const absentOf = (c, d) => ((R && R.absent[d + 1]) || {})[c.id] || "";
   const isOff = (c, x, d) => (c.id in x.off ? !!x.off[c.id] : !!absentOf(c, d));
   const keiOk = (c, s) => !s.kei || c.kei;
 
@@ -55,10 +55,11 @@
   const away = (c) => { const o = R.cars.find((x) => x.id === c.id), s = conf().spots.find((x) => x.id === c.home), a = s && areaOf(s); return !!(o && o.dept !== c.dept && a && a.dept && a.dept !== c.dept); };
   function resolve(d, x) {
     x = x || day(d);
-    const S = new Set(conf().spots.map((s) => s.id)), by = {}, at = {}, wait = [], off = [], imp = [];
-    for (const c of cars(d, x)) {
+    const S = new Set(conf().spots.map((s) => s.id)), by = {}, at = {}, wait = [], off = [], imp = [], all = cars(d);
+    for (const c of all) {
       if (isOff(c, x, d)) { off.push(c); continue; }
-      const p = nameKey(c.id); if (!c.nc && !(c.id in x.at) && S.has(x.at[p])) x.at[c.id] = x.at[p]; if (!c.nc && !(c.id in x.at) && !(c.id in x.mv) && x.mv[p]) { x.mv[c.id] = x.mv[p]; x.at[c.id] = null; }   // 置いたあとで「車通勤」にチェックした人は、そのままの場所
+      // 前の版で、チェックなしのまま置いた場所（p:名前）→ チェックすると、そこが空いていればそのままの場所
+      const p = nameKey(c.id); if (p !== c.id && !(c.id in x.at)) { const o = x.at[p]; if (S.has(o)) { if (!all.some((k) => k.id !== c.id && x.at[k.id] === o && !isOff(k, x, d))) x.at[c.id] = o; } else if (!(c.id in x.mv) && x.mv[p]) { x.mv[c.id] = x.mv[p]; x.at[c.id] = null; } }
       if (c.id in x.at && (x.at[c.id] === null || S.has(x.at[c.id]))) { const s = x.at[c.id]; if (s && !by[s]) { by[s] = c; at[c.id] = s; } else wait.push(c); }
       else imp.push(c);
     }
@@ -67,7 +68,7 @@
   }
 
   /* 朝の3つの場面（2026-12-25 依頼者「朝一の配置、自車が全くない状態から、職員が各部署に出勤して、それぞれの部署に向かって公用車が移動していく」）
-     ①朝いちばん＝公用車だけ（at） ②職員が出勤＝①＋職員の車（at） ③公用車が移動＝②から mv={車:{to:区画|"out", who:乗っていく人}} だけ動く。
+     ①朝いちばん＝公用車だけ（at） ②職員が出勤＝①＋職員の車（at） ③公用車が移動＝②から mv={車:{to:区画|"out"}} だけ動く。
      公用車が出たあとの区画に停める職員は at なしで mv だけ（later） */
   function view(d, sc, x) {
     const r = resolve(d, x), mv = r.x.mv, S = S0(); sc = sc || ui.sc;
@@ -146,12 +147,11 @@
 
   function put(r, id, to) {   // to: 区画のID・null＝未定・"off"＝休み
     const x = r.x, c = allCars().find((c) => c.id === id); if (!c) return;
-    const tw = (c.nc ? "s:" : "p:") + id.slice(2); if (!c.pub) { delete x.at[tw]; delete x.off[tw]; delete x.mv[tw]; delete x.mv[id]; } else if (to === "off") delete x.mv[id];   // 同じ人の、車通勤のチェックを変える前の指定は残さない
-    if (c.nc && (!to || to === "off")) { delete x.at[id]; delete x.off[id]; return; }   // 車通勤でない職員は、外すと車ではなくなる
+    const tw = "p:" + id.slice(2); if (!c.pub) { delete x.at[tw]; delete x.off[tw]; delete x.mv[tw]; delete x.mv[id]; } else if (to === "off") delete x.mv[id];   // 同じ人の、車通勤のチェックを変える前の指定は残さない
     if (to === "off") { x.off[id] = true; delete x.at[id]; return; }
     const from = r.at[id] || null;
     x.off[id] = false;
-    if (to) { const o = r.by[to]; if (o && o.id !== id) { if (o.nc && !from) delete x.at[o.id]; else x.at[o.id] = from; } }
+    if (to) { const o = r.by[to]; if (o && o.id !== id) { x.at[o.id] = from; } }
     x.at[id] = to;
   }
   // 送迎表の固定休と同じになった指定は外す（固定休が変わったら、そちらに合わせる）
@@ -170,22 +170,21 @@
     }
     if (o && o.id !== id) return `「${sl(conf().spots.find((s) => s.id === to))}」には${o.name}の車がいます。空いている区画へ動かしてください`;
     if (!to || to === "off" || !b.by[to] || b.by[to].id === id) { put(b, id, to); return ""; }
-    put(b, id, null); if (!c.nc) x.at[id] = null; x.off[id] = false; x.mv[id] = { to }; return "";   // 公用車が出たあとの区画に停める
+    put(b, id, null); x.at[id] = null; x.off[id] = false; x.mv[id] = { to }; return "";   // 公用車が出たあとの区画に停める
   }
   function move(id, to) {
     const d = ui.day, r = view(d), c = allCars().find((x) => x.id === id); sel = null; if (!c) return render();
     if (to && to !== "off" && r.at[id] === to) return render();
-    if (c.nc && (!to || to === "off") && !(id in r.x.at) && !(id in r.x.mv)) return render();   // まだ置いていない職員を元の所へ戻した
     const s = to && to !== "off" && conf().spots.find((x) => x.id === to);
     if (ui.sc === 3) { const er = put3(r, id, to); if (er) { toast(er); return render(); }
       commit({ [dp(d)]: tidy(r.x, d) }, true, `③ ${c.name} → ${s ? sl(s) : to === "off" ? (c.pub ? "出たまま" : "来ない") : c.pub ? "動かさない" : "未定"}`);
       if (s && !keiOk(c, s)) toast(`「${sl(s)}」は軽のみの区画です（${c.name}は普通車）`); else if (s && !c.pub && r.x.mv[id]) toast(`${c.name}は、公用車が出たあとに「${sl(s)}」に停めます`); return; }
     const b = r.base, o = s && b.by[to], back = o && conf().spots.find((x) => x.id === b.at[id]);   // 入れ替わる車と、その行き先
     put(b, id, to);
-    commit({ [dp(d)]: tidy(b.x, d) }, true, `${c.name} → ${c.nc && !s ? "外す" : to === "off" ? "来ない" : s ? sl(s) : "未定"}`);
+    commit({ [dp(d)]: tidy(b.x, d) }, true, `${c.name} → ${to === "off" ? "来ない" : s ? sl(s) : "未定"}`);
     if (s && !keiOk(c, s)) toast(`「${sl(s)}」は軽のみの区画です（${c.name}は普通車）`);
     else if (o && back && !keiOk(o, back)) toast(`「${sl(back)}」は軽のみの区画です（入れ替わった${o.name}は普通車）`);
-    else if (ui.sc === 1 && o && !o.pub) toast(`②でここに停める${o.name}の車は、${back ? "「" + sl(back) + "」に入れ替わりました" : o.nc ? "外れました" : "未定になりました"}`);
+    else if (ui.sc === 1 && o && !o.pub) toast(`②でここに停める${o.name}の車は、${back ? "「" + sl(back) + "」に入れ替わりました" : "未定になりました"}`);
   }
   function auto(d, sc, x) {
     sc = sc || ui.sc; if (sc === 3) return auto3(d, x);
@@ -221,7 +220,6 @@
       const full = auto3(d).rest.filter((c) => c.pub && !bad.has(c.id)); for (const D of C.depts) { const l = full.filter((c) => goal(c) === D.id); if (l.length) out.push(`${D.name}：公用車が来る区画が${l.length}台分足りません：${names(l)}`); }
       const w = r.wait.filter((c) => mine(c) && !bad.has(c.id)), p = w.filter((c) => c.pub), q = w.filter((c) => !c.pub);
       if (p.length) out.push(`①で場所が決まっていない公用車：${names(p)}`); if (q.length) out.push(`停める所がまだない職員：${names(q)}`);
-      const who = {}; for (const c of r.moved) { const n = r.x.mv[c.id].who; if (n) (who[n] = who[n] || []).push(c); } for (const n in who) if (who[n].length > 1) out.push(`${n}さんが2台以上に乗ることになっています：${names(who[n])}`);
       kei(); return out;
     }
     const wait = r.wait.filter(mine); if (!wait.length && !Object.keys(r.by).length) return [];
@@ -244,23 +242,13 @@
 
   // 建物のまわりの並びのまま出す駐車場（嫁島。area.map＝列の数・細い列・空きの行・建物の場所、区画の p＝[行, 列]）
   const mapH = (a, slotH) => { const m = a.map, B = m.box; return `${m.cols > 7 ? '<p class="maph">← 図は横に動かせます →</p>' : ""}<div class="mapw" data-park-map="${esc(a.id)}"><div class="map" style="grid-template-columns:${Array.from({ length: m.cols }, (_, i) => (i + 1 === m.thin ? "var(--th,14px)" : m.cols > 7 ? "minmax(var(--mn,66px),1fr)" : "minmax(var(--mn,54px),1fr)")).join(" ")};grid-template-rows:${Array.from({ length: Math.max(B[0] + B[2] - 1, ...spotsIn(a).map((s) => (s.p ? s.p[0] : 1))) }, (_, i) => (i + 1 === m.gap ? "var(--gp,24px)" : "var(--rh,78px)")).join(" ")}"><div class="bld" style="grid-area:${B[0]}/${B[1]}/span ${B[2]}/span ${B[3]}">たてもの</div>${spotsIn(a).filter((s) => s.p).map(slotH).join("")}</div></div>`; };
-  // その曜日に出勤していて、まだ区画に置いていない職員（車通勤のチェックがない人）。つかんで区画へ（2026-12-25 依頼者「ポインターで掴んで移動できるように」）。パソコンは駐車場の左にいつも見えている
   const wide = () => innerWidth >= 1000;
-  const freeStaff = (r) => allCars(ui.day).filter((c) => c.nc && !(c.id in r.at) && !r.wait.some((x) => x.id === c.id) && !(r.later || []).some((x) => x.id === c.id) && !absentOf(c, ui.day));
-  const deptsBy = (first) => [...conf().depts].sort((a, b) => (b.id === first) - (a.id === first));
-  function staffH(r) {
-    const l = freeStaff(r), D = deptsBy(site()), on = ui.staff == null ? wide() : ui.staff;
-    return `<div class="pool stf" data-drop="wait" data-park-staff><button class="stfb" data-stf aria-expanded="${on}">${on ? "▼" : "▶"} ${W[ui.day]}曜に出勤の職員 ${l.length}人</button>${on ? `<p class="hint">つかんで区画へ動かせます（スマホは長押し）。</p>` + [...D, null].map((d) => { const g = l.filter((c) => (d ? c.dept === d.id : !D.some((x) => x.id === c.dept))); return g.length ? `<h4 style="--c:${d ? col(d.id) : "#d5dae0"}">${esc(d ? d.name : "部署なし")}</h4><div class="chips">${g.map(carH).join("")}</div>` : ""; }).join("") : ""}</div>`;
-  }
   const scH = () => `<div class="w scs" role="group" aria-label="朝の場面">${[1, 2, 3].map((n) => `<button data-sc="${n}" aria-pressed="${ui.sc === n}"><b>${NO[n]} ${SC[n]}</b>${ui.tab === "lot" && issues(ui.day, n).length ? '<span class="bad">⚠</span>' : ""}</button>`).join('<i>▶</i>')}</div>`;
-  // ③の移動の一覧：どの公用車が、どこからどこへ・だれが乗っていくか
+  // ③の移動の一覧：どの公用車が、どこからどこへ
   function moveH(r) {
     const n = (id) => { const s = conf().spots.find((x) => x.id === id); return s ? sl(s) : ""; }, near = (c, id) => { const s = conf().spots.find((x) => x.id === id); return s && areaOf(s).dept === site(); };
     const l = r.moved.filter((c) => mine3(c) || near(c, r.x.mv[c.id].to)), yet = cars(ui.day).filter((c) => goal(c) && mine3(c) && r.base.at[c.id] && !r.x.mv[c.id]);
-    const ppl = [...new Set(allCars(ui.day).filter((c) => !c.pub && !isOff(c, r.x, ui.day)).map((c) => c.name))], at = (c) => { const s = conf().spots.find((x) => x.id === r.base.at[c.id]); return s && s.area; };
-    const sels = (c) => { const m = r.x.mv[c.id], here = Object.values(r.base.by).filter((o) => !o.pub && at(o) === at(c)).map((o) => o.name), oth = ppl.filter((x) => !here.includes(x)), op = (x) => `<option ${x === m.who ? "selected" : ""}>${esc(x)}</option>`;
-      return `<select data-who="${esc(c.id)}" aria-label="${esc(c.name)}に乗っていく人" ${can() ? "" : "disabled"}><option value="">（乗っていく人）</option>${m.who && !ppl.includes(m.who) ? op(m.who) : ""}${here.length ? `<optgroup label="同じ駐車場に停めた人">${here.map(op).join("")}</optgroup>` : ""}<optgroup label="出勤の職員">${oth.map(op).join("")}</optgroup></select>`; };
-    return `<div class="pool mvl" data-park-moves><h2>🚗 公用車の移動 ${l.length}台</h2>${l.map((c) => `<div class="mvr" data-move="${esc(c.id)}"><b>${esc(c.name)}</b><span>${esc(n(r.base.at[c.id]) || "未定")} → ${r.x.mv[c.id].to === "out" ? "出たまま" : esc(n(r.x.mv[c.id].to))}</span>${sels(c)}</div>`).join("") || '<p class="hint">まだ動かした公用車がありません。</p>'}${yet.length ? `<p class="hint">まだ動かしていない公用車：${yet.map((c) => `${esc(c.name)}（所属は${esc(dn(c.work))}）`).join("、")}</p>${can() ? '<button class="stfb" data-act="auto">所属の部署へ自動で動かす</button>' : ""}` : ""}</div>`;
+    return `<div class="pool mvl" data-park-moves><h2>🚗 公用車の移動 ${l.length}台</h2>${l.map((c) => `<div class="mvr" data-move="${esc(c.id)}"><b>${esc(c.name)}</b><span>${esc(n(r.base.at[c.id]) || "未定")} → ${r.x.mv[c.id].to === "out" ? "出たまま" : esc(n(r.x.mv[c.id].to))}</span></div>`).join("") || '<p class="hint">まだ動かした公用車がありません。</p>'}${yet.length ? `<p class="hint">まだ動かしていない公用車：${yet.map((c) => `${esc(c.name)}（所属は${esc(dn(c.work))}）`).join("、")}</p>${can() ? '<button class="stfb" data-act="auto">所属の部署へ自動で動かす</button>' : ""}` : ""}</div>`;
   }
   /* パソコンで「すべて」のとき：全部の駐車場をスクロールなしで1画面に（2026-12-25 依頼者「縦にスクロールすると分かりづらい　1画面を4分割」）。
      左＝大きい図（嫁島）、右の2列＝ほかの部署。マスの高さ --rh は残りの高さから（fitH）。小さければ部署のボタンでその部署だけ大きく */
@@ -292,12 +280,12 @@
     return `${F ? '<div class="w fbar">' : ""}${scH()}<p class="w note scl">毎週${W[ui.day]}曜はこの形です。${lead}</p><div class="w days">${W.map((w, d) => `<button data-day="${d}" aria-pressed="${d === ui.day}"><b>${w}</b><span class="${wt(RR[d]).length ? "bad" : ""}">${wt(RR[d]).length ? "未定" + wt(RR[d]).length : "空き" + free(RR[d])}</span></button>`).join("")}</div>
  ${F ? "</div>" : erH}
  <div class="road${sel ? " pick" : ""}"><div class="w lotg"><div class="side" data-side>
- ${F ? erH : ""}${ui.sc === 3 ? moveH(r) : ""} <div class="pool${w0.length ? " warn" : ""}" data-drop="wait" data-park-wait><h2>${w0.length ? `場所が未定 ${w0.length}台` : ui.sc === 1 ? "公用車の場所は全部決まっています" : "全員の場所が決まっています"}</h2><div class="chips">${w0.map(carH).join("")}</div>${can() ? `<p class="hint">${ui.sc === 1 ? "公用車をつかんで動かすか、空いている区画を押して選びます。" : `空いている区画を押すと、${W[ui.day]}曜に出勤する職員${ui.sc === 3 ? "・公用車" : ""}を選んで置けます。`}</p>` : ""}${r.later.length ? `<p class="hint" data-later>公用車が出たあと（③）に停める人：${esc(nm(r.later))}</p>` : ""}</div>
- ${can() && F && ui.sc < 3 && w0.length ? '<button class="main fauto" data-act="auto">空きに自動で入れる</button>' : ""}${can() && ui.sc > 1 ? staffH(r) : ""}${F ? offH : ""}</div><div class="lots${F ? " fit" : ""}">
+ ${F ? erH : ""}${ui.sc === 3 ? moveH(r) : ""} <div class="pool${w0.length ? " warn" : ""}" data-drop="wait" data-park-wait><h2>${w0.length ? `場所が未定 ${w0.length}台` : ui.sc === 1 ? "公用車の場所は全部決まっています" : "全員の場所が決まっています"}</h2><div class="chips">${w0.map(carH).join("")}</div>${can() ? `<p class="hint">${ui.sc === 1 ? "公用車をつかんで動かすか、空いている区画を押して選びます。" : `空いている区画を押すと、未定の人${ui.sc === 3 ? "・公用車" : ""}を選んで置けます。出るのは、職員のタブで「車通勤」にチェックがある人だけです。`}</p>` : ""}${r.later.length ? `<p class="hint" data-later>公用車が出たあと（③）に停める人：${esc(nm(r.later))}</p>` : ""}</div>
+ ${can() && F && ui.sc < 3 && w0.length ? '<button class="main fauto" data-act="auto">空きに自動で入れる</button>' : ""}${F ? offH : ""}</div><div class="lots${F ? " fit" : ""}">
  ${F ? F.map((l) => `<div class="fcol">${l.map(areaH).join("")}</div>`).join("") : A.map(areaH).join("")}</div></div></div>
  ${F ? "" : offH}
  ${can() ? `<div class="w tools row"><button class="main" data-act="auto">${ui.sc === 3 ? "所属の部署へ自動で動かす" : "空きに自動で入れる"}</button><button data-act="autoW">月〜金の①〜③をまとめて自動</button><button data-act="home">${ui.sc === 3 ? "③の移動をやり直す" : W[ui.day] + "曜を定位置に戻す"}</button><button data-act="toAll">${W[ui.day]}曜の配置を月〜金に写す</button><button data-act="addArea">${site() ? esc(dn(site())) + "に" : ""}駐車場を追加</button></div>
- <p class="w note">空いている区画を押すと、その曜日に出勤する職員（「車通勤」のチェックがない人も）と未定の車から選べます。車をタップして、移動先をタップ。長押し（マウスはドラッグ）でそのまま動かせます。車がいる場所を選ぶと入れ替わります。白い車体が公用車、「軽」の札が軽自動車です。職員の休みがない、いつもの曜日の配置です（休みの人の分も場所を取ってあります）。車の色は所属の部署です。パソコンの「すべて」は全部の駐車場を1画面に出します（部署のボタンを押すと、その部署だけ大きく出ます）。自動では停める所の駐車場にだけ入り、通勤車は「公用」に、普通車は「軽のみ」の区画に入りません。</p>` : `<p class="w note">職員の休みがない、いつもの曜日の配置です。白い車体が公用車、「軽」の札が軽自動車です。</p>`}`;
+ <p class="w note">空いている区画を押すと、場所が未定の車から選べます。職員は、送迎表の職員のタブで「車通勤」にチェックがある人だけ出ます。車をタップして、移動先をタップ。長押し（マウスはドラッグ）でそのまま動かせます。車がいる場所を選ぶと入れ替わります。白い車体が公用車、「軽」の札が軽自動車です。職員の休みがない、いつもの曜日の配置です（休みの人の分も場所を取ってあります）。車の色は所属の部署です。パソコンの「すべて」は全部の駐車場を1画面に出します（部署のボタンを押すと、その部署だけ大きく出ます）。自動では停める所の駐車場にだけ入り、通勤車は「公用」に、普通車は「軽のみ」の区画に入りません。</p>` : `<p class="w note">職員の休みがない、いつもの曜日の配置です。白い車体が公用車、「軽」の札が軽自動車です。</p>`}`;
   }
   function vOff() {
     const RR = W.map((_, d) => resolve(d)), all = cars();
@@ -314,7 +302,7 @@
  <p class="note lead">コピーした表は、そのままExcelに貼り付けられます。</p></div>`;
   }
   function vSet() {
-    const C = conf(), all = cars().filter((c) => !c.nc), dis = can() ? "" : "disabled";
+    const C = conf(), all = cars(), dis = can() ? "" : "disabled";
     return `<div class="w"><section class="s"><h2>車 ${all.length}台</h2><p class="note" style="margin:6px 0 10px"><b data-park-from>送迎表（${esc(R.from || "新体制版")}）とりんく・ぷれいす版の一覧から出しています。</b>公用車＝車両のタブの車（全部）、通勤車＝職員のタブで「車通勤」にチェックした人です（チェックがない人も、配置の画面で空いている区画を押すと選んで置けます）。名前・部署・軽／普通車も送迎表で変えます。<b>停める所</b>は、公用車は車両のタブの「朝の置き場」、職員は職員のタブの「車通勤」の下で選びます（いつもは「停:自部署」。嫁島に出勤してから公用車で移動する人は「停:嫁島」）。ここでは定位置（いつもの区画）を決めます。</p><p style="margin-bottom:10px"><button data-act="reread">🔄 送迎表の一覧を読み直す</button></p>
  <table class="carlist"><tbody>${all.map((c) => `<tr data-car-row="${esc(c.id)}"><td><span class="dot" style="--c:${col(c.work || c.dept)}"></span>${esc(c.name)}</td><td class="note">${c.work ? esc(dn(c.dept)) + "に停める（所属は" + esc(dn(c.work)) + "）" : esc(dn(c.dept))}${c.deptBy ? "（" + W.map((w, d) => (c.deptBy[d + 1] ? w + "曜は" + esc(dn(c.deptBy[d + 1])) : "")).filter(Boolean).join("・") + "）" : ""}・${c.pub ? "公用車" : "通勤車"}・${c.kei ? "軽" : "普通車"}</td><td><select data-home="${esc(c.id)}" aria-label="${esc(c.name)}の定位置" ${dis}><option value="">定位置なし（空いた所）</option>${C.spots.map((s) => { const o = all.find((x) => x.home === s.id && x.id !== c.id); return `<option value="${esc(s.id)}" ${s.id === c.home ? "selected" : ""}>${esc(sl(s))}${s.kei ? "（軽のみ）" : ""}${o ? "（" + esc(o.name) + "）" : ""}</option>`; }).join("")}</select></td></tr>`).join("") || '<tr><td class="note">まだ車がありません</td></tr>'}</tbody></table>
  ${can() ? '<p style="margin-top:10px"><button data-act="homesAuto">定位置のない車に、部署の空いた区画を定位置にする</button></p>' : ""}</section>
@@ -346,7 +334,7 @@
     const c = ui.tab === "lot" && sel && allCars().find((c) => c.id === sel); $("bar").hidden = !c;
     if (c) { const r = view(ui.day), s = r.at[c.id], cd = allCars(ui.day).find((x) => x.id === c.id), o = r.off.some((x) => x.id === c.id);
       $("barT").textContent = `${c.name}（${dn(cd.dept)}）の移動先をタップ`;
-      $("barB").innerHTML = `${ui.sc === 3 && c.pub ? (o ? "" : `<button data-bar="off">出たままにする</button>${r.x.mv[c.id] ? '<button data-bar="wait">動かさない（元の場所）</button>' : ""}`) : c.nc ? "" : o ? '<button data-bar="on">来る曜日にする</button>' : `<button data-bar="off">${c.pub ? "外出" : "来ない曜日"}にする</button>`}${s ? '<button data-bar="all">月〜金ずっとここ</button>' + (ui.sc === 3 && c.pub ? "" : '<button data-bar="wait">場所から外す</button>') : ""}<button data-bar="x">やめる</button>`; }
+      $("barB").innerHTML = `${ui.sc === 3 && c.pub ? (o ? "" : `<button data-bar="off">出たままにする</button>${r.x.mv[c.id] ? '<button data-bar="wait">動かさない（元の場所）</button>' : ""}`) : o ? '<button data-bar="on">来る曜日にする</button>' : `<button data-bar="off">${c.pub ? "外出" : "来ない曜日"}にする</button>`}${s ? '<button data-bar="all">月〜金ずっとここ</button>' + (ui.sc === 3 && c.pub ? "" : '<button data-bar="wait">場所から外す</button>') : ""}<button data-bar="x">やめる</button>`; }
   }
 
   const setConf = (f, what) => { const c = clone(conf()); if (f(c) === false) return; commit({ "park/conf": c }, true, what || "駐車場の設定"); };
@@ -357,16 +345,16 @@
     // 月〜金の①〜③をまとめて（2026-12-25 依頼者「自動配置みたいなボタンも」）。手で置いた車・動かした車はそのまま
     autoW() { const ch = {}, left = new Set(); let n = 0; W.forEach((w, d) => { let x = day(d), k = 0, l = 0; for (const sc of [1, 2, 3]) { const r = auto(d, sc, x); x = r.x; k += r.n; if (sc === 3) l = r.left; } if (k) ch[dp(d)] = x; n += k; if (l) left.add(w); });
       if (n) commit(ch, true, "月〜金の①〜③をまとめて自動で配置"); const l = left.size ? `。${[...left].join("・")}曜は③でまだ入らない車があります（⚠を見てください）` : ""; toast(n ? `月〜金の①〜③に、のべ${n}台を配置しました${l}` : "自動で入れる車はありません" + l); },
-    home() { if (ui.sc === 3) { const x = day(ui.day); x.mv = {}; commit({ [dp(ui.day)]: x }, true, "③の移動をやり直す"); return toast("③を、②のままの形に戻しました（「元に戻す」で戻せます）"); } const n = cars(ui.day).filter((c) => c.nc).length, x = day(ui.day); x.at = {}; commit({ [dp(ui.day)]: x }, true, "定位置に戻す"); toast("定位置に戻しました" + (n ? `（選んで置いた職員${n}人は外れました。「元に戻す」で戻せます）` : "")); },
+    home() { if (ui.sc === 3) { const x = day(ui.day); x.mv = {}; commit({ [dp(ui.day)]: x }, true, "③の移動をやり直す"); return toast("③を、②のままの形に戻しました（「元に戻す」で戻せます）"); } const x = day(ui.day); x.at = {}; commit({ [dp(ui.day)]: x }, true, "定位置に戻す"); toast("定位置に戻しました"); },
     // この曜日の場所を、ほかの曜日にも（公休などでこの曜日に来ない車は、その曜日の今の場所のまま。場所がかぶれば未定になる）
-    toAll() { const r = resolve(ui.day), ch = {}; W.forEach((_, d) => { if (d === ui.day) return; const x = day(d), at = {}; for (const id in x.at) if (!r.by[x.at[id]]) at[id] = x.at[id]; for (const c of allCars(d)) if (c.nc && (!r.at[c.id] || absentOf(c, d))) continue; else if (r.at[c.id] && c.dept !== allCars(ui.day).find((o) => o.id === c.id).dept) { /* その曜日は別の部署の人は写さない */ if (c.id in x.at) at[c.id] = x.at[c.id]; } else if (r.at[c.id]) at[c.id] = r.at[c.id]; x.at = at; if (ui.sc === 3) { x.mv = {}; const o = new Set(allCars(d).filter((c) => !isOff(c, x, d)).map((c) => c.id)); for (const id in r.x.mv) if (o.has(id)) x.mv[id] = r.x.mv[id]; } ch[dp(d)] = x; }); commit(ch, true, W[ui.day] + "曜の配置を月〜金に写した"); toast(`${W[ui.day]}曜の配置を月〜金に写しました（「元に戻す」で戻せます）`); },
+    toAll() { const r = resolve(ui.day), ch = {}; W.forEach((_, d) => { if (d === ui.day) return; const x = day(d), at = {}; for (const id in x.at) if (!r.by[x.at[id]]) at[id] = x.at[id]; for (const c of allCars(d)) if (r.at[c.id] && c.dept !== allCars(ui.day).find((o) => o.id === c.id).dept) { /* その曜日は別の部署の人は写さない */ if (c.id in x.at) at[c.id] = x.at[c.id]; } else if (r.at[c.id]) at[c.id] = r.at[c.id]; x.at = at; if (ui.sc === 3) { x.mv = {}; const o = new Set(allCars(d).filter((c) => !isOff(c, x, d)).map((c) => c.id)); for (const id in r.x.mv) if (o.has(id)) x.mv[id] = r.x.mv[id]; } ch[dp(d)] = x; }); commit(ch, true, W[ui.day] + "曜の配置を月〜金に写した"); toast(`${W[ui.day]}曜の配置を月〜金に写しました（「元に戻す」で戻せます）`); },
     copyW() { const RR = W.map((_, d) => view(d)); copy([["区画", ...W.map((w, d) => w)], ...shown().flatMap(spotsIn).map((s) => [sl(s), ...RR.map((r) => (r.by[s.id] || {}).name || "")]), ["未定", ...RR.map((r) => r.wait.filter(mine).map((c) => c.name).join("、"))], ["来ない・外出", ...RR.map((r) => r.off.filter(mine).map((c) => c.name).join("、"))]].map((r) => r.join("\t")).join("\n")); },
-    copyD() { const r = view(ui.day), n = (id) => { const s = conf().spots.find((x) => x.id === id); return s ? sl(s) : "未定"; }; copy(`${W[ui.day]}曜の駐車場（${NO[ui.sc]}${SC[ui.sc]}）\n` + shown().map((a) => `【${a.name}】\n` + spotsIn(a).map((s) => `${s.name}：${(r.by[s.id] || {}).name || "空き"}`).join("\n")).join("\n") + `\n未定：${nm(r.wait.filter(mine))}\n来ない・外出：${nm([...r.out, ...r.off].filter(mine))}` + (r.moved.length ? "\n【公用車の移動】\n" + r.moved.filter(mine3).map((c) => { const m = r.x.mv[c.id]; return `${c.name}：${n(r.base.at[c.id])} → ${m.to === "out" ? "出たまま" : n(m.to)}${m.who ? "（" + m.who + "）" : ""}`; }).join("\n") : "")); },
+    copyD() { const r = view(ui.day), n = (id) => { const s = conf().spots.find((x) => x.id === id); return s ? sl(s) : "未定"; }; copy(`${W[ui.day]}曜の駐車場（${NO[ui.sc]}${SC[ui.sc]}）\n` + shown().map((a) => `【${a.name}】\n` + spotsIn(a).map((s) => `${s.name}：${(r.by[s.id] || {}).name || "空き"}`).join("\n")).join("\n") + `\n未定：${nm(r.wait.filter(mine))}\n来ない・外出：${nm([...r.out, ...r.off].filter(mine))}` + (r.moved.length ? "\n【公用車の移動】\n" + r.moved.filter(mine3).map((c) => { const m = r.x.mv[c.id]; return `${c.name}：${n(r.base.at[c.id])} → ${m.to === "out" ? "出たまま" : n(m.to)}`; }).join("\n") : "")); },
     addDept() { setConf((c) => { c.depts.push({ id: uid(), name: "新しい部署" }); }, "部署を追加"); },
     // その部署の駐車場を足す（はじめは1台分。名前・台数はあとから直せる。2026-12-24 依頼者「後から各部署増やせるように」）
     async reread() { toast("送迎表の一覧を読み直しています…"); await load(true); toast("送迎表の一覧を読み直しました（" + R.cars.length + "台）"); },
     addArea(b) { const dp2 = (b && b.dataset.dept) || site() || null, id = uid(), nm2 = dp2 ? dn(dp2) + " 追加" + (conf().areas.filter((a) => a.dept === dp2 && a.name.indexOf(dn(dp2) + " 追加") === 0).length + 1) : "新しい駐車場"; setConf((c) => { c.areas.push({ id, name: nm2, dept: dp2 }); c.spots.push({ id: uid(), area: id, name: "1", pub: false, kei: false }); }, "駐車場を追加"); ui.tab = "set"; render(); const el = document.querySelector(`[data-area="${id}"]`); if (el) { el.scrollIntoView({ block: "center" }); el.focus(); el.select(); } toast("駐車場を追加しました。名前と台数（＋−）を直してください"); },
-    homesAuto() { let n = 0; setConf((c) => { const used = new Set(Object.values(c.homes)); const list = cars().filter((x) => !x.home && !x.nc); [...list.filter((x) => x.pub), ...list.filter((x) => !x.pub)].forEach((x) => { const s = c.spots.find((s) => !used.has(s.id) && keiOk(x, s) && (x.pub || !s.pub) && (c.areas.find((a) => a.id === s.area) || {}).dept === x.dept); if (s) { used.add(s.id); c.homes[x.id] = s.id; n++; } }); if (!n) return false; }, "定位置をまとめて決める"); toast(n ? `${n}台の定位置を決めました` : "定位置を決められる車はありません"); },
+    homesAuto() { let n = 0; setConf((c) => { const used = new Set(Object.values(c.homes)); const list = cars().filter((x) => !x.home); [...list.filter((x) => x.pub), ...list.filter((x) => !x.pub)].forEach((x) => { const s = c.spots.find((s) => !used.has(s.id) && keiOk(x, s) && (x.pub || !s.pub) && (c.areas.find((a) => a.id === s.area) || {}).dept === x.dept); if (s) { used.add(s.id); c.homes[x.id] = s.id; n++; } }); if (!n) return false; }, "定位置をまとめて決める"); toast(n ? `${n}台の定位置を決めました` : "定位置を決められる車はありません"); },
   };
 
   let noClick = 0;
@@ -377,7 +365,6 @@
     const t = e.target, b = t.closest("button"), d = (b && b.dataset) || {};
     if (d.day) { ui.day = +d.day; sel = null; return render(); }
     if (d.sc) { ui.sc = +d.sc; store.set("pk:scene", d.sc); sel = null; return render(); }
-    if (d.stf !== undefined) { ui.staff = b.getAttribute("aria-expanded") !== "true"; return render(); }
     if (d.act) return act[d.act](b);
     if (d.open) { ui.open = ui.open === d.open ? "" : d.open; return render(); }
     if (!can()) return;
@@ -388,15 +375,15 @@
     if (d.car && (!sel || sel === d.car)) { sel = sel ? null : d.car; return render(); }
     const p = t.closest("[data-drop]"); if (sel && p) drop(sel, p.dataset.drop); else if (p && p.matches(".slot.free")) pick(p.dataset.drop);
   });
-  /* 空いた区画を押す → その曜日に出勤する職員（車通勤のチェックがない人も）と未定の車から選ぶ（2026-12-25 依頼者「その曜日出勤の職員の車を配置できるように」） */
+  /* 空いた区画を押す → 未定の車（職員は「車通勤」の人だけ。部署ごと）・③は公用車も から選ぶ */
   let picking = "";
   function pick(id) {
     const s = conf().spots.find((x) => x.id === id); if (!s) return;
-    const r = view(ui.day), sc3 = ui.sc === 3, D = deptsBy(areaOf(s).dept), w = W[ui.day], pubs = sc3 ? cars(ui.day).filter((c) => c.pub && r.at[c.id] && !r.x.mv[c.id]).sort((a, b) => (goal(b) === areaOf(s).dept) - (goal(a) === areaOf(s).dept)) : [], oth = ui.sc === 1 ? [] : allCars(ui.day).filter((c) => c.nc && !(r.later || []).some((x) => x.id === c.id) && !r.at[c.id] && !r.wait.some((x) => x.id === c.id)), work = oth.filter((c) => !absentOf(c, ui.day)), off = [...r.off.filter((c) => !c.pub), ...oth.filter((c) => absentOf(c, ui.day))], set = Object.keys(r.by).map((k) => r.by[k]).filter((c) => !c.pub);
+    const r = view(ui.day), sc3 = ui.sc === 3, D = [...conf().depts].sort((a, b) => (b.id === areaOf(s).dept) - (a.id === areaOf(s).dept)), w = W[ui.day], pubs = sc3 ? cars(ui.day).filter((c) => c.pub && r.at[c.id] && !r.x.mv[c.id]).sort((a, b) => (goal(b) === areaOf(s).dept) - (goal(a) === areaOf(s).dept)) : [], work = r.wait.filter((c) => !c.pub), off = r.off.filter((c) => !c.pub), set = Object.keys(r.by).map((k) => r.by[k]).filter((c) => !c.pub);
     picking = id;
     const btn = (c) => `<button data-pick-car="${esc(c.id)}" style="--c:${col(c.work || c.dept)}">${esc(c.name)}${c.pub ? "<small>公用車</small>" : ""}${c.kei ? "<small>軽</small>" : ""}</button>`;
     const grp = (t, l, c) => (l.length ? `<section${c ? ` style="--c:${c}"` : ""}><h3>${esc(t)}</h3><div class="pk">${l.map(btn).join("")}</div></section>` : "");
-    $("pick").innerHTML = `<div class="pkb" role="dialog" aria-modal="true" aria-label="置く職員・車を選ぶ"><div class="pkh"><h2>${esc(sl(s))}（${w}曜）に置く人・車</h2><button data-pick-x aria-label="閉じる">×</button></div><div class="pks">${grp("ここへ移動する公用車", pubs.filter((c) => goal(c) === areaOf(s).dept), "#2c8a4b")}${grp("場所がまだ決まっていない車", r.wait)}${grp("ほかの公用車", pubs.filter((c) => goal(c) !== areaOf(s).dept), "#8a919c")}${[...D, null].map((d) => grp(d ? d.name + `（${w}曜に出勤）` : "部署なし", work.filter((c) => (d ? c.dept === d.id : !D.some((x) => x.id === c.dept))), d && col(d.id))).join("")}${!r.wait.length && !work.length && !pubs.length ? '<p class="note">選べる車・職員がいません</p>' : ""}${set.length ? `<p class="note">もう置いてある人：${esc(nm(set))}</p>` : ""}${off.length ? `<p class="note">${w}曜は公休・来ない人：${esc(nm(off))}</p>` : ""}</div></div>`;
+    $("pick").innerHTML = `<div class="pkb" role="dialog" aria-modal="true" aria-label="置く職員・車を選ぶ"><div class="pkh"><h2>${esc(sl(s))}（${w}曜）に置く人・車</h2><button data-pick-x aria-label="閉じる">×</button></div><div class="pks">${grp("ここへ移動する公用車", pubs.filter((c) => goal(c) === areaOf(s).dept), "#2c8a4b")}${grp("場所がまだ決まっていない公用車", r.wait.filter((c) => c.pub))}${grp("ほかの公用車", pubs.filter((c) => goal(c) !== areaOf(s).dept), "#8a919c")}${[...D, null].map((d) => grp(d ? d.name + `（${w}曜に出勤）` : "部署なし", work.filter((c) => (d ? c.dept === d.id : !D.some((x) => x.id === c.dept))), d && col(d.id))).join("")}${!r.wait.length && !work.length && !pubs.length ? '<p class="note">場所が未定の車はありません。ほかの人を置くときは、送迎表の職員のタブで「車通勤」にチェックを入れてください。</p>' : ""}${set.length ? `<p class="note">もう置いてある人：${esc(nm(set))}</p>` : ""}${off.length ? `<p class="note">${w}曜は公休・来ない人：${esc(nm(off))}</p>` : ""}</div></div>`;
     $("pick").hidden = false; $("pick").querySelector("[data-pick-x]").focus();
   }
   const pickX = () => { picking = ""; $("pick").hidden = true; $("pick").innerHTML = ""; };
@@ -408,7 +395,6 @@
     if (!can()) return;
     const t = e.target, d = t.dataset, v = t.value.trim();
     if (d.home !== undefined) { const id = d.home; return setConf((c) => { for (const k in c.homes) if (v && c.homes[k] === v && k !== id) delete c.homes[k]; if (v) c.homes[id] = v; else delete c.homes[id]; }, "定位置"); }
-    if (d.who) { const x = day(ui.day); if (!x.mv[d.who]) return; x.mv[d.who] = { ...x.mv[d.who], who: v }; if (!v) delete x.mv[d.who].who; return commit({ [dp(ui.day)]: x }, true, `③ ${d.who.slice(2)}に乗る人 ${v || "なし"}`); }
     if (d.pub) return setConf((c) => { c.spots.find((s) => s.id === d.pub).pub = t.checked; }, "区画の公用");
     if (d.kei) return setConf((c) => { c.spots.find((s) => s.id === d.kei).kei = t.checked; }, "区画の軽のみ");
     if (d.adept) return setConf((c) => { c.areas.find((a) => a.id === d.adept).dept = v || null; }, "駐車場の部署");
