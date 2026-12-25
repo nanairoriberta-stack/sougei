@@ -80,7 +80,7 @@ const D = path.join(__dirname, "../gas/out");
     row(22, 23, 11, 12, 13, 14, 15); row(1, 2); row(9, 10); row(18, 19, 20); colm(1, 3, 5, 7, 9, 19); colm(2, 4, 6, 8, 10, 20, 21); colm(16, 17); colm(15, 18);
     const T = await pg.locator(".bld").boundingBox(); assert.ok(T.y + T.height <= B[11].y + 3 && T.x + T.width <= B[1].x + 3, "たてもの");
     assert.ok(await pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "図の中だけ横に動く"); await pg.locator(".area").first().screenshot({ path: "g_parking_ym.png" });
-    await pg.click('[data-act="auto"]'); await settle(); await pg.click('[data-spot-id="a2s3"]'); await pg.locator("[data-park-map] .car").first().click(); await pg.click('[data-spot-id="a2s3"]'); await settle(); assert.ok(Object.values(day(1).at).includes("a2s3"), "図の21番へ"); await pg.click('[data-site="d1"]');
+    await pg.click('[data-act="auto"]'); await settle(); await pg.locator("[data-park-map] .car").first().click(); await pg.click('[data-spot-id="a2s3"]'); await settle(); assert.ok(Object.values(day(1).at).includes("a2s3"), "図の21番へ"); await pg.click('[data-site="d1"]');
     const Y = {}; for (const i of [0, 1, 2, 3]) Y[i] = await pg.locator(`[data-park-map="a3"] [data-spot-id="a3s${i}"]`).boundingBox(); assert.ok(Y[0].x < Y[1].x && Y[1].x < Y[2].x && Y[2].x < Y[3].x && Math.abs(Y[0].y - Y[2].y) < 3 && Y[3].y > Y[2].y + Y[2].height, "津田の4番は右下"); await pg.locator(".area").first().screenshot({ path: "g_parking_td.png" });
     await pg.click('[data-site="d2"]'); const K = {}; for (let n = 1; n <= 7; n++) K[n] = await pg.locator('[data-park-map="a4"] .slot').filter({ has: pg.locator(`small:text-is("${n}")`) }).boundingBox();
     assert.ok(K[1].x === K[2].x && K[2].y > K[1].y && K[3].x > K[2].x && K[3].y > K[2].y && K[4].x > K[3].x && K[5].x > K[4].x && K[6].x === K[4].x && K[7].x === K[5].x && K[6].y > K[4].y + K[4].height, "川津の並び"); await pg.locator(".area").first().screenshot({ path: "g_parking_kw.png" });
@@ -110,6 +110,27 @@ const D = path.join(__dirname, "../gas/out");
     for (const w of [2, 3, 4, 5]) assert.strictEqual(day(w).at["s:八壁"], h, w + "に写る"); assert.ok(!day(5).at["s:白戸"], "別の部署の曜日には写さない"); await pg.screenshot({ path: "g_parking_wk.png" });
     await pg.click("#undo"); await settle(); assert.strictEqual(JSON.stringify([2, 3, 4, 5].map((w) => ((day(w) || {}).at) || {})), b4, "元に戻る"); await pg.click('[data-tab="off"]'); }
   await pg.screenshot({ path: "g_parking_off.png" });
+  // 「車通勤」のチェックがない職員：空いた区画を押すと、その曜日に出勤する人から選んで置ける（2026-12-25）
+  { const m = kv("v2:master"), base = JSON.parse(JSON.stringify(m)), I = m.staff.find((x) => x.name === "井川"); Object.assign(I, { commute: false, deptId: m.departments.find((d) => d.name === "津田").id, deptByDay: {}, offDays: [3] }); api(t, "kv.merge", [{ key: "v2:master", base, mine: m, baseKnown: true }]);
+    { const l = kv("v3:master"), lb = JSON.parse(JSON.stringify(l)); l.staff.filter((x) => x.name === "井川").forEach((x) => (x.offDays = [3])); api(t, "kv.merge", [{ key: "v3:master", base: lb, mine: l, baseKnown: true }]); }   // 両方の版にいる人は、どちらも休みの曜日だけ公休
+    await pg.click('[data-tab="set"]'); await pg.click('[data-act="reread"]'); await pg.waitForTimeout(600); assert.strictEqual(await pg.locator('[data-car-row*="井川"]').count(), 0, "登録の車の一覧には出さない");
+    await pg.click('[data-tab="lot"]'); await pg.click('[data-day="0"]'); await pg.click('[data-site="d1"]'); assert.strictEqual(await inSpot("p:井川"), null); assert.strictEqual(await pg.locator('[data-park-wait] [data-car="p:井川"]').count(), 0, "未定に数えない"); assert.ok(!/井川/.test((await pg.locator("[data-park-issues]").allTextContents()).join()), "置くまではエラーに数えない");
+    const free = pg.locator("#view .slot.free").first(), sp = await free.getAttribute("data-spot-id"); await free.click(); await pg.waitForSelector("#pick .pkb"); await pg.screenshot({ path: "g_parking_pick.png" });
+    assert.match(await pg.textContent("#pick section:has([data-pick-car='p:井川']) h3"), /津田（月曜に出勤）/); assert.strictEqual(await pg.locator('#pick [data-pick-car="p:八壁"], #pick [data-pick-car="p:日野"]').count(), 0, "車通勤の人は二重に出ない");
+    assert.ok(await pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)); await pg.keyboard.press("Escape"); assert.ok(!(await pg.locator("#pick").isVisible())); await free.click();
+    await pg.click('[data-pick-car="p:井川"]'); await settle(); assert.strictEqual(await inSpot("p:井川"), sp); assert.strictEqual(day(1).at["p:井川"], sp, "サーバーにも");
+    // 月〜金ずっとここ：固定休の水曜には入らない
+    await car("p:井川").click(); await pg.click('[data-bar="all"]'); await settle(); assert.deepStrictEqual([1, 2, 3, 4, 5].map((w) => (day(w).at["p:井川"] === sp)), [true, true, false, true, true], "公休の水曜は入らない");
+    await pg.click('[data-day="2"]'); await pg.locator("#view .slot.free").first().click(); assert.strictEqual(await pg.locator('[data-pick-car="p:井川"]').count(), 0); assert.match(await pg.textContent("#pick"), /水曜は公休・来ない人：[^]*井川/); await pg.click("[data-pick-x]");
+    await pg.click('[data-tab="off"]'); await pg.click('[data-tab="lot"]'); await pg.click('[data-day="1"]');
+    // 入れ替え → 外すと車ではなくなり、また選べる
+    const h = await inSpot("s:八壁"); if (h) { await car("p:井川").click(); await car("s:八壁").click(); await settle(); assert.deepStrictEqual([await inSpot("p:井川"), await inSpot("s:八壁")], [h, sp], "入れ替え"); }
+    await car("p:井川").click(); await pg.click('[data-bar="wait"]'); await settle(); assert.ok(!("p:井川" in day(2).at) && !("p:井川" in day(2).off)); assert.strictEqual(await inSpot("p:井川"), null); assert.strictEqual(await pg.locator('[data-park-wait] [data-car="p:井川"]').count(), 0, "未定には残らない");
+    await pg.click("[data-stf]"); await car("p:井川").click(); { const f2 = pg.locator("#view .slot.free").first(), id2 = await f2.getAttribute("data-spot-id"); await f2.click(); await settle(); assert.strictEqual(await inSpot("p:井川"), id2, "スマホ：一覧の職員を押して区画を押す"); } await pg.click("#undo"); await settle(); await pg.screenshot({ path: "g_parking_stf.png", fullPage: true }); await pg.click("[data-stf]");
+    await pg.locator("#view .slot.free").first().click(); assert.strictEqual(await pg.locator('[data-pick-car="p:井川"]').count(), 1, "また選べる"); await pg.click("[data-pick-x]");
+    // 置いたあとで「車通勤」にチェック → そのままの場所で通勤車に
+    { const m = kv("v2:master"), base = JSON.parse(JSON.stringify(m)); m.staff.find((x) => x.name === "井川").commute = true; api(t, "kv.merge", [{ key: "v2:master", base, mine: m, baseKnown: true }]); await pg.click('[data-tab="set"]'); await pg.click('[data-act="reread"]'); await pg.waitForSelector('[data-car-row="s:井川"]'); await pg.click('[data-tab="lot"]'); await pg.click('[data-day="0"]'); assert.strictEqual(await inSpot("s:井川"), sp, "場所はそのまま"); assert.strictEqual(await car("p:井川").count(), 0); }
+    { const m = kv("v2:master"), base = JSON.parse(JSON.stringify(m)); m.staff.find((x) => x.name === "井川").commute = false; api(t, "kv.merge", [{ key: "v2:master", base, mine: m, baseKnown: true }]); for (const w of [1, 2, 4, 5]) { const v = day(w), n = JSON.parse(JSON.stringify(v)); delete n.at["p:井川"]; api(t, "park.save", [{ path: "park/pat/" + w, base: v, baseKnown: true, mine: n }]); } await pg.reload(); await pg.waitForSelector("[data-park-wait]"); await pg.click('[data-site="d1"]'); } }
   // 電波が切れても端末に残り、開き直すと送る
   await pg.click('[data-tab="lot"]'); await pg.click('[data-day="2"]');
   DELAY = async (m) => { if (m === "park.save") throw new Error("offline"); };
@@ -121,14 +142,20 @@ const D = path.join(__dirname, "../gas/out");
   assert.ok(await pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "スマホで横にはみ出さない");
   // パソコン：ドラッグ・メニューから開ける
   const Q = await open("parking.html", { width: 1300, height: 900 }, boot(MON), "parking_pc.html"); await login(Q.pg, "000", "5829"); await Q.pg.click('[data-day="3"]'); await Q.pg.click('[data-site="d1"]');
-  await Q.pg.locator('#view [data-car="s:八壁"]').dragTo(Q.pg.locator('[data-spot-id="a3s3"]')); await Q.pg.waitForTimeout(900); assert.strictEqual(day(4).at["s:八壁"], "a3s3", "ドラッグ"); await Q.pg.screenshot({ path: "g_parking_pc.png" });
+  await Q.pg.locator('#view [data-car="s:八壁"]').dragTo(Q.pg.locator('[data-spot-id="a3s3"]')); await Q.pg.waitForTimeout(900); assert.strictEqual(day(4).at["s:八壁"], "a3s3", "ドラッグ"); 
+  { // 出勤の職員をつかんで区画へ・別の区画へ・一覧に戻すと外れる（2026-12-25）
+    const qp = Q.pg, C = qp.locator('#view [data-car="p:井川"]'), fr = await qp.locator("#view .slot.free").evaluateAll((l) => l.map((x) => x.dataset.spotId)); assert.ok(fr.length >= 2); assert.strictEqual(await qp.locator('[data-park-staff] [data-car="p:井川"]').count(), 1, "左の一覧にいる");
+    const grab = async (to) => { const f = await C.boundingBox(), h = await qp.locator(to).boundingBox(); await qp.mouse.move(f.x + f.width / 2, f.y + f.height / 2); await qp.mouse.down(); await qp.mouse.move(f.x + 40, f.y + 30, { steps: 4 }); await qp.mouse.move(h.x + h.width / 2, h.y + Math.min(h.height / 2, 40), { steps: 8 }); await qp.mouse.up(); await qp.waitForTimeout(900); };
+    await grab(`[data-spot-id="${fr[0]}"]`); assert.strictEqual(day(4).at["p:井川"], fr[0], "つかんで置く"); await qp.screenshot({ path: "g_parking_pc.png" });
+    await grab(`[data-spot-id="${fr[1]}"]`); assert.strictEqual(day(4).at["p:井川"], fr[1], "つかんで別の区画へ");
+    await grab("[data-stf]"); assert.ok(!("p:井川" in day(4).at), "一覧へ戻すと外れる"); assert.ok(await qp.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)); }
   await Q.pg.click('[data-site="d0"]'); await Q.pg.screenshot({ path: "g_parking_ympc.png", fullPage: true });
   await Q.pg.click("[data-menu-btn]"); assert.ok(await Q.pg.locator('.sgh-menu a[href*="page=calendar"]').count()); await Q.pg.screenshot({ path: "g_parking_menu.png" });
   // 一般職員は見るだけ
   const yk = rows().find((r) => r[1] === "八壁"), no = String(yk[0]).replace(/^'/, "").padStart(3, "0"), pin = String(yk[3]).replace(/^'/, "").padStart(4, "0");
   { const tk = api("", "auth.login", [no, pin, "x"]).data.token; api(tk, "auth.changePin", [pin, "6281"]); }
   const G = await open("parking.html", { width: 390, height: 844 }, boot(MON), "parking_ro.html"); await login(G.pg, no, "6281");
-  assert.ok(await G.pg.locator("#ro").isVisible()); assert.strictEqual(await G.pg.locator("[data-act]").count(), 0, "変えるボタンは出ない"); await G.pg.locator("#view .car").first().click(); assert.ok(!(await G.pg.locator("#bar").isVisible()));
+  assert.ok(await G.pg.locator("#ro").isVisible()); assert.strictEqual(await G.pg.locator("[data-act]").count(), 0, "変えるボタンは出ない"); await G.pg.locator("#view .car").first().click(); assert.ok(!(await G.pg.locator("#bar").isVisible())); await G.pg.locator("#view .slot.free").first().click(); assert.ok(!(await G.pg.locator("#pick").isVisible()), "見るだけの人は選べない");
   // 送迎表の職員・車両のタブに車通勤と普通車／軽
   const V = await open("sougei.html", { width: 1400, height: 900 }, boot(MON).replace('"v1"', '"v2"'), "sougei_park.html"); await V.pg.waitForSelector("#sghNo"); await V.pg.fill("#sghNo", "000"); await V.pg.fill("#sghPin", "5829"); await V.pg.click("#sghGo"); await V.pg.waitForTimeout(5000); await V.pg.screenshot({ path: "g_parking_v.png" });
   await V.pg.click('button:text-is("職員")'); const id = kv("v2:master").staff.find((x) => x.name === "井川").id;

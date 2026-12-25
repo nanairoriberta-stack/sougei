@@ -9,7 +9,7 @@
  */
 
 var APP = {
-  VERSION: '2026.12.25b',
+  VERSION: '2026.12.25c',
   SESSION_DAYS: 3650,   // ログアウトするまで出ない（2026-11-07 依頼者。以前は120日）。使っているあいだは期限をのばす（session_）
   PIN_FAIL_LIMIT: 5,
   PIN_LOCK_MIN: 15,
@@ -148,6 +148,24 @@ function parkCars_(conf, idx, mon) {
   });
   return out;
 }
+// 「車通勤」のチェックがない職員（2026-12-25 依頼者「その曜日出勤の職員の車を配置できるように」）。空いた区画を押したときに選べる人。ID は p:名前、offW＝固定休の曜日
+function parkOthers_(conf, idx, mon) {
+  var out = [], by = {}, car = {}, ms = [];
+  parkNss_(idx, mon).forEach(function (ns) { var md = docGet_(kvPath_(ns + 'master'), idx); if (md && md.value && md.value.v) ms.push([ns, SGCal.peopleAt(md.value.v, mon)]); });
+  var each = function (f) { ms.forEach(function (x) { (x[1].staff || []).forEach(function (st) { var nm = String(st && st.name || '').trim(); if (nm && !(st.retireDate && st.retireDate <= mon)) f(st, nm, x[0], x[1]); }); }); };
+  each(function (st, nm) { if (st.commute) car[nm] = 1; });
+  each(function (st, nm, ns, m) {
+    if (car[nm]) return;
+    var off = [1, 2, 3, 4, 5].filter(function (w) { return (st.offDays || []).indexOf(w) >= 0; });
+    if (by[nm]) { by[nm].offW = by[nm].offW.filter(function (w) { return off.indexOf(w) >= 0; }); return; }   // 2つの版にいる人は、どちらかで出勤なら出勤
+    var dn = function (id) { var x = (m.departments || []).filter(function (y) { return y.id === id; })[0]; return x ? x.name : ''; };
+    var c = by[nm] = parkAt_(conf, { id: 'p:' + nm, name: nm, pub: false, kei: st.carType === '軽', nc: true, offW: off }, st.parkAt, parkDeptOf_(conf, dn(st.deptId), ns), ns), db = {};
+    if (!st.parkAt) for (var w = 1; w <= 5; w++) { var x = (st.deptByDay || {})[w], id = x && dn(x) ? parkDeptOf_(conf, dn(x), ns) : null; if (id && id !== c.dept) db[w] = id; }
+    if (Object.keys(db).length) c.deptBy = db;
+    out.push(c);
+  });
+  return out;
+}
 // 曜日ごとの公休（職員のタブの固定休）。2つの版にいる人は、どちらかで出勤なら出勤。その日だけの休み（カレンダー・送迎表）は入れない
 function parkAbsent_(idx, mon) {
   var out = {}, st = {};
@@ -171,7 +189,7 @@ function parkPatSeed_(idx, w) {
 function parkGet_(me) {
   var mon = parkMonday_(), idx = docIndex_(), cd = docGet_('park/conf', idx), conf = cd && cd.value ? parkConfUp_(cd.value) : parkBaseConf_(), pat = {};
   [1, 2, 3, 4, 5].forEach(function (w) { var x = docGet_('park/pat/' + w, idx); pat[w] = { rev: x ? x.rev : 0, v: x ? x.value : parkPatSeed_(idx, w) }; });
-  return { conf: conf, confRev: cd ? cd.rev : 0, pat: pat, cars: parkCars_(conf, idx, mon), absent: parkAbsent_(idx, mon), from: parkNss_(idx, mon)[0] === 'v2:' ? '新体制版' : '現体制版', canEdit: parkCanEdit_(me) };
+  return { conf: conf, confRev: cd ? cd.rev : 0, pat: pat, cars: parkCars_(conf, idx, mon), others: parkOthers_(conf, idx, mon), absent: parkAbsent_(idx, mon), from: parkNss_(idx, mon)[0] === 'v2:' ? '新体制版' : '現体制版', canEdit: parkCanEdit_(me) };
 }
 function parkSave_(me, a) {
   var path = String(a.path || '');
