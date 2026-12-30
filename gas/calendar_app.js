@@ -877,25 +877,36 @@ function readSg(pick){
    いまの入力の内容のまま、その日の新しい予定として入れる（何日も続く予定は同じ日数だけずらす）。入れ方はふつうの保存と同じ（evFromForm → core.save）。この予定はそのまま */
 const cpShift=(ds,k)=>{const t=parse(ds);t.setDate(t.getDate()+k);return ymd(t)};
 const cpMd=ds=>`${Number(ds.slice(5,7))}/${Number(ds.slice(8))}(${"日月火水木金土"[parse(ds).getDay()]})`;
+// 入れる日：足した日＋「日付を選ぶ」の欄で選んだだけの日（2026-12-30 依頼者「コピーできてない」＝「この日を足す」を押さないと入らなかった）
+function copyDates(){const c=ed.copy;if(!c)return[];const v=$("cp-date")&&$("cp-date").value;return[...new Set([...c.dates,...(/^\d{4}-\d{2}-\d{2}$/.test(v||"")?[v]:[])])].filter(x=>x!==ed.d.date).sort()}
+// 「次の日」：何日も続く予定は、終わりの次の日から（1日ずらすだけだと元の予定と重なって入らない）
+function copyStep(k){const d=ed.d;if(k!==1||(d.label==="hwork"&&d.w.shuku))return k;const n=Math.max(0,Math.round((parse(d.endDate||d.date)-parse(d.date))/864e5));
+  return Math.max(1,d.label==="ikiiki"||(d.label==="liberta"&&d.w.lf==="pm"&&d.w.lto==="am")?n:n+1)}
 function copyHtml(){const c=ed.copy,ds=c.dates;
   return`<div class="field copybox" data-copy-box style="scroll-margin-bottom:90px;border:1.5px dashed var(--accent,#2563eb);border-radius:12px;padding:10px 12px;margin-top:8px"><span class="lbl">📋 同じ内容を別の日にも入れる</span>
-  <p class="by" style="margin:2px 0 8px">いまの入力の内容のまま、選んだ日に新しい予定として入れます（この予定はそのままです）。</p>
-  <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center"><button type="button" class="ghost sm" data-copy-next="1">＋次の日</button><button type="button" class="ghost sm" data-copy-next="7">＋1週間後</button><input class="input" type="date" id="cp-date" aria-label="コピーする日" style="width:auto"><button type="button" class="ghost sm" data-copy-add>この日を足す</button></div>
-  <div class="sgchips" data-copy-dates style="margin:8px 0">${ds.length?ds.map(x=>`<span class="sgchip" data-copy-date="${x}">${cpMd(x)}<button type="button" data-copy-del="${x}" aria-label="外す">×</button></span>`).join(""):`<span class="by">まだ日付がありません</span>`}</div>
-  <div style="display:flex;gap:8px;justify-content:flex-start;margin-bottom:56px"><button type="button" class="primary" data-copy-go ${ds.length?"":"disabled"}>${ds.length}日に入れる</button><button type="button" class="ghost" data-copy-cancel>やめる</button></div></div>`}
+  ${c.done?`<p data-copy-ok role="status" style="margin:4px 0 8px;font-weight:700;color:#15803d">✓ ${esc(c.done)} に入れました。${ed.base?"":`<br><span style="color:#b45309">${cpMd(ed.d.date)} の分はまだ入っていません。「保存」を押すと入ります。</span>`}</p>`:""}
+  <p class="by" style="margin:2px 0 8px">いまの入力の内容のまま、選んだ日に新しい予定として入れます。日付を選んだまま「保存」を押しても、一緒に入ります。</p>
+  <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center"><button type="button" class="ghost sm" data-copy-next="1">＋次の日</button><button type="button" class="ghost sm" data-copy-next="7">＋1週間後</button><input class="input" type="date" id="cp-date" aria-label="コピーする日" style="width:auto;min-width:9.5em"><button type="button" class="ghost sm" data-copy-add>ほかの日も足す</button></div>
+  <div class="sgchips" data-copy-dates style="margin:8px 0">${ds.length?ds.map(x=>`<span class="sgchip" data-copy-date="${x}">${cpMd(x)}<button type="button" data-copy-del="${x}" aria-label="外す">×</button></span>`).join(""):""}<span class="by" data-copy-picked>${ds.length?"":"まだ日付がありません"}</span></div>
+  <div style="display:flex;gap:8px;justify-content:flex-start;margin-bottom:56px"><button type="button" class="primary" data-copy-go ${ds.length?"":"disabled"}>${ds.length}日に入れる</button><button type="button" class="ghost" data-copy-cancel>${c.done&&!ds.length?"閉じる":"やめる"}</button></div></div>`}
+function copyTake(){const a=copyDates(),i=$("cp-date");if(i)i.value="";return a}   // 選んだ日を受け取って欄を空に
+function copyBtn(){const b=document.querySelector("[data-copy-go]");if(!b||!ed||!ed.copy)return;const n=copyDates().length;b.disabled=!n;b.textContent=`${n}日に入れる`;
+  const v=$("cp-date").value,p=document.querySelector("[data-copy-picked]");if(p)p.textContent=v&&copyDates().includes(v)?`${cpMd(v)} を選んでいます`:v===ed.d.date?"この予定と同じ日です":ed.copy.dates.length?"":"まだ日付がありません"}
 function copyAdd(ds){if(!/^\d{4}-\d{2}-\d{2}$/.test(ds||""))return;const c=ed.copy;if(ds===ed.d.date)return toast("この予定と同じ日です");if(!c.dates.includes(ds))c.dates.push(ds);c.dates.sort()}
+// いまの入力（ed.d）を dates の日に入れる。{ok:[入れた日], ng:[{t,m}]}
+function copyRun(dates){const d=ed.d,ok=[],ng=[];
+  for(const t of dates){const x=JSON.parse(JSON.stringify(d));x.date=t;x.endDate=cpShift(d.endDate||d.date,Math.round((parse(t)-parse(d.date))/864e5));
+    const r=evFromForm(x,!ed.base);if(r.err){ng.push({t,m:r.err});continue}
+    if(dupOf(r.ev)){ng.push({t,m:"同じ予定がもう入っています"});continue}
+    core.save(r.ev,null);ok.push(t)}
+  return{ok,ng,err:ng.length?`入れられなかった日：${ng.map(x=>`${cpMd(x.t)}：${x.m}`).join("／")}`:""}}
 function copyGo(){
-  readForm();const d=ed.d,c=ed.copy;if(!c||!c.dates.length)return;
-  const k0=t=>Math.round((parse(t)-parse(d.date))/864e5);
-  const ng=[];let n=0;
-  for(const t of c.dates){const x=JSON.parse(JSON.stringify(d));x.date=t;x.endDate=cpShift(d.endDate||d.date,k0(t));
-    const r=evFromForm(x,true);if(r.err){ng.push(`${cpMd(t)}：${r.err}`);continue}
-    const dup=dupOf(r.ev);if(dup){ng.push(`${cpMd(t)}：同じ予定がもう入っています`);continue}
-    core.save(r.ev,null);n++}
-  ed.copy=ng.length?{dates:c.dates.filter(t=>ng.some(m=>m.startsWith(cpMd(t))))}:null;
-  ed.err=ng.length?`入れられなかった日：${ng.join("／")}`:"";
+  readForm();const ds=copyTake();if(!ed.copy||!ds.length)return;
+  const r=copyRun(ds);
+  ed.copy={dates:r.ng.map(x=>x.t),done:r.ok.map(cpMd).join("・")};ed.err=r.err;
   drawSheet();render();
-  toast(n?`${n}日に同じ予定を入れました${ng.length?`（${ng.length}日は入れられませんでした）`:""}`:"入れられませんでした");
+  const b=document.querySelector(r.ng.length?"#f-err":"[data-copy-box]");b&&b.scrollIntoView({block:"nearest"});
+  toast(r.ok.length?`${r.ok.length}日に同じ予定を入れました${r.ng.length?`（${r.ng.length}日は入れられませんでした）`:""}`:"入れられませんでした");
 }
 /* 自動で付けるタイトル（空欄のとき） */
 function autoTitle(label,sg,d){
@@ -1005,6 +1016,7 @@ function liveCheck(){
   if(changed!==ed.changed){ed.changed=changed;const b=$("liveNote");if(b)b.hidden=!changed}
 }
 function drawSheet(){
+  if(ed.copy)ed.copy.dates=copyTake();   // ほかの項目を押して作り直しても、選んだ日を残す
   const keep=document.querySelector("#sheetRoot .sheet")?.scrollTop||0;   // 「時間変更」などを押して作り直しても、見ていた位置のまま
   const d=ed.d,ro=ed.ro,v=x=>ro?"readonly":"";
   // ラベルごとの項目。その他予定は「時間・場所・担当」の順になるよう、場所の下に出す
@@ -1040,7 +1052,7 @@ function drawSheet(){
   </form>
   <div class="sheet-foot">${ro?`<span class="by">閲覧のみ</span><span class="spacer"></span><button class="ghost" data-close>閉じる</button>`:
     ed.confirmDel?`<span class="by">この予定をゴミ箱に移します（30日間は元に戻せます）。</span><span class="spacer"></span><button class="ghost" data-cancel-del>やめる</button><button class="danger solid" data-do-del>削除する</button>`:
-    `${ed.base?`<button class="danger" data-del>削除</button>`:""}${ed.copy?"":`<button type="button" class="ghost" data-copy-open title="同じ内容を別の日にも入れる">📋 別の日にコピー</button>`}<span class="spacer"></span><button class="ghost" data-close>キャンセル</button><button class="primary" data-save>保存</button>`}</div>
+    `${ed.base?`<button class="danger" data-del>削除</button>`:""}${ed.copy&&!(ed.copy.done&&!ed.copy.dates.length)?"":`<button type="button" class="ghost" data-copy-open title="同じ内容を別の日にも入れる">📋 別の日にコピー</button>`}<span class="spacer"></span><button class="ghost" data-close>キャンセル</button><button class="primary" data-save>保存</button>`}</div>
   ${ed.base?`<div class="comments"><h3>コメント</h3><div id="cmts"></div>${!ro?`<form class="cmt-form" id="cmtForm"><input class="input" id="f-cmt" maxlength="500" placeholder="コメントを書く" autocomplete="off"><button class="primary">送信</button></form>`:""}</div>`:""}
   </div>${ro||ed.confirmDel?"":`<button type="button" class="primary fab-save" data-fsave aria-label="保存">保存</button>`}</div>`;
   drawMembers();drawComments();drawSg();
@@ -1108,12 +1120,16 @@ function save(){
   {const mm=bizMismatch(ev),sig=bizOf(ev)+"|"+mm.join(",");   // 事業の取り違えの確認（放課後デイの職員の休みを生活介護に入れる、など）
     if(mm.length&&ed.bizWarned!==sig){ed.bizWarned=sig;return showErr(`この予定は「${BIZN[bizOf(ev)]}」の予定ですが、${mm.join("・")}さんは${BIZN[otherBiz(bizOf(ev))]}の人です。このまま入れるときは、もう一度「保存」を押してください（上の「事業」で変えられます）。`)}}
   if(!ed.base){const dup=dupOf(ev);if(dup&&ed.dupWarned!==dup.id){ed.dupWarned=dup.id;return showErr(`同じ予定がもう入っています（${dup.date.slice(5).replace("-","/")}「${dup.title}」）。それでも入れるときは、もう一度「保存」を押してください。`)}}
+  // 「別の日にコピー」の日付を選んだまま保存を押したら、その日にも入れる（以前は選んだ日を捨てていた。2026-12-30）
+  const cds=copyTake();let cpn=0;
+  if(cds.length){const c=copyRun(cds);cpn=c.ok.length;ed.copy=null;
+    if(c.ng.length){ed.err=`${cpn?c.ok.map(cpMd).join("・")+" には入れました。":""}${c.err}。この予定（${cpMd(d.date)}）はまだ保存していません。もう一度「保存」を押してください。`;drawSheet();render();const b=$("f-err");b&&b.scrollIntoView({block:"center"});return}}
   const r=core.save(ev,ed.base);
   if(IMP&&IMP.editing!=null&&IMP.rows&&IMP.rows[IMP.editing])IMP.rows[IMP.editing].saved=true;   // 「直す」から入れた予定
   const askSend=!(IMP&&IMP.editing!=null)&&!ed.base&&d.label==="ride"&&!d.w.rideBoth&&(d.w.users||[]).length?{users:[...d.w.users],date:ev.date,endDate:ev.endDate,biz:ev.biz}:null;
   closeEditor();S.sel=ev.date;
   const dd=parse(ev.date);if(dd.getMonth()!==S.cursor.getMonth()||dd.getFullYear()!==S.cursor.getFullYear()){S.cursor=new Date(dd.getFullYear(),dd.getMonth(),1);subscribe()}
-  toast(r.persisted?"保存しました（送信が終わるまで右上に件数が出ます）":"保存しました。送信が終わるまでこの画面を閉じないでください");
+  toast(r.persisted?`保存しました${cpn?`。ほか${cpn}日にも入れました`:""}（送信が終わるまで右上に件数が出ます）`:"保存しました。送信が終わるまでこの画面を閉じないでください");
   render();
   if(askSend)showAskSend(askSend);
 }
@@ -1701,9 +1717,9 @@ document.addEventListener("click",async e=>{
   if(t.closest("[data-del]")){readForm();ed.confirmDel=true;drawSheet();return}
   if(t.closest("[data-copy-open]")){readForm();ed.copy={dates:[]};ed.err="";drawSheet();setTimeout(()=>{const b=document.querySelector("[data-copy-box]");b&&b.scrollIntoView({block:"nearest"})},30);return}
   if(t.closest("[data-copy-cancel]")){readForm();ed.copy=null;drawSheet();return}
-  {const cn=t.closest("[data-copy-next]");if(cn&&ed.copy){readForm();const ds=ed.copy.dates;copyAdd(cpShift(ds.length?ds[ds.length-1]:ed.d.date,Number(cn.dataset.copyNext)));drawSheet();return}}
-  if(t.closest("[data-copy-add]")&&ed.copy){readForm();const v=$("cp-date")&&$("cp-date").value;if(!v)return toast("日付を選んでください");copyAdd(v);drawSheet();return}
-  {const cd=t.closest("[data-copy-del]");if(cd&&ed.copy){readForm();ed.copy.dates=ed.copy.dates.filter(x=>x!==cd.dataset.copyDel);drawSheet();return}}
+  {const cn=t.closest("[data-copy-next]");if(cn&&ed.copy){readForm();const ds=ed.copy.dates=copyTake();copyAdd(cpShift(ds.length?ds[ds.length-1]:ed.d.date,copyStep(Number(cn.dataset.copyNext))));drawSheet();return}}
+  if(t.closest("[data-copy-add]")&&ed.copy){readForm();const v=$("cp-date")&&$("cp-date").value;if(!v)return toast("先に左の欄で日付を選んでください");copyAdd(v);drawSheet();return}
+  {const cd=t.closest("[data-copy-del]");if(cd&&ed.copy){readForm();ed.copy.dates=copyTake().filter(x=>x!==cd.dataset.copyDel);drawSheet();return}}
   if(t.closest("[data-copy-go]")&&ed.copy){copyGo();return}
   if(t.closest("[data-cancel-del]")){ed.confirmDel=false;drawSheet();return}
   if(t.closest("[data-do-del]")){core.remove(ed.base);closeEditor();toast("ゴミ箱に移しました（30日間は元に戻せます）");return}
@@ -1732,6 +1748,7 @@ document.addEventListener("keydown",e=>{
 document.addEventListener("change",e=>{if(ed&&e.target.name==="f-biz"){ed.d.biz=e.target.value;["users"].forEach(k=>{const i=$("f-sgq-"+k);if(i&&document.activeElement===i)sgHits(k,i.value)})}
 
   if(!ed)return;
+  if(e.target.id==="cp-date"){copyBtn();return}
   // ラベル・休みの形などを変えたら、入力欄を作り直す（入力済みの値は残す）
   if(e.target.name==="w-kinmu"){readForm();ed.d.w.kinmu=e.target.value;applyKinmu(ed.d.w,ed.d);drawSheet();draftSave();return}   // 勤務を選ぶと出勤・退勤の時刻が入る
   if(e.target.name==="f-grp"){readForm();const g=GRP.find(x=>x.k===e.target.value);if(g&&grpOf(ed.d.label).k!==g.k){ed.lastIn=ed.lastIn||{};ed.lastIn[grpOf(ed.d.label).k]=ed.d.label;ed.d.label=ed.lastIn[g.k]||g.ls[0][0];fixTimes(ed.d)}drawSheet();draftSave();return}   // 1段目：その中で前に選んだラベル（無ければ最初）
@@ -1745,7 +1762,7 @@ document.addEventListener("change",e=>{if(ed&&e.target.name==="f-biz"){ed.d.biz=
   draftSave()});
 async function search(q){const h=$("hits");if(!h||!user)return;let res=[];try{res=await user.search(q)}catch{}if(!ed)return;res=res.filter(p=>!ed.d.members.includes(p.id));
   h.innerHTML=res.length?res.map(p=>`<button type="button" data-pick="${esc(p.id)}"><img src="${esc(p.avatarUrl)}" alt=""><span>${esc(p.name)}${p.isMe?"（自分）":""}</span></button>`).join(""):`<div class="by" style="padding:6px 8px">${q?"見つかりません":"名前を入力してください"}</div>`;h.hidden=false}
-document.addEventListener("input",e=>{if(e.target.classList&&e.target.classList.contains("dflt")&&e.target.value!==e.target.dataset.dflt)e.target.classList.remove("dflt");if(ed&&["w-awf","w-awt","w-wst","w-wet"].includes(e.target.id)){readSg();const b=document.querySelector("[data-away-two]");if(b){const t=awayTwo(ed.d,ed.d.w);b.innerHTML=t?`<p class="by sghint">${esc(t)}中抜けの時間は送迎・ヘルプに入りません（入っている便・予定は保留へ移ります）。</p>`:""}}if(e.target.id==="sq"){SR.q=e.target.value;doSearch();return}if(e.target.id==="f-sgq-staff"||e.target.id==="f-sgq-users"){sgHits(e.target.id.slice(6),e.target.value);return}if(e.target.id==="f-member")search(e.target.value);else if(ed&&e.target.closest("#evForm"))draftSave()});
+document.addEventListener("input",e=>{if(e.target.id==="cp-date"){copyBtn();return}if(e.target.classList&&e.target.classList.contains("dflt")&&e.target.value!==e.target.dataset.dflt)e.target.classList.remove("dflt");if(ed&&["w-awf","w-awt","w-wst","w-wet"].includes(e.target.id)){readSg();const b=document.querySelector("[data-away-two]");if(b){const t=awayTwo(ed.d,ed.d.w);b.innerHTML=t?`<p class="by sghint">${esc(t)}中抜けの時間は送迎・ヘルプに入りません（入っている便・予定は保留へ移ります）。</p>`:""}}if(e.target.id==="sq"){SR.q=e.target.value;doSearch();return}if(e.target.id==="f-sgq-staff"||e.target.id==="f-sgq-users"){sgHits(e.target.id.slice(6),e.target.value);return}if(e.target.id==="f-member")search(e.target.value);else if(ed&&e.target.closest("#evForm"))draftSave()});
 // スマホ：キーボードが出たら画面の高さを見えている所に合わせ、打っている欄を上の方へ（TimeTreeのように）
 const MOB=()=>matchMedia("(max-width:560px)").matches;
 function fitVV(){const vv=window.visualViewport,r=document.documentElement;if(!vv)return;
