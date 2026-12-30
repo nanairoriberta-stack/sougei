@@ -268,6 +268,21 @@
     const top = el.getBoundingClientRect().top + scrollY, H = innerHeight - top - 10;
     [...el.children].forEach((c, i) => { const l = F[i]; c.style.setProperty("--rh", Math.max(29, Math.min(78, Math.floor((H - tiers(l).length * 56 + 8) / colW(l, 0)))) + "px"); });
   }
+  /* 未定の欄の見出し。職員の車が1台も無いのに「全員の場所が決まっています」と出ていた（2026-12-30 依頼者）→ 何人分の場所かと、出ていない理由を出す */
+  function waitHead(r, n) {
+    if (ui.sc === 1) return n ? `場所が未定 ${n}台` : "公用車の場所は全部決まっています";
+    const all = cars(ui.day).filter((c) => !c.pub && mine(c)), come = all.filter((c) => !isOff(c, r.x, ui.day));
+    if (!come.length) return "職員の車は1台も出ていません" + (n ? `・場所が未定の公用車 ${n}台` : "");
+    return n ? `場所が未定 ${n}台` : `職員${come.length}人の場所が決まっています`;
+  }
+  function staffWhy(r) {
+    if (ui.sc === 1) return "";
+    const from = R.from || "新体制版", all = cars(ui.day).filter((c) => !c.pub && mine(c)), o = R.other && !site() ? R.other : { names: [] }, out = [], where = site() ? dn(site()) + "に停める人で、" : "";
+    if (!all.length) out.push(`${where}「車通勤」にチェックが付いている職員がいません。送迎表（${from}）の「職員」のタブで「車通勤」にチェックを入れると、ここに名前が出ます。`);
+    else if (all.every((c) => isOff(c, r.x, ui.day))) out.push(`車通勤の職員${all.length}人は、${W[ui.day]}曜は全員「来ない」になっています（「来る曜日」のタブで変えられます）。`);
+    if (o.names.length) out.push(`${o.ed}だけで「車通勤」にチェックが付いている人：${o.names.join("・")}。駐車場は${from}を見ているので、${from}の「職員」のタブでもチェックを入れてください。`);
+    return out.map((t) => `<p class="hint" data-staff-why style="font-weight:700">⚠ ${esc(t)}</p>`).join("");
+  }
   function vLot() {
     const RR = W.map((_, d) => view(d)), r = RR[ui.day], A = shown(), fr = (r, a) => spotsIn(a).filter((s) => !r.by[s.id]).length, free = (r) => A.reduce((n, a) => n + fr(r, a), 0), wt = (r) => r.wait.filter(mine), w0 = wt(r), o0 = [...r.out.filter(mine3), ...r.off.filter(mine)], went = new Set(ui.sc === 3 ? r.moved.map((c) => r.base.at[c.id]) : []), mvd = new Set(r.moved.map((c) => c.id));
     if (!allCars().length) return `<div class="w"><p class="lead">まだ車がありません。送迎表（${esc(R.from || "新体制版")}・りんく・ぷれいす版）の職員のタブで「車通勤」にチェックを入れた人と、車両のタブの車がここに出ます。</p><p style="margin-top:10px"><button data-act="reread">🔄 送迎表の一覧を読み直す</button></p></div>`;
@@ -280,7 +295,7 @@
     return `${F ? '<div class="w fbar">' : ""}${scH()}<p class="w note scl">毎週${W[ui.day]}曜はこの形です。${lead}</p><div class="w days">${W.map((w, d) => `<button data-day="${d}" aria-pressed="${d === ui.day}"><b>${w}</b><span class="${wt(RR[d]).length ? "bad" : ""}">${wt(RR[d]).length ? "未定" + wt(RR[d]).length : "空き" + free(RR[d])}</span></button>`).join("")}</div>
  ${F ? "</div>" : erH}
  <div class="road${sel ? " pick" : ""}"><div class="w lotg"><div class="side" data-side>
- ${F ? erH : ""}${ui.sc === 3 ? moveH(r) : ""} <div class="pool${w0.length ? " warn" : ""}" data-drop="wait" data-park-wait><h2>${w0.length ? `場所が未定 ${w0.length}台` : ui.sc === 1 ? "公用車の場所は全部決まっています" : "全員の場所が決まっています"}</h2><div class="chips">${w0.map(carH).join("")}</div>${can() ? `<p class="hint">${ui.sc === 1 ? "公用車をつかんで動かすか、空いている区画を押して選びます。" : `空いている区画を押すと、未定の人${ui.sc === 3 ? "・公用車" : ""}を選んで置けます。出るのは、職員のタブで「車通勤」にチェックがある人だけです。`}</p>` : ""}${r.later.length ? `<p class="hint" data-later>公用車が出たあと（③）に停める人：${esc(nm(r.later))}</p>` : ""}</div>
+ ${F ? erH : ""}${ui.sc === 3 ? moveH(r) : ""} <div class="pool${w0.length ? " warn" : ""}" data-drop="wait" data-park-wait><h2>${waitHead(r, w0.length)}</h2>${staffWhy(r)}<div class="chips">${w0.map(carH).join("")}</div>${can() ? `<p class="hint">${ui.sc === 1 ? "公用車をつかんで動かすか、空いている区画を押して選びます。" : `空いている区画を押すと、未定の人${ui.sc === 3 ? "・公用車" : ""}を選んで置けます。出るのは、職員のタブで「車通勤」にチェックがある人だけです。`}</p>` : ""}${r.later.length ? `<p class="hint" data-later>公用車が出たあと（③）に停める人：${esc(nm(r.later))}</p>` : ""}</div>
  ${can() && F && ui.sc < 3 && w0.length ? '<button class="main fauto" data-act="auto">空きに自動で入れる</button>' : ""}${F ? offH : ""}</div><div class="lots${F ? " fit" : ""}">
  ${F ? F.map((l) => `<div class="fcol">${l.map(areaH).join("")}</div>`).join("") : A.map(areaH).join("")}</div></div></div>
  ${F ? "" : offH}
@@ -303,7 +318,7 @@
   }
   function vSet() {
     const C = conf(), all = cars(), dis = can() ? "" : "disabled";
-    return `<div class="w"><section class="s"><h2>車 ${all.length}台</h2><p class="note" style="margin:6px 0 10px"><b data-park-from>送迎表（${esc(R.from || "新体制版")}）とりんく・ぷれいす版の一覧から出しています。</b>公用車＝車両のタブの車（全部）、通勤車＝職員のタブで「車通勤」にチェックした人です（チェックがない人も、配置の画面で空いている区画を押すと選んで置けます）。名前・部署・軽／普通車も送迎表で変えます。<b>停める所</b>は、公用車は車両のタブの「朝の置き場」、職員は職員のタブの「車通勤」の下で選びます（いつもは「停:自部署」。嫁島に出勤してから公用車で移動する人は「停:嫁島」）。ここでは定位置（いつもの区画）を決めます。</p><p style="margin-bottom:10px"><button data-act="reread">🔄 送迎表の一覧を読み直す</button></p>
+    return `<div class="w"><section class="s"><h2>車 ${all.length}台</h2><p class="note" style="margin:6px 0 10px"><b data-park-from>送迎表（${esc(R.from || "新体制版")}）とりんく・ぷれいす版の一覧から出しています。</b>公用車＝車両のタブの車（全部）、通勤車＝職員のタブで「車通勤」にチェックした人です（チェックがない人は出ません）。名前・部署・軽／普通車も送迎表で変えます。<b>停める所</b>は、公用車は車両のタブの「朝の置き場」、職員は職員のタブの「車通勤」の下で選びます（いつもは「停:自部署」。嫁島に出勤してから公用車で移動する人は「停:嫁島」）。ここでは定位置（いつもの区画）を決めます。</p><p style="margin-bottom:10px"><button data-act="reread">🔄 送迎表の一覧を読み直す</button></p>
  <table class="carlist"><tbody>${all.map((c) => `<tr data-car-row="${esc(c.id)}"><td><span class="dot" style="--c:${col(c.work || c.dept)}"></span>${esc(c.name)}</td><td class="note">${c.work ? esc(dn(c.dept)) + "に停める（所属は" + esc(dn(c.work)) + "）" : esc(dn(c.dept))}${c.deptBy ? "（" + W.map((w, d) => (c.deptBy[d + 1] ? w + "曜は" + esc(dn(c.deptBy[d + 1])) : "")).filter(Boolean).join("・") + "）" : ""}・${c.pub ? "公用車" : "通勤車"}・${c.kei ? "軽" : "普通車"}</td><td><select data-home="${esc(c.id)}" aria-label="${esc(c.name)}の定位置" ${dis}><option value="">定位置なし（空いた所）</option>${C.spots.map((s) => { const o = all.find((x) => x.home === s.id && x.id !== c.id); return `<option value="${esc(s.id)}" ${s.id === c.home ? "selected" : ""}>${esc(sl(s))}${s.kei ? "（軽のみ）" : ""}${o ? "（" + esc(o.name) + "）" : ""}</option>`; }).join("")}</select></td></tr>`).join("") || '<tr><td class="note">まだ車がありません</td></tr>'}</tbody></table>
  ${can() ? '<p style="margin-top:10px"><button data-act="homesAuto">定位置のない車に、部署の空いた区画を定位置にする</button></p>' : ""}</section>
  <section class="s"><h2>部署</h2><div class="list">${C.depts.map((d) => `<div class="it"><span class="dot" style="--c:${col(d.id)}"></span><input data-dept="${esc(d.id)}" value="${esc(d.name)}" aria-label="部署名" ${dis}>${can() ? `<button data-deldept="${esc(d.id)}">削除</button>` : ""}</div>`).join("")}</div>${can() ? '<p style="margin-top:10px"><button data-act="addDept">部署を追加</button></p>' : ""}<p class="note" style="margin-top:6px">部署は送迎表の部署と同じ名前にすると、車がその部署に入ります（りんく・ぷれいす版の人は「放デイ」）。</p></section>

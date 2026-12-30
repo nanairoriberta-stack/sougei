@@ -199,7 +199,7 @@ const D = path.join(__dirname, "../gas/out");
   const G = await open("parking.html", { width: 390, height: 844 }, boot(MON), "parking_ro.html"); await login(G.pg, no, "6281");
   assert.ok(await G.pg.locator("#ro").isVisible()); assert.strictEqual(await G.pg.locator("[data-act]").count(), 0, "変えるボタンは出ない"); await G.pg.locator("#view .car").first().click(); assert.ok(!(await G.pg.locator("#bar").isVisible())); await G.pg.locator("#view .slot.free").first().click(); assert.ok(!(await G.pg.locator("#pick").isVisible()), "見るだけの人は選べない");
   // 送迎表の職員・車両のタブに車通勤と普通車／軽
-  const V = await open("sougei.html", { width: 1400, height: 900 }, boot(MON).replace('"v1"', '"v2"'), "sougei_park.html"); await V.pg.waitForSelector("#sghNo"); await V.pg.fill("#sghNo", "000"); await V.pg.fill("#sghPin", "5829"); await V.pg.click("#sghGo"); await V.pg.waitForTimeout(5000); await V.pg.screenshot({ path: "g_parking_v.png" });
+  const V = await open("sougei.html", { width: 1400, height: 900 }, boot(MON).replace('"v1"', '"v2"'), "sougei_park.html"); await V.pg.waitForSelector("#sghNo"); await V.pg.waitForTimeout(120); await V.pg.fill("#sghNo", "000"); await V.pg.fill("#sghPin", "5829"); await V.pg.click("#sghGo"); await V.pg.waitForTimeout(5000); await V.pg.screenshot({ path: "g_parking_v.png" });
   await V.pg.click('button:text-is("職員")'); const id = kv("v2:master").staff.find((x) => x.name === "井川").id;
   await V.pg.check(`[data-commute="${id}"]`); await V.pg.selectOption(`[data-car-type="${id}"]`, "軽"); let st = {}; for (let i = 0; i < 30 && st.carType !== "軽"; i++) { await V.pg.waitForTimeout(300); st = kv("v2:master").staff.find((x) => x.name === "井川"); }
   assert.ok(st.commute && st.carType === "軽", "職員のタブで保存"); await V.pg.screenshot({ path: "g_parking_staff.png" });
@@ -219,6 +219,12 @@ const D = path.join(__dirname, "../gas/out");
     DELAY = async (m) => { if (m === "push.prefs") await new Promise((r) => setTimeout(r, 2500)); };
     await lp.evaluate(() => { window.__late = SGHost.call("push.prefs").then(() => "ok", (e) => e.code); }); await lp.click("#sghGo"); await lp.waitForSelector("[data-park-wait]", { timeout: 15000 });
     assert.strictEqual(await lp.evaluate(() => window.__late), "auth"); await lp.waitForTimeout(200); DELAY = null; assert.strictEqual(await lp.locator("#sghLogin").count(), 0, "ログインしたまま"); }
+  { // 車通勤の職員が1人もいない → 「全員の場所が決まっています」と出さない・理由と、現体制版だけにチェックがある人を出す（2026-12-30 依頼者）
+    const k0 = {}; for (const k of ["master", "v2:master", "v3:master"]) { const m = kv(k), base = JSON.parse(JSON.stringify(m)); k0[k] = base; m.staff.forEach((x) => { x.commute = k === "master" && x.name === "日野"; }); api(t, "kv.merge", [{ key: k, base, mine: m, baseKnown: true }]); }
+    const N = await open("parking.html", { width: 1280, height: 860 }, boot(MON), "parking_none.html"), np = N.pg; await login(np, "000", "5829"); await np.click('[data-sc="1"]'); assert.strictEqual(await np.locator("[data-staff-why]").count(), 0, "①は公用車だけ");
+    for (const sc of [2, 3]) { await np.click(`[data-sc="${sc}"]`); assert.match(await np.textContent("[data-park-wait] h2"), /職員の車は1台も出ていません/); }
+    const w = (await np.locator("[data-staff-why]").allTextContents()).join(); assert.match(w, /チェックが付いている職員がいません。送迎表（新体制版）/); assert.match(w, /現体制版だけで.*日野/); await np.screenshot({ path: "g_parking_none.png" });
+    for (const k in k0) { const m = kv(k); api(t, "kv.merge", [{ key: k, base: m, mine: k0[k], baseKnown: true }]); } await np.click('[data-tab="set"]'); await np.click('[data-act="reread"]'); await np.click('[data-tab="lot"]').catch(() => {}); await np.waitForFunction(() => document.querySelector("[data-park-wait] h2") && !/1台も/.test(document.querySelector("[data-park-wait] h2").textContent), null, { timeout: 8000 }); assert.match(await np.textContent("[data-park-wait] h2"), /職員\d+人の場所が決まっています|場所が未定/); }
   // 2月1日からの放デイ（13台）
   g.ctx.today_ = () => "2027-02-01"; const F = await open("parking.html", { width: 390, height: 844 }, boot(MON), "parking_feb.html"), fp = F.pg; await login(fp, "000", "5829"); await fp.click('[data-site="d4"]');
   { const H = {}; for (let n = 1; n <= 13; n++) H[n] = await fp.locator('[data-park-map="a6"] .slot').filter({ has: fp.locator(`small:text-is("${n}")`) }).boundingBox(); const B = await fp.locator(".bld").boundingBox();

@@ -9,7 +9,7 @@
  */
 
 var APP = {
-  VERSION: '2026.12.30a',
+  VERSION: '2026.12.30b',
   SESSION_DAYS: 3650,   // ログアウトするまで出ない（2026-11-07 依頼者。以前は120日）。使っているあいだは期限をのばす（session_）
   PIN_FAIL_LIMIT: 5,
   PIN_LOCK_MIN: 15,
@@ -168,10 +168,18 @@ function parkPatSeed_(idx, w) {
   for (var i = 0; i < hit.length; i++) { var x = docGet_(hit[i], idx), at = x && x.value && x.value.at; if (at && Object.keys(at).length) return { off: {}, at: at }; }
   return null;
 }
+// 「車通勤」のチェックが、駐車場で見ていないほうの版（現体制版／新体制版）にだけ付いている人（2026-12-30 依頼者「図には職員名ないのにうまってることになってる」）
+function parkElse_(idx, mon) {
+  var nss = parkNss_(idx, mon), o = nss[0] === 'v2:' ? '' : 'v2:', on = {}, out = [];
+  var each = function (ns, f) { var md = docGet_(kvPath_(ns + 'master'), idx); if (md && md.value && md.value.v) (SGCal.peopleAt(md.value.v, mon).staff || []).forEach(function (s) { if (s && s.name && s.commute && !(s.retireDate && s.retireDate <= mon)) f(String(s.name).trim()); }); };
+  nss.forEach(function (ns) { each(ns, function (n) { on[n] = 1; }); });
+  each(o, function (n) { if (!on[n]) { on[n] = 1; out.push(n); } });
+  return { ed: o ? '新体制版' : '現体制版', names: out };
+}
 function parkGet_(me) {
   var mon = parkMonday_(), idx = docIndex_(), cd = docGet_('park/conf', idx), conf = cd && cd.value ? parkConfUp_(cd.value) : parkBaseConf_(), pat = {};
   [1, 2, 3, 4, 5].forEach(function (w) { var x = docGet_('park/pat/' + w, idx); pat[w] = { rev: x ? x.rev : 0, v: x ? x.value : parkPatSeed_(idx, w) }; });
-  return { conf: conf, confRev: cd ? cd.rev : 0, pat: pat, cars: parkCars_(conf, idx, mon), absent: parkAbsent_(idx, mon), from: parkNss_(idx, mon)[0] === 'v2:' ? '新体制版' : '現体制版', canEdit: parkCanEdit_(me) };
+  return { conf: conf, confRev: cd ? cd.rev : 0, pat: pat, cars: parkCars_(conf, idx, mon), absent: parkAbsent_(idx, mon), other: parkElse_(idx, mon), from: parkNss_(idx, mon)[0] === 'v2:' ? '新体制版' : '現体制版', canEdit: parkCanEdit_(me) };
 }
 function parkSave_(me, a) {
   var path = String(a.path || '');
