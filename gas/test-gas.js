@@ -1092,12 +1092,12 @@ async function bootstrap() {
   await test("現体制版の職員・利用者・車・ルール・週間パターンを新体制版へ引き継ぐ（控えから元に戻せる・管理者だけ）", async () => {
     const { g, admin } = await bootstrap();
     const m1 = (await admin.call("kv.get", "master")).value; m1.staff[0].name = "引継テスト職員"; m1.rules = Object.assign({}, m1.rules, { _t: 1 });
-    const hino1 = m1.staff.find((x) => x.name === "日野"); hino1.start = "7:15";
+    const hino1 = m1.staff.find((x) => x.name === "日野"); hino1.start = "7:15"; m1.staff.find((x) => x.name === "八壁").commute = false;
     await admin.call("kv.merge", { key: "master", base: null, mine: m1, replace: true });
     await admin.call("kv.merge", { key: "pattern:1", base: null, mine: { runs: [{ id: "r_copy1", staffId: hino1.id, vehicleId: "own:" + hino1.id, userIds: [m1.users[3].id], places: { [m1.users[3].id]: "実家" } }], blocks: [] }, replace: true });
     await admin.call("kv.merge", { key: "v2:pattern:1", base: null, mine: { runs: [{ id: "r_old2" }], blocks: [] }, replace: true });
     await admin.call("kv.merge", { key: "v2:sheet:2026-12-01", base: null, mine: { runs: [{ id: "keep" }], blocks: [] }, replace: true });
-    { const b = (await admin.call("kv.get", "v2:master")).value, x = JSON.parse(JSON.stringify(b)); x.staff.find((y) => y.name === "白戸").commute = true; await admin.call("kv.merge", { key: "v2:master", base: b, mine: x, baseKnown: true }); }
+    { const b = (await admin.call("kv.get", "v2:master")).value, x = JSON.parse(JSON.stringify(b)); x.staff.find((y) => y.name === "白戸").commute = true; x.staff.find((y) => y.name === "八壁").commute = true; await admin.call("kv.merge", { key: "v2:master", base: b, mine: x, baseKnown: true }); }
     const m2old = (await admin.call("kv.get", "v2:master")).value, idIn = (m, k, n) => m[k].find((x) => x.name === n).id;
     assert.notStrictEqual(idIn(m2old, "staff", "日野"), hino1.id, "2つの版で中の番号は違う");
     assert.deepStrictEqual((await admin.call("kv.copyInfo")).only.staff, [m2old.staff[0].name], "新体制版だけにいる人を先に見せる");
@@ -1108,7 +1108,7 @@ async function bootstrap() {
     for (const k of ["departments", "staff", "users", "vehicles"]) { assert.deepStrictEqual(m2[k].map((x) => x.name), m1[k].map((x) => x.name), k + " は現体制版と同じ");
       for (const x of m2[k]) { const o = m2old[k].find((y) => y.name === x.name); if (o) assert.strictEqual(x.id, o.id, x.name + " の中の番号は新体制版のまま（日ごとの送迎表の名前が消えない）"); } }
     const dn = (m, n) => m.departments.find((d) => d.id === m.staff.find((x) => x.name === n).deptId).name; for (const x of m1.staff) assert.strictEqual(dn(m2, x.name), dn(m1, x.name), x.name + " の部署");
-    assert.strictEqual(m2.staff.find((x) => x.name === "日野").start, "7:15"); assert.strictEqual(m2.rules._t, 1); assert.strictEqual(m2.staff.find((x) => x.name === "白戸").commute, true, "新体制版で付けた車通勤は残る");
+    assert.strictEqual(m2.staff.find((x) => x.name === "日野").start, "7:15"); assert.strictEqual(m2.rules._t, 1); assert.strictEqual(m2.staff.find((x) => x.name === "白戸").commute, true, "新体制版で付けた車通勤は残る"); assert.strictEqual(m2.staff.find((x) => x.name === "八壁").commute, true, "現体制版で一度付けて外してあっても（false）、新体制版の☑は残る");
     { const q = (await admin.call("kv.get", "v2:pattern:1")).value.runs[0], h = idIn(m2old, "staff", "日野"), u = idIn(m2old, "users", m1.users[3].name); assert.deepStrictEqual([q.staffId, q.vehicleId, q.userIds, q.places], [h, "own:" + h, [u], { [u]: "実家" }], "週間パターンの中の番号も"); }
     assert.strictEqual((await admin.call("kv.get", "v2:pattern:1")).value.runs[0].id, "r_copy1", "週間パターン");
     assert.strictEqual((await admin.call("kv.get", "v2:sheet:2026-12-01")).value.runs[0].id, "keep", "日ごとの送迎表はさわらない");
@@ -1162,6 +1162,15 @@ async function bootstrap() {
     assert.ok(car(g0, "s:日野").kei && !car(g0, "s:日野").pub && !car(g0, "s:八壁").kei && !car(g0, "s:白戸"), "車通勤の人だけ・軽");
     { const names = new Set([...m.staff, ...((await admin.call("kv.get", "v3:master")) || {}).value?.staff || []].filter((x) => x.commute).map((x) => x.name)); assert.ok(!("others" in g0)); for (const c of g0.cars) assert.ok(c.pub ? c.id.startsWith("v:") : c.id === "s:" + c.name && names.has(c.name), c.name + " は車通勤のチェックがある人だけ"); }
     assert.ok(car(g0, "v:" + m.vehicles[0].name).pub && car(g0, "v:" + m.vehicles[0].name).kei, "公用車");
+    { // 2026-12-31 依頼者「新体制版でも☑入ってるはず」：職員のタブの「変更を使い始める日」に先の日付を入れてチェックすると、今日の中身には☑が無く、駐車場に1人も出なかった → 車通勤は、いま一覧に見えているチェックのとおり
+      const J = (x) => JSON.parse(JSON.stringify(x));
+      const v0 = J((await admin.call("kv.get", "v2:master")).value), x = J(v0), plain = (s) => { const y = J(s); delete y.commute; delete y.carType; delete y.parkAt; return y; }, on = ["日野", "八壁"];
+      const nw = { ...J(v0.staff[0]), id: "st_newcar", name: "新人車男", commute: true, offDays: [] }, wd = x.staff.find((s) => s.name === "日野"); wd.parkAt = "川津";
+      x.staff.push(nw); x.peopleUntil = [{ until: "2027-01-31", staff: { ...Object.fromEntries(x.staff.filter((s) => on.includes(s.name)).map((s) => [s.id, { ...plain(s), offDays: [2] }])), st_newcar: null } }];
+      await admin.call("kv.merge", { key: "v2:master", base: v0, mine: x, baseKnown: true }); const r = await admin.call("park.get");
+      assert.ok(car(r, "s:日野") && car(r, "s:八壁"), "先の日付からの☑でも出る"); assert.ok(car(r, "s:日野").kei); assert.strictEqual(r.conf.depts.find((d) => d.id === car(r, "s:日野").dept).name, "川津", "停める所も");
+      assert.ok(r.absent[2]["s:日野"] && !r.absent[3]["s:日野"], "固定休は今日の時点のまま"); assert.ok(!car(r, "s:新人車男"), "まだ始まっていない人は出ない"); assert.deepStrictEqual(J(r.seen.hidden), ["新人車男"]); assert.strictEqual(r.seen.on, 3); assert.strictEqual(r.seen.n, x.staff.length); assert.ok(r.seen.at);
+      const y = J((await admin.call("kv.get", "v2:master")).value); await admin.call("kv.merge", { key: "v2:master", base: y, mine: v0, baseKnown: true }); }
     assert.strictEqual(g0.conf.depts.find((d) => d.id === car(g0, "s:日野").dept).name, m.departments.find((d) => d.id === S("日野").deptId).name, "部署は送迎表と同じ");
     { // 2026-12-25 依頼者：公用車の朝の置き場（トラッキー川津・ノンタンあいのて・ドラ リベルタ・ほかは嫁島・放デイの車は放デイ）と、嫁島に出勤して公用車で移動する職員。どちらも送迎表で変えられる
       const J = (x) => JSON.parse(JSON.stringify(x)), nm = (r, id) => (r.conf.depts.find((d) => d.id === car(r, id).dept) || {}).name;

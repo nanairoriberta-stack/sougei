@@ -278,9 +278,11 @@
   function staffWhy(r) {
     if (ui.sc === 1) return "";
     const from = R.from || "新体制版", all = cars(ui.day).filter((c) => !c.pub && mine(c)), o = R.other && !site() ? R.other : { names: [] }, out = [], where = site() ? dn(site()) + "に停める人で、" : "";
-    if (!all.length) out.push(`${where}「車通勤」にチェックが付いている職員がいません。送迎表（${from}）の「職員」のタブで「車通勤」にチェックを入れると、ここに名前が出ます。`);
+    const sn = R.seen, hid = sn && !site() ? sn.hidden : [];
+    if (!all.length && !hid.length) out.push(`${where}「車通勤」にチェックが付いている職員がいません。送迎表（${from}）の「職員」のタブで「車通勤」にチェックを入れると、ここに名前が出ます。${sn && !site() ? `（いま届いている${from}の職員の一覧：${sn.n}人のうち、チェックは${sn.on}人${sn.at ? "・最後の保存 " + sn.at : ""}）` : ""}`);
     else if (all.every((c) => isOff(c, r.x, ui.day))) out.push(`車通勤の職員${all.length}人は、${W[ui.day]}曜は全員「来ない」になっています（「来る曜日」のタブで変えられます）。`);
     if (o.names.length) out.push(`${o.ed}だけで「車通勤」にチェックが付いている人：${o.names.join("・")}。駐車場は${from}を見ているので、${from}の「職員」のタブでもチェックを入れてください。`);
+    if (hid.length) out.push(`「車通勤」にチェックがあっても、まだ始まっていない・退職した人は出ません：${hid.join("・")}（送迎表の「職員」のタブの「変更を使い始める日」）。`);
     return out.map((t) => `<p class="hint" data-staff-why style="font-weight:700">⚠ ${esc(t)}</p>`).join("");
   }
   function vLot() {

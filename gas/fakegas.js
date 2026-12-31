@@ -61,7 +61,9 @@ function makeGas(files) {
       computeDigest: (alg, s) => [...crypto.createHash("sha256").update(String(s), "utf8").digest()].map((b) => (b > 127 ? b - 256 : b)),
       base64Encode: (bytes) => Buffer.from(bytes.map((b) => (b < 0 ? b + 256 : b))).toString("base64"),
       getUuid: () => crypto.randomUUID(), sleep: () => {},
-      formatDate: (d, tz, fmt) => { const p = new Intl.DateTimeFormat("en-CA", { timeZone: tz || "Asia/Tokyo", year: "numeric", month: "2-digit", day: "2-digit" }).format(d); return p; },
+      formatDate: (d, tz, fmt) => { const p = new Intl.DateTimeFormat("en-CA", { timeZone: tz || "Asia/Tokyo", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+        if (fmt !== "M/d HH:mm") return p;   // 時刻つきの短い形（駐車場の「最後の保存」）
+        const o = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: tz || "Asia/Tokyo", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(d).map((x) => [x.type, x.value])); return `${Number(o.month)}/${Number(o.day)} ${o.hour}:${o.minute}`; },
     },
     ContentService: { MimeType: { JSON: "application/json", TEXT: "text/plain" }, createTextOutput: (t) => { const o = { text: String(t == null ? "" : t), mime: "text/plain", setMimeType(m) { o.mime = m; return o; }, getContent: () => o.text }; return o; } },
     Session: { getScriptTimeZone: () => "Asia/Tokyo" },
