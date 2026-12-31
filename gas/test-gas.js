@@ -1169,7 +1169,7 @@ async function bootstrap() {
       x.staff.push(nw); x.peopleUntil = [{ until: "2027-01-31", staff: { ...Object.fromEntries(x.staff.filter((s) => on.includes(s.name)).map((s) => [s.id, { ...plain(s), offDays: [2] }])), st_newcar: null } }];
       await admin.call("kv.merge", { key: "v2:master", base: v0, mine: x, baseKnown: true }); const r = await admin.call("park.get");
       assert.ok(car(r, "s:日野") && car(r, "s:八壁"), "先の日付からの☑でも出る"); assert.ok(car(r, "s:日野").kei); assert.strictEqual(r.conf.depts.find((d) => d.id === car(r, "s:日野").dept).name, "川津", "停める所も");
-      assert.ok(r.absent[2]["s:日野"] && !r.absent[3]["s:日野"], "固定休は今日の時点のまま"); assert.ok(!car(r, "s:新人車男"), "まだ始まっていない人は出ない"); assert.deepStrictEqual(J(r.seen.hidden), ["新人車男"]); assert.strictEqual(r.seen.on, 3); assert.strictEqual(r.seen.n, x.staff.length); assert.ok(r.seen.at);
+      assert.ok(!r.absent[2]["s:日野"] && r.absent[3]["s:日野"], "固定休も、いま職員のタブに見えている内容（日付では見ない）"); assert.ok(car(r, "s:新人車男"), "職員のタブにいる人は出る"); assert.deepStrictEqual(J(r.seen.hidden), []); assert.strictEqual(r.seen.on, 3); assert.strictEqual(r.seen.n, x.staff.length); assert.ok(r.seen.at);
       const y = J((await admin.call("kv.get", "v2:master")).value); await admin.call("kv.merge", { key: "v2:master", base: y, mine: v0, baseKnown: true }); }
     assert.strictEqual(g0.conf.depts.find((d) => d.id === car(g0, "s:日野").dept).name, m.departments.find((d) => d.id === S("日野").deptId).name, "部署は送迎表と同じ");
     { // 2026-12-25 依頼者：公用車の朝の置き場（トラッキー川津・ノンタンあいのて・ドラ リベルタ・ほかは嫁島・放デイの車は放デイ）と、嫁島に出勤して公用車で移動する職員。どちらも送迎表で変えられる
@@ -1183,6 +1183,14 @@ async function bootstrap() {
       await admin.call("kv.merge", { key: "v2:master", base: m1, mine: m0, baseKnown: true }); }
     await admin.call("cal.apply", { kind: "upsert", opId: "op_park00001", id: "ev_park00001", baseRev: null, ev: evOff(tue, "日野") });
     const g1 = await admin.call("park.get"); assert.ok(!g1.absent[2]["s:日野"], "カレンダーの1日だけの休みは曜日パターンに入れない"); assert.strictEqual(g1.absent[3]["s:日野"], "公休", "固定休の曜日");
+    { // 2026-12-31 依頼者「カレンダーの休みとか時間休みとは全無視して、だれも勤務変更がない状態のデフォルトで」：何を入れても車の一覧・公休・配置は変わらない
+      const S0 = (r) => JSON.stringify([r.cars, r.absent, r.pat]), was = S0(g1), wed = "2026-12-16"; let n = 1;
+      const put = async (date, label, sg, extra) => admin.call("cal.apply", { kind: "upsert", opId: "op_parkdef0" + n, id: "ev_parkdef0" + n++, baseRev: null, ev: { ...evOff(date, "八壁"), title: label, label, sg: { staff: ["八壁"], users: [], ...sg }, ...(extra || {}) } });
+      await put(mon, "leave", { type: "staff_off" }); await put(tue, "leave", { type: "staff_off", half: "am" }); await put(wed, "leave", { type: "staff_off", reason: "時間休み" }, { allDay: false, start: "13:00", end: "15:00" });
+      await put("2026-12-17", "shift", { type: "shift", wstart: "10:00", wend: "15:00", dept: "川津" }); await put("2026-12-20", "hwork", { type: "hwork" }, { allDay: false, start: "9:00", end: "17:00" });
+      const id = S("八壁").id; await admin.call("kv.merge", { key: "v2:sheet:" + mon, base: null, mine: { runs: [], blocks: [], staffOv: { [id]: { off: true, deptId: m.departments[1].id } } }, baseKnown: true });
+      assert.ok(Object.keys((await admin.call("kv.get", "v2:sheet:" + mon)).value.staffOv).length, "送迎表には入っている");
+      assert.strictEqual(S0(await admin.call("park.get")), was, "駐車場は変わらない"); }
     { const c = car(g1, "s:八壁"), nm = (id) => g1.conf.depts.find((d) => d.id === id).name; assert.deepStrictEqual(Object.keys(c.deptBy), ["5"]); assert.strictEqual(nm(c.deptBy[5]), "あいのて", "曜日別の部署"); }
     // 以前の日ごとの配置は、その曜日のはじめの中身になる（いちばん新しい日の場所。休みの指定は持ってこない）
     await admin.call("park.save", { path: "park/day/2026-12-08", base: null, baseKnown: true, mine: { off: {}, at: { "s:八壁": "a0s5" } } }); await admin.call("park.save", { path: "park/day/" + tue, base: null, baseKnown: true, mine: { off: { "s:八壁": true }, at: { "s:日野": "a0s4" } } });

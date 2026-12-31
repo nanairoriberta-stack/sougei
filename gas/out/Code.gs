@@ -9,7 +9,7 @@
  */
 
 var APP = {
-  VERSION: '2026.12.31a',
+  VERSION: '2026.12.31b',
   SESSION_DAYS: 3650,   // ログアウトするまで出ない（2026-11-07 依頼者。以前は120日）。使っているあいだは期限をのばす（session_）
   PIN_FAIL_LIMIT: 5,
   PIN_LOCK_MIN: 15,
@@ -128,26 +128,19 @@ function parkNss_(idx, date) {
 function parkHome_(v, ns) { return v.homeAt || (ns === 'v3:' ? '' : { 'トラッキー': '川津', 'ノンタン': 'あいのて', 'ドラ': 'リベルタ' }[String(v.name || '').trim()] || '嫁島'); }
 // 車の部署（dept）＝停める所の部署。所属がちがえば work に所属の部署（色・一覧の説明に使う）
 function parkAt_(conf, c, place, own, ns) { var at = place ? parkDeptOf_(conf, place, ns) : null; c.dept = at || own; if (own && c.dept !== own) c.work = own; return c; }
-// 駐車場で見る職員。いる人・部署・固定休はその日の時点（職員のタブの「変更を使い始める日」）、車通勤・車の大きさ・停める所は、いま職員のタブに見えている内容（いちばん新しい内容）。
-// 以前はチェックもその日の時点で見ていたので、先の日付を入れてから付けた☑が駐車場に出なかった（2026-12-31 依頼者「新体制版でも☑入ってるはず」）
-function parkMaster_(v, mon) {
-  var m = SGCal.peopleAt(v, mon); if (m === v) return v;
-  var by = {}; (v.staff || []).forEach(function (s) { if (s) by[s.id] = s; });
-  return Object.assign({}, m, { staff: (m.staff || []).map(function (s) { var n = s && by[s.id]; return !n || n === s ? s : Object.assign({}, s, { commute: !!n.commute, carType: n.carType, parkAt: n.parkAt }); }) });
-}
-// どう読んだか（画面の理由に出す）：職員の人数・☑の人数・☑があるのに今の時点では一覧にいない人・職員の一覧を最後に保存した日時
+// どう読んだか（画面の理由に出す）：職員の人数・☑の人数・☑があるのに退職日を過ぎている人・職員の一覧を最後に保存した日時
 function parkSeen_(idx, mon) {
   var md = docGet_(kvPath_(parkNss_(idx, mon)[0] + 'master'), idx); if (!md || !md.value || !md.value.v) return null;
-  var all = (md.value.v.staff || []).filter(function (s) { return s && s.name; }), on = all.filter(function (s) { return s.commute; }), now = {}, at = '';
-  parkMaster_(md.value.v, mon).staff.forEach(function (s) { if (s && !(s.retireDate && s.retireDate <= mon)) now[s.id] = 1; });
+  var all = (md.value.v.staff || []).filter(function (s) { return s && s.name; }), on = all.filter(function (s) { return s.commute; }), at = '';
   try { at = Utilities.formatDate(new Date(md.at), Session.getScriptTimeZone() || 'Asia/Tokyo', 'M/d HH:mm'); } catch (e) {}
-  return { n: all.length, on: on.length, hidden: on.filter(function (s) { return !now[s.id]; }).map(function (s) { return String(s.name).trim(); }), at: at };
+  return { n: all.length, on: on.length, hidden: on.filter(function (s) { return s.retireDate && s.retireDate <= mon; }).map(function (s) { return String(s.name).trim(); }), at: at };
 }
+// 職員は、いま職員のタブに見えている内容（だれも勤務変更がないいつもの形）だけで見る。カレンダーの休み・時間休み・勤務変更、その日の送迎表、「変更を使い始める日」の日付は見ない（2026-12-31 依頼者）
 function parkCars_(conf, idx, mon) {
   var out = [], seen = {}, nss = parkNss_(idx, mon);
   nss.forEach(function (ns) {
     var md = docGet_(kvPath_(ns + 'master'), idx); if (!md || !md.value || !md.value.v) return;
-    var m = parkMaster_(md.value.v, mon);
+    var m = md.value.v;
     var dn = function (id) { var x = (m.departments || []).filter(function (y) { return y.id === id; })[0]; return x ? x.name : ''; };
     (m.vehicles || []).forEach(function (v) {
       var nm = String(v && v.name || '').trim(); if (!nm || seen['v:' + nm]) return; seen['v:' + nm] = 1;
@@ -168,7 +161,7 @@ function parkAbsent_(idx, mon) {
   var out = {}, st = {};
   parkNss_(idx, mon).forEach(function (ns) {
     var md = docGet_(kvPath_(ns + 'master'), idx); if (!md || !md.value || !md.value.v) return;
-    (parkMaster_(md.value.v, mon).staff || []).forEach(function (s) {
+    (md.value.v.staff || []).forEach(function (s) {
       if (!s || !s.name || !s.commute || (s.retireDate && s.retireDate <= mon)) return;
       var k = 's:' + String(s.name).trim(), o = st[k] = st[k] || {};
       for (var w = 1; w <= 5; w++) { var off = (s.offDays || []).indexOf(w) >= 0; o[w] = w in o ? o[w] && off : off; }
@@ -186,7 +179,7 @@ function parkPatSeed_(idx, w) {
 // 「車通勤」のチェックが、駐車場で見ていないほうの版（現体制版／新体制版）にだけ付いている人（2026-12-30 依頼者「図には職員名ないのにうまってることになってる」）
 function parkElse_(idx, mon) {
   var nss = parkNss_(idx, mon), o = nss[0] === 'v2:' ? '' : 'v2:', on = {}, out = [];
-  var each = function (ns, f) { var md = docGet_(kvPath_(ns + 'master'), idx); if (md && md.value && md.value.v) (parkMaster_(md.value.v, mon).staff || []).forEach(function (s) { if (s && s.name && s.commute && !(s.retireDate && s.retireDate <= mon)) f(String(s.name).trim()); }); };
+  var each = function (ns, f) { var md = docGet_(kvPath_(ns + 'master'), idx); if (md && md.value && md.value.v) (md.value.v.staff || []).forEach(function (s) { if (s && s.name && s.commute && !(s.retireDate && s.retireDate <= mon)) f(String(s.name).trim()); }); };
   nss.forEach(function (ns) { each(ns, function (n) { on[n] = 1; }); });
   each(o, function (n) { if (!on[n]) { on[n] = 1; out.push(n); } });
   return { ed: o ? '新体制版' : '現体制版', names: out };

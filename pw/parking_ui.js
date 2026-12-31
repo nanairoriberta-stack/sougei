@@ -221,7 +221,7 @@ const D = path.join(__dirname, "../gas/out");
     assert.strictEqual(await lp.evaluate(() => window.__late), "auth"); await lp.waitForTimeout(200); DELAY = null; assert.strictEqual(await lp.locator("#sghLogin").count(), 0, "ログインしたまま"); }
   { // 車通勤の職員が1人もいない → 「全員の場所が決まっています」と出さない・理由と、現体制版だけにチェックがある人を出す（2026-12-30 依頼者）
     const k0 = {}; for (const k of ["master", "v2:master", "v3:master"]) { const m = kv(k), base = JSON.parse(JSON.stringify(m)); k0[k] = base; m.staff.forEach((x) => { x.commute = k === "master" && x.name === "日野"; }); api(t, "kv.merge", [{ key: k, base, mine: m, baseKnown: true }]); }
-    const N = await open("parking.html", { width: 1280, height: 860 }, boot(MON), "parking_none.html"), np = N.pg; await login(np, "000", "5829"); await np.click('[data-sc="1"]'); assert.strictEqual(await np.locator("[data-staff-why]").count(), 0, "①は公用車だけ");
+    const N = await open("parking.html", { width: 1280, height: 860 }, boot(MON), "parking_none.html"), np = N.pg; await login(np, "000", "5829"); await np.click('[data-sc="1"]'); assert.match(await np.textContent("[data-park-default]"), /いつもの形.*カレンダーの休み・時間休み・時間変更は入りません/); assert.strictEqual(await np.locator("[data-staff-why]").count(), 0, "①は公用車だけ");
     for (const sc of [2, 3]) { await np.click(`[data-sc="${sc}"]`); assert.match(await np.textContent("[data-park-wait] h2"), /職員の車は1台も出ていません/); }
     const w = (await np.locator("[data-staff-why]").allTextContents()).join(); assert.match(w, /チェックが付いている職員がいません。送迎表（新体制版）/); assert.match(w, /現体制版だけで.*日野/); assert.match(w, /新体制版の職員の一覧：\d+人のうち、チェックは0人・最後の保存 \d+\/\d+ \d+:\d+/); await np.screenshot({ path: "g_parking_none.png" });
     { // 2026-12-31 依頼者「新体制版でも☑入ってるはず」：職員のタブで「変更を使い始める日」に先の日付を入れてから付けた☑でも、駐車場に名前が出る

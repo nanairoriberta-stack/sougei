@@ -282,7 +282,7 @@
     if (!all.length && !hid.length) out.push(`${where}「車通勤」にチェックが付いている職員がいません。送迎表（${from}）の「職員」のタブで「車通勤」にチェックを入れると、ここに名前が出ます。${sn && !site() ? `（いま届いている${from}の職員の一覧：${sn.n}人のうち、チェックは${sn.on}人${sn.at ? "・最後の保存 " + sn.at : ""}）` : ""}`);
     else if (all.every((c) => isOff(c, r.x, ui.day))) out.push(`車通勤の職員${all.length}人は、${W[ui.day]}曜は全員「来ない」になっています（「来る曜日」のタブで変えられます）。`);
     if (o.names.length) out.push(`${o.ed}だけで「車通勤」にチェックが付いている人：${o.names.join("・")}。駐車場は${from}を見ているので、${from}の「職員」のタブでもチェックを入れてください。`);
-    if (hid.length) out.push(`「車通勤」にチェックがあっても、まだ始まっていない・退職した人は出ません：${hid.join("・")}（送迎表の「職員」のタブの「変更を使い始める日」）。`);
+    if (hid.length) out.push(`「車通勤」にチェックがあっても、退職日を過ぎた人は出ません：${hid.join("・")}。`);
     return out.map((t) => `<p class="hint" data-staff-why style="font-weight:700">⚠ ${esc(t)}</p>`).join("");
   }
   function vLot() {
@@ -302,6 +302,7 @@
  ${F ? F.map((l) => `<div class="fcol">${l.map(areaH).join("")}</div>`).join("") : A.map(areaH).join("")}</div></div></div>
  ${F ? "" : offH}
  ${can() ? `<div class="w tools row"><button class="main" data-act="auto">${ui.sc === 3 ? "所属の部署へ自動で動かす" : "空きに自動で入れる"}</button><button data-act="autoW">月〜金の①〜③をまとめて自動</button><button data-act="home">${ui.sc === 3 ? "③の移動をやり直す" : W[ui.day] + "曜を定位置に戻す"}</button><button data-act="toAll">${W[ui.day]}曜の配置を月〜金に写す</button><button data-act="addArea">${site() ? esc(dn(site())) + "に" : ""}駐車場を追加</button></div>
+ <p class="w note" data-park-default><b>毎週のいつもの形（だれも休み・勤務変更がない状態）で考える画面です。カレンダーの休み・時間休み・時間変更は入りません。</b></p>
  <p class="w note">空いている区画を押すと、場所が未定の車から選べます。職員は、送迎表の職員のタブで「車通勤」にチェックがある人だけ出ます。車をタップして、移動先をタップ。長押し（マウスはドラッグ）でそのまま動かせます。車がいる場所を選ぶと入れ替わります。白い車体が公用車、「軽」の札が軽自動車です。職員の休みがない、いつもの曜日の配置です（休みの人の分も場所を取ってあります）。車の色は所属の部署です。パソコンの「すべて」は全部の駐車場を1画面に出します（部署のボタンを押すと、その部署だけ大きく出ます）。自動では停める所の駐車場にだけ入り、通勤車は「公用」に、普通車は「軽のみ」の区画に入りません。</p>` : `<p class="w note">職員の休みがない、いつもの曜日の配置です。白い車体が公用車、「軽」の札が軽自動車です。</p>`}`;
   }
   function vOff() {
