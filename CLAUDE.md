@@ -771,6 +771,13 @@ Excel出力の前の確認（`exportCheck`）の2つめ以降に「← 前のチ
    **Googleは POST に必ず302転送で返し、公式MCPクライアント(1.32)は既定でそれを辿らない** → Cloudflare Worker 中継（`/mcp/<鍵>`）経由が前提。
    手順は `gas/Claude接続の手順.txt`（gas/out では `Claude_connect.txt`）
 
+## 活動記録エラーチェック（2027-01-02 依頼者「引き継ぎ書をみてエラーチェックできるプログラムを。Claudeを挟まなくてもできるなら」）
+- 送迎表・カレンダーとは別の、パソコンで開く1枚の画面 `errorcheck/`（`core.js`＝判定・CSV・Excel、`page.html`＝画面、`build.js` → `out_zip/エラーチェック.html`）。活動記録CSV（SSGCSV047・Shift-JIS）→ 未登録の人を登録 → カレンダーで開所／閉所 → 施設ごとのExcel。外へは何も送らない（CSPで止めてある）
+- **利用者の名前が入る `errorcheck/config.json` と出来上がりの .html はコミットしない（このリポジトリは公開）**。テスト・文書にも本物の名前を書かない（`testdata.js` は架空）。設定は依頼者の画面の「設定をファイルに保存」の .json が元。作り直しは `node errorcheck/build.js <その.json>`（設定が無いと作れない）
+- 事業所は2つ（CSVは別々）：`yome`＝嫁島・シエル、`kawa`＝かわつ・あいのて。Excelの見た目はそれぞれ今までどおり
+- 判定は1つ（`judge`。依頼者「より正確な方法を考えてもいい・どちらかに寄せていい」）：違いと選んだ方は `core.js` の頭に書いてある。前の2つのプログラムの動き（`oldYome`・`oldKawa`。元のPythonとExcelの中身まで一致を確認）は、2026年11月の件数（60・53／54・121）と合うか画面で確かめるためだけに残す
+- 本物のCSVではまだ確かめていない。テスト `errorcheck/test.js`・`errorcheck/ui.js`（`test.sh`）
+
 ## まだ確かめていない／残っていること
 - [x] 各ラベルの入力項目と、ヘルプ・送迎・休日出勤の送迎表への反映（依頼者の確認待ち：理由・内容の選択肢は仮）
 - [ ] 本物のGoogle上での動作（ここまでは `fakegas.js` の再現環境でのみ検証）

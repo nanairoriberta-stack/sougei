@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>活動記録エラーチェック</title>
+<style>
+:root{--ink:#1f2933;--sub:#5b6770;--line:#d5dbe0;--bg:#f4f6f7;--main:#1f5c7a;--ok:#1f6b3a;--ng:#a61b1b;--warn:#8a5300}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 "Yu Gothic UI","Yu Gothic","Hiragino Sans",Meiryo,sans-serif}
+header{background:#fff;border-bottom:1px solid var(--line);padding:12px 24px;display:flex;flex-wrap:wrap;gap:8px 24px;align-items:center}
+h1{font-size:20px;margin:0}h2{font-size:18px;margin:0 0 10px}h3{font-size:16px;margin:16px 0 6px}p{margin:6px 0}
+main{max-width:1340px;margin:0 auto;padding:20px 16px 80px}
+section{background:#fff;border:1px solid var(--line);border-radius:8px;padding:18px 20px;margin-bottom:16px}
+button,select,input{font:inherit;color:inherit}
+button{border:1px solid #aab4bc;background:#fff;border-radius:6px;padding:6px 14px;cursor:pointer}button:hover{background:#eef2f4}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #7db7d6;outline-offset:1px}
+button.p{background:var(--main);border-color:var(--main);color:#fff;font-weight:700;padding:10px 24px}button.p:hover{background:#17475f}button:disabled{opacity:.45;cursor:not-allowed}
+select,input[type=text],input[type=date]{border:1px solid #aab4bc;border-radius:5px;padding:4px 6px;background:#fff}
+nav{display:flex;gap:4px}nav button{border-color:transparent}nav button[aria-pressed=true],.seg button[aria-pressed=true]{background:var(--main);color:#fff}
+.seg{display:inline-flex;gap:6px;flex-wrap:wrap}.sub{color:var(--sub);font-size:14px}
+#drop{border:2px dashed #8fa1ad;border-radius:8px;padding:26px;text-align:center;background:#fafbfc}#drop.on{background:#e3f0f6;border-color:var(--main)}
+.msg{border-left:5px solid var(--warn);background:#fff6e6;padding:10px 14px;margin:10px 0;border-radius:4px}.msg.ng{border-color:var(--ng);background:#fdeeee}.msg.ok{border-color:var(--ok);background:#eaf6ee}
+.cals{display:flex;flex-wrap:wrap;gap:24px}.cal{border-collapse:separate;border-spacing:3px}.cal th{font-size:13px;font-weight:400;color:var(--sub)}
+.cal button{width:68px;height:56px;padding:2px;line-height:1.25;font-size:16px}.cal small{display:block;font-size:11px;white-space:nowrap}
+.cal .off{background:#eceff1;color:#77828a}.cal .open{background:#1f5c2e;color:#fff}.cal .closed{background:#595959;color:#fff}.cal .ask{background:#fff0c2;border:2px solid #c07a00}
+table.t{border-collapse:collapse;width:100%}.t th,.t td{border:1px solid var(--line);padding:5px 8px;text-align:left;vertical-align:top}.t th{background:#eef2f4;font-weight:700;font-size:14px}
+.t td.n,.t th.n{text-align:right;font-variant-numeric:tabular-nums}.t tr.sum td{font-weight:700;background:#f4f6f7}
+.scroll{overflow-x:auto}.users td{padding:3px 4px;white-space:nowrap}.users select{max-width:96px}.users tr.dis select.c{visibility:hidden}.users .x{background:#eee;color:#777}.users .none{color:#9aa4ab}
+.link{border:0;background:none;color:var(--main);text-decoration:underline;padding:0 4px;font-weight:700}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}ol li,ul li{margin:4px 0}[hidden]{display:none!important}
+</style></head><body>
+<header><h1>活動記録エラーチェック</h1><nav id="nav"><button data-tab="run">チェックする</button><button data-tab="set">利用者の設定</button><button data-tab="help">使い方</button></nav><span class="sub" id="saved" role="status"></span></header>
+<main id="app"></main>
+<input type="file" id="file" accept=".csv,.CSV,text/csv" hidden><input type="file" id="cfile" accept=".json" hidden>
+<script>/*EXCELJS*/</script>
+<script>/*CORE*/</script>
+<script>
+(function () {
+'use strict';
+var DEF = /*CONFIG*/null, LS = 'ssg-errcheck-1', S = SSG, $ = function (i) { return document.getElementById(i); };
+var copy = function (x) { return JSON.parse(JSON.stringify(x)); };
+var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+var valid = function (c) {
+  return !!c && !!c.offices && !!c.days && ['yome', 'kawa'].every(function (k) {
+    var o = c.offices[k]; return o && c.days[k] && Array.isArray(o.facs) && Array.isArray(o.users) && o.users.every(function (u) { return u && typeof u.n === 'string' && Array.isArray(u.d) && u.d.length === 5; });
+  });
+};
+var canSave = true, cfg = null;
+try { cfg = JSON.parse(localStorage.getItem(LS)); } catch (e) { cfg = null; }
+if (!valid(cfg)) cfg = copy(DEF);
+var st = { tab: 'run', off: null, file: '', rows: null, bad: 0, err: '', res: null, show: null, setOff: 'yome', news: {}, note: '' };
+function save(t) {
+  try { localStorage.setItem(LS, JSON.stringify(cfg)); canSave = true; } catch (e) { canSave = false; }
+  $('saved').textContent = canSave ? (t || '設定を保存しました') : '⚠ このブラウザには設定を保存できません。「設定をファイルに保存」を使ってください';
+}
+var office = function () { return cfg.offices[st.off]; }, days = function () { return cfg.days[st.off]; };
+
+// ---- CSVを読む ----
+function load(f) {
+  if (!f) return;
+  st.res = null; st.rows = null; st.err = ''; st.file = f.name; st.news = {}; st.note = '';
+  f.arrayBuffer().then(function (b) {
+    var r = S.readRows(S.decode(b)); st.rows = r.rows; st.bad = r.bad;
+    // 事業所：未登録の人が少ないほう。迷うときは選んでもらう
+    var c = ['yome', 'kawa'].map(function (k) { return [k, S.unknown(r.rows, cfg.offices[k].users).length]; }).sort(function (a, b) { return a[1] - b[1]; });
+    st.off = c[0][1] === c[1][1] ? null : c[0][0];
+  }).catch(function (e) { st.err = e && e.message || String(e); }).then(draw);
+}
+// ---- 日の状態 ----
+function dayInfo() {
+  var rg = S.range(st.rows), hol = {}, y, cnt = {}, D = days();
+  for (y = +rg[0].slice(0, 4); y <= +rg[1].slice(0, 4); y++) Object.assign(hol, S.holidays(y));
+  st.rows.forEach(function (r) { if (r.t !== '欠席') (cnt[r.d] = cnt[r.d] || {})[r.n] = 1; });
+  var first = rg[0].slice(0, 7) + '-01', last = rg[1].slice(0, 7), list = [], d;
+  for (d = first; d.slice(0, 7) <= last; d = S.add(d, 1)) {
+    var w = S.wd(d), v = D[d];
+    list.push({ d: d, w: w, hol: hol[d] || '', n: Object.keys(cnt[d] || {}).length, in: d >= rg[0] && d <= rg[1],
+      s: v === 'open' ? 'open' : w > 4 ? 'off' : v === 'closed' ? 'closed' : v === 'work' ? 'work' : hol[d] && d >= rg[0] && d <= rg[1] ? 'ask' : 'work' });
+  }
+  return { range: rg, list: list, months: Array.from(new Set(list.map(function (x) { return x.d.slice(0, 7); }))) };
+}
+function cycle(d) {
+  var x = dayInfo().list.find(function (i) { return i.d === d; }), D = days(), n;
+  if (x.w > 4) n = x.s === 'open' ? null : 'open';
+  else if (x.hol) n = x.s === 'open' ? 'closed' : 'open';
+  else n = x.s === 'closed' ? null : 'closed';
+  if (n) D[d] = n; else delete D[d];
+  st.res = null; save(); draw(); var b = document.querySelector('[data-day="' + d + '"]'); if (b) b.focus();
+}
+// ---- 実行 ----
+function run() {
+  var I = dayInfo(), open = {}, closed = {};
+  I.list.forEach(function (x) { if (x.s === 'open') open[x.d] = 1; if (x.s === 'closed') closed[x.d] = 1; });
+  st.res = S.check(st.rows, office(), open, closed); st.res.old = S.checkOld(st.off, st.rows, office(), open, closed);
+  st.res.open = Object.keys(open).sort(); st.res.closed = Object.keys(closed).sort(); st.show = null;
+  draw(); $('result').scrollIntoView({ behavior: 'smooth' });
+}
+function fname(f) { return 'エラーチェック_' + f + '_' + +st.res.range[0].slice(5, 7) + '月.xlsx'; }
+function dl(blob, name) { var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 60000); }
+function excel(f) {
+  return S.workbook(ExcelJS, st.off, f, st.res.facs[f], st.res.range, st.res.open).xlsx.writeBuffer().then(function (b) {
+    dl(new Blob([b], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), fname(f));
+    $('saved').textContent = fname(f) + ' を保存しました（ダウンロードのフォルダ）';
+  }).catch(function (e) { st.err = 'Excelを作れませんでした：' + (e && e.message || e); draw(); });
+}
+// ---- 画面 ----
+var opts = function (list, v) { return list.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (o[0] === v ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join(''); };
+function cells(u, o, tag) {
+  var F = o.facs.map(function (f) { return [f, f]; }), cl = function (v) { return 'c ' + (v === 'x' ? 'x' : v ? '' : 'none'); };
+  return u.d.map(function (v, i) { return '<td><select class="' + cl(v) + '" ' + tag + ' data-f="' + i + '" aria-label="' + esc(u.n) + ' ' + S.DOW[i] + '曜日">' + opts([['', '－']].concat(F, [['x', '除外']]), v) + '</select></td>'; }).join('') +
+    '<td><select class="' + cl(u.w) + '" ' + tag + ' data-f="w" aria-label="' + esc(u.n) + ' 土日の開所日">' + opts([['', '自動']].concat(F, [['x', '除外']]), u.w) + '</select></td>';
+}
+var UH = '<th>月</th><th>火</th><th>水</th><th>木</th><th>金</th><th>土日の開所日</th>';
+function vRun() {
+  var h = '<section><h2>1. CSVを入れる</h2><div id="drop"><p>活動記録のCSV（SSGCSV047）をここに置いてください</p><button data-a="pick">ファイルを選ぶ</button>' +
+    (st.file ? '<p><b>' + esc(st.file) + '</b>' + (st.rows ? '（' + st.rows.length + '行）' : '') + '</p>' : '') + '</div><p class="sub">CSVはこのパソコンの中だけで読みます。インターネットには送りません。</p>' +
+    (st.err ? '<div class="msg ng" role="alert">' + esc(st.err) + '</div>' : '');
+  if (!st.rows) return h + '</section>';
+  h += (st.bad ? '<div class="msg">名前か日付が読めない行が ' + st.bad + ' 行あり、チェックに入れていません。</div>' : '') +
+    '<div class="row">どちらの事業所のCSVですか？ <span class="seg">' + ['yome', 'kawa'].map(function (k) { return '<button data-a="off" data-k="' + k + '" aria-pressed="' + (st.off === k) + '">' + esc(cfg.offices[k].name) + '</button>'; }).join('') + '</span></div></section>';
+  if (!st.off) return h;
+  var o = office(), un = S.unknown(st.rows, o.users), I = dayInfo(), ask = I.list.filter(function (x) { return x.s === 'ask'; });
+  if (un.length) {
+    h += '<section id="unknown"><h2>未登録の利用者が ' + un.length + ' 人います</h2><div class="msg ng">このままだと、この人たちはチェックから抜けます。曜日ごとの施設を選んで「登録」、チェックしない人は「対象外」を押してください。</div><div class="scroll"><table class="t users"><tr><th>利用者名</th>' + UH + '<th></th></tr>' +
+      un.map(function (n) { var u = st.news[n] = st.news[n] || { n: n, d: ['', '', '', '', ''], w: '', off: false, from: '', to: '' }; return '<tr><td>' + esc(n) + '</td>' + cells(u, o, 'data-new="' + esc(n) + '"') + '<td><button data-a="reg" data-n="' + esc(n) + '">登録</button> <button data-a="regoff" data-n="' + esc(n) + '">対象外</button></td></tr>'; }).join('') +
+      '</table></div>' + (st.note ? '<div class="msg ng" role="alert">' + esc(st.note) + '</div>' : '') + '<p class="sub">名前の書き方がちがうだけのときは「利用者の設定」で名前を直してください。</p></section>';
+  }
+  var L = { open: '開所', closed: '閉所', ask: 'どっち？', off: '休み', work: '' };
+  h += '<section><h2>2. 開所日を確かめる</h2><p>日付を押すと変わります。<b>土日祝で開けた日は「開所」</b>、<b>平日で閉めた日（祝日・年末年始など）は「閉所」</b>にしてください。</p><div class="cals">' +
+    I.months.map(function (m) {
+      var ds = I.list.filter(function (x) { return x.d.slice(0, 7) === m; }), t = '<div><h3>' + +m.slice(0, 4) + '年' + +m.slice(5) + '月</h3><table class="cal"><tr>' + S.DOW.map(function (w) { return '<th>' + w + '</th>'; }).join('') + '</tr><tr>' + '<td></td>'.repeat(ds[0].w);
+      ds.forEach(function (x) { if (x.w === 0 && x !== ds[0]) t += '</tr><tr>'; t += '<td><button class="' + x.s + '" data-a="day" data-day="' + x.d + '" title="' + esc(x.hol) + '">' + +x.d.slice(8) + '<small>' + (L[x.s] || (x.hol ? '祝日' : '&nbsp;')) + '</small><small>' + (x.hol ? esc(x.hol.slice(0, 6)) : '&nbsp;') + '</small></button></td>'; });
+      return t + '</tr></table></div>';
+    }).join('') + '</div>';
+  var nm = function (a) { return a.map(function (x) { return S.md(x.d) + '(' + S.DOW[x.w] + ')'; }).join('・'); };
+  var A = I.list.filter(function (x) { return x.s === 'off' && x.n; }), B = I.list.filter(function (x) { return x.s === 'work' && x.in && !x.n; }), C = I.list.filter(function (x) { return x.s === 'closed' && x.n; }), E = I.list.filter(function (x) { return x.s === 'open' && !x.n; });
+  var op = I.list.filter(function (x) { return x.s === 'open'; }), cl = I.list.filter(function (x) { return x.s === 'closed'; });
+  h += '<p><b>開所日：</b>' + (op.length ? nm(op) : 'なし') + '　<b>閉所の日：</b>' + (cl.length ? nm(cl) : 'なし') + '</p>';
+  if (ask.length) h += '<div class="msg ng">祝日の ' + nm(ask) + ' は開所でしたか？ 押して「開所」か「閉所」にしてください。</div>';
+  if (A.length) h += '<div class="msg">' + nm(A) + ' は休みになっていますが、記録があります（' + A.map(function (x) { return x.n + '人'; }).join('・') + '）。開所日ではありませんか？</div>';
+  if (B.length) h += '<div class="msg">' + nm(B) + ' は平日なのに記録がだれもありません。閉所の日ではありませんか？</div>';
+  if (C.length) h += '<div class="msg">' + nm(C) + ' は閉所になっていますが、記録があります。</div>';
+  if (E.length) h += '<div class="msg">' + nm(E) + ' は開所になっていますが、記録がだれもありません。</div>';
+  h += '</section><section><h2>3. チェックする</h2><button class="p" data-a="run"' + (un.length || ask.length ? ' disabled' : '') + '>チェックする</button>' +
+    (un.length ? ' <span>先に未登録の利用者を決めてください。</span>' : ask.length ? ' <span>先に祝日の開所・閉所を決めてください。</span>' : '') + '</section>';
+  return h + (st.res ? vRes(o) : '');
+}
+// 2026年11月分：前のやり方（チャット）で出した件数。前のやり方でも計算して、CSVの読み方・設定が合っているか確かめる
+var PAST = { '2026-11': { yome: { '嫁島': 60, 'シエル': 53 }, kawa: { 'かわつ': 54, 'あいのて': 121 } } };
+function vRes(o) {
+  var R = st.res, T = {}, h = '<section id="result"><h2>4. 結果</h2><p>対象期間：' + S.fd(R.range[0]) + ' ～ ' + S.fd(R.range[1]) + '</p><div class="row"><button class="p" data-a="xl">Excelを2つとも保存</button>' + o.facs.map(function (f) { T[f] = S.tables(st.off, R.facs[f]); return '<button data-a="xl" data-k="' + esc(f) + '">' + esc(f) + 'だけ</button>'; }).join('') + '</div><p class="sub">数字を押すと中身が見られます。</p><table class="t"><tr><th>エラーの種類</th>' + o.facs.map(function (f) { return '<th class="n">' + esc(f) + '</th>'; }).join('') + '</tr>';
+  T[o.facs[0]].forEach(function (t, i) { h += '<tr><td>' + t.label + '</td>' + o.facs.map(function (f) { var n = T[f][i].rows.length; return '<td class="n">' + (n ? '<button class="link" data-a="show" data-k="' + esc(f) + '" data-i="' + i + '">' + n + '</button>' : 0) + '</td>'; }).join('') + '</tr>'; });
+  var tot = function (f) { return T[f].reduce(function (a, t) { return a + t.rows.length; }, 0); };
+  h += '<tr class="sum"><td>合計</td>' + o.facs.map(function (f) { return '<td class="n">' + tot(f) + '</td>'; }).join('') + '</tr></table>';
+  var P = (PAST[R.range[0].slice(0, 7)] || {})[st.off];
+  if (P) {
+    var old = {}; o.facs.forEach(function (f) { old[f] = S.KEYS.reduce(function (a, k) { return a + R.old.facs[f][k].length; }, 0); });
+    var ok = o.facs.every(function (f) { return P[f] === old[f]; }), tx = function (x) { return o.facs.map(function (f) { return f + ' ' + x[f]; }).join('・'); };
+    h += '<div class="msg ' + (ok ? 'ok' : '') + '">確かめ：前のやり方で数えると ' + tx(old) + ' 件で、11月にチャットで出した件数（' + tx(P) + '）と' + (ok ? '同じです。上の表は新しいルールの件数なので、ちがっていても大丈夫です。' : 'ちがいます。CSV・開所日・利用者の設定が当時と同じか確かめてください。') + '</div>';
+  }
+  var emp = st.rows.filter(function (r) { return !r.t; }).length;
+  if (emp) h += '<div class="msg">種別が空の行が ' + emp + ' 行あり、チェックに入れていません。</div>';
+  var seen = {}; st.rows.forEach(function (r) { seen[r.n] = 1; });
+  var no = o.users.filter(function (u) { return !u.off && !seen[S.nameKey(u.n)]; }).map(function (u) { return u.n; });
+  if (no.length) h += '<div class="msg">登録はあるのに、このCSVに記録が1行もない人：' + esc(no.join('、')) + '（③⑥に全部の日が出ています。やめた人なら「対象外」にしてください）' + '</div>';
+  if (st.show) { var t = T[st.show.f][st.show.i]; h += '<h3 id="detail">' + esc(st.show.f) + '　' + t.label + '（' + t.rows.length + '件）</h3><div class="scroll"><table class="t"><tr>' + t.heads.map(function (x) { return '<th>' + x + '</th>'; }).join('') + '</tr>' + t.rows.map(function (r) { return '<tr>' + r.map(function (v) { return '<td>' + esc(v) + '</td>'; }).join('') + '</tr>'; }).join('') + '</table></div>'; }
+  return h + '</section>';
+}
+function vSet() {
+  var o = cfg.offices[st.setOff];
+  var h = '<section><div class="row"><span class="seg">' + ['yome', 'kawa'].map(function (k) { return '<button data-a="soff" data-k="' + k + '" aria-pressed="' + (st.setOff === k) + '">' + esc(cfg.offices[k].name) + '</button>'; }).join('') + '</span><button data-a="addu">＋ 利用者を追加</button></div>' +
+    '<p class="sub">曜日ごとに行く施設を選びます。「－」＝利用しない曜日（記録があると②に出ます）、「除外」＝記録があっても何も出さない曜日。「土日の開所日」の自動＝いちばん多く行く施設。変えるとすぐ保存されます。</p>' +
+    '<p class="sub">利用開始日・終了日を入れると、その外の日は「記録なし」（③⑥）に出ません。空のままなら今までと同じです。</p><div class="scroll"><table class="t users"><tr><th>利用者名</th>' + UH + '<th>対象外</th><th>利用開始日</th><th>利用終了日</th><th></th></tr>' +
+    o.users.map(function (u, i) { var g = 'data-u="' + i + '"'; return '<tr class="' + (u.off ? 'dis' : '') + '"><td><input type="text" size="13" ' + g + ' data-f="n" value="' + esc(u.n) + '" aria-label="利用者名">' + (S.ready(u) ? '' : '<br><b style="color:var(--ng)">曜日を選んでください</b>') + '</td>' + cells(u, o, g) + '<td><input type="checkbox" ' + g + ' data-f="off"' + (u.off ? ' checked' : '') + ' aria-label="' + esc(u.n) + ' 対象外"></td><td><input type="date" ' + g + ' data-f="from" value="' + esc(u.from) + '" aria-label="利用開始日"></td><td><input type="date" ' + g + ' data-f="to" value="' + esc(u.to) + '" aria-label="利用終了日"></td><td><button data-a="delu" data-i="' + i + '">消す</button></td></tr>'; }).join('') + '</table></div>';
+  return h + '</section><section><h2>設定のファイル</h2><p>設定はこのパソコンのこのブラウザに残ります。ほかのパソコンでも使うとき・念のための控えに、ファイルに保存できます。</p><div class="row"><button data-a="exp">設定をファイルに保存</button><button data-a="imp">設定ファイルを読み込む</button><button data-a="reset">最初の設定に戻す</button></div>' + (st.note ? '<div class="msg ng" role="alert">' + esc(st.note) + '</div>' : '') + '</section>';
+}
+var vHelp = function () { return '<section><h2>毎月の使い方</h2><ol><li>「チェックする」を開き、CSVを置きます。</li><li>事業所が合っているか見ます（自動で選ばれます）。</li><li>未登録の人が出たら、曜日ごとの施設を選んで「登録」を押します。</li><li>カレンダーで、土日祝に開けた日を「開所」、閉めた平日を「閉所」にします。</li><li>「チェックする」→「Excelを2つとも保存」。「複数のファイルのダウンロード」を聞かれたら「許可」を押します。</li></ol><p>開所日をあとで直したときは、日付を押し直して、もう一度「チェックする」を押せば出し直せます。</p>' +
+  '<h2>エラーの種類</h2><table class="t"><tr><th>① パターン</th><td>「サービス提供時間 → 活動か作業 → 食事 → 活動か作業」の4行になっていない。欠席の行だけの日は出ません（欠席なのにほかの記録が途中まであると出ます）</td></tr><tr><th>② 予定外曜日</th><td>利用しない曜日に記録がある（開所日は見ません）</td></tr><tr><th>③ 記録なし</th><td>利用する平日に記録がない（開所日・閉所の日は見ません）</td></tr><tr><th>④ 60文字未満</th><td>活動・作業の文が60文字より短い（空は見ません）</td></tr><tr><th>⑤ 時間の書き方</th><td>半角の「~」か全角の「：」が入っている。正しい形は 9:00～16:30（9:00 も 09:00 も可）。「~」は見た目が全角と似ているので、打ち直してください</td></tr><tr><th>⑥ 開所日の記録なし</th><td>開所日に記録がない（いつもは利用しない曜日の人も、全員が対象）</td></tr></table>' +
+  '<h2 style="margin-top:20px">気をつけること</h2><ul><li>利用曜日を変えると、前の月を出し直したときの件数も変わります。</li><li>このファイルと設定ファイルには利用者の名前が入っています。外の人に渡さないでください。</li><li>ブラウザの履歴・データを全部消すと設定も消えます。変えたら「設定をファイルに保存」で控えを取ってください。</li></ul></section>'; };
+function draw() {
+  document.querySelectorAll('#nav button').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.tab === st.tab); });
+  $('app').innerHTML = st.tab === 'run' ? vRun() : st.tab === 'set' ? vSet() : vHelp();
+}
+function sortNew(o, u) { var i = o.users.findIndex(function (x) { return S.nameKey(x.n) === S.nameKey(u.n); }); if (i >= 0) o.users[i] = u; else o.users.push(u); }
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('button'); if (!b || b.disabled) return;
+  if (b.dataset.tab) { st.tab = b.dataset.tab; st.note = ''; return draw(); }
+  var a = b.dataset.a, k = b.dataset.k, O = cfg.offices[st.setOff];
+  if (a === 'pick') $('file').click();
+  else if (a === 'off') { st.off = k; st.res = null; st.news = {}; st.note = ''; draw(); }
+  else if (a === 'day') cycle(b.dataset.day);
+  else if (a === 'run') run();
+  else if (a === 'show') { st.show = { f: k, i: +b.dataset.i }; draw(); $('detail').scrollIntoView({ behavior: 'smooth' }); }
+  else if (a === 'xl') { if (k) excel(k); else { var F = office().facs; excel(F[0]).then(function () { setTimeout(function () { excel(F[1]); }, 700); }); } }
+  else if (a === 'reg' || a === 'regoff') {
+    var u = st.news[b.dataset.n]; u.off = a === 'regoff';
+    if (!S.ready(u)) { st.note = u.n + 'さんの行く曜日の施設を選んでください。'; return draw(); }
+    sortNew(office(), u); delete st.news[u.n]; st.note = ''; st.res = null; save(u.n + 'さんを登録しました'); draw();
+  }
+  else if (a === 'soff') { st.setOff = k; st.note = ''; draw(); }
+  else if (a === 'addu') { O.users.push({ n: '', d: ['', '', '', '', ''], w: '', off: false, from: '', to: '' }); draw(); var q = document.querySelectorAll('[data-f="n"]'); q[q.length - 1].focus(); }
+  else if (a === 'delu') { if (confirm((O.users[+b.dataset.i].n || 'この行') + ' を設定から消しますか？\n（やめた人は「対象外」か「利用終了日」がおすすめです）')) { O.users.splice(+b.dataset.i, 1); st.res = null; save(); draw(); } }
+  else if (a === 'exp') dl(new Blob([JSON.stringify(cfg, null, 1)], { type: 'application/json' }), 'エラーチェック設定.json');
+  else if (a === 'imp') $('cfile').click();
+  else if (a === 'reset') { if (confirm('利用者の設定と開所日を、最初に渡されたときの内容に戻しますか？')) { cfg = copy(DEF); st.res = null; st.note = ''; save('最初の設定に戻しました'); draw(); } }
+});
+document.addEventListener('change', function (e) {
+  var t = e.target, D = t.dataset, f = D.f;
+  if (t.id === 'file') { load(t.files[0]); t.value = ''; return; }
+  if (t.id === 'cfile') {
+    if (t.files[0]) t.files[0].text().then(function (x) { var c = JSON.parse(x); if (!valid(c)) throw 0; cfg = c; st.res = null; st.note = ''; save('設定を読み込みました'); }).catch(function () { st.note = 'このファイルは設定のファイルではないようです。今の設定はそのままです。'; }).then(draw);
+    t.value = ''; return;
+  }
+  var u = D.new != null ? st.news[D.new] : D.u != null ? cfg.offices[st.setOff].users[+D.u] : null; if (!u) return;
+  if (/^\d$/.test(f)) u.d[+f] = t.value; else if (f === 'off') u.off = t.checked;
+  else if (f === 'n') {
+    var n = S.nameKey(t.value);
+    if (n && cfg.offices[st.setOff].users.some(function (x) { return x !== u && S.nameKey(x.n) === n; })) { st.note = n + 'さんはもう登録されています。'; return draw(); }
+    u.n = n; st.note = '';
+  } else u[f] = t.value;
+  if (D.new != null) return;
+  st.res = null; save();
+  var s = [scrollX, scrollY], x = '[data-u="' + D.u + '"][data-f="' + f + '"]'; setTimeout(function () { var on = document.activeElement, q = on && on.dataset.u != null ? '[data-u="' + on.dataset.u + '"][data-f="' + on.dataset.f + '"]' : x; draw(); scrollTo(s[0], s[1]); var g = document.querySelector(q); if (g) g.focus(); }, 0);
+});
+['dragover', 'dragleave', 'drop'].forEach(function (k) {
+  document.addEventListener(k, function (e) {
+    e.preventDefault(); var d = $('drop'); if (d) d.classList.toggle('on', k === 'dragover');
+    if (k === 'drop' && e.dataTransfer.files[0]) { st.tab = 'run'; load(e.dataTransfer.files[0]); }
+  });
+});
+draw();
+})();
+</script></body></html>
